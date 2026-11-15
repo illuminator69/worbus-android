@@ -24,6 +24,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.worbus.icons.Icons
 import app.worbus.icons.outlined.Check
@@ -47,16 +49,19 @@ fun <T> PageChips(
 	modifier: Modifier = Modifier,
 	enabled: (T) -> Boolean = { true },
 	contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
-	wrap: Boolean = false
+	wrap: Boolean = false,
+	/** What TalkBack says for a chip whose label alone does not say enough (a year's bare number); null keeps the label. */
+	description: @Composable (T) -> String? = { null }
 ) {
 	val chips: @Composable () -> Unit = {
 		options.forEach { option ->
 			val isSelected = option == selected
+			val said = description(option)
 			FilterChip(
-				modifier = if (wrap) Modifier else Modifier.animateContentSize(
+				modifier = (if (wrap) Modifier else Modifier.animateContentSize(
 					if (isSelected) MaterialTheme.motionScheme.fastSpatialSpec()
 					else MaterialTheme.motionScheme.defaultEffectsSpec()
-				),
+				)).let { m -> if (said == null) m else m.semantics { contentDescription = said } },
 				selected = isSelected,
 				onClick = { onSelect(option) },
 				enabled = enabled(option),

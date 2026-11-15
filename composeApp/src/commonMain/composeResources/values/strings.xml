@@ -974,7 +974,22 @@
 	<string name="listening_period_7d">7 days</string>
 	<string name="listening_period_30d">30 days</string>
 	<string name="listening_period_90d">90 days</string>
-	<string name="listening_period_365d">Year</string>
+	<string name="listening_period_365d">12 months</string>
+	<!-- A calendar year's choice is its number; this is what TalkBack says for it. -->
+	<string name="listening_period_year_description">Listening in %1$d</string>
+	<string name="listening_first_heard">First heard in %1$d</string>
+	<plurals name="listening_first_heard_count">
+		<item quantity="one">%1$d artist whose first listen ever was this year</item>
+		<item quantity="other">%1$d artists whose first listen ever was this year</item>
+	</plurals>
+	<string name="listening_busiest_day">Busiest day</string>
+	<string name="listening_longest_run">Longest run</string>
+	<string name="listening_run_dates">Longest run: %1$s to %2$s</string>
+	<string name="listening_plays_by_month">Plays by month</string>
+	<string name="listening_year_days_title">Every day of %1$d</string>
+	<string name="listening_year_partial">The import has not reached the start of %1$d yet, so this year is incomplete.</string>
+	<string name="listening_year_empty">No listens in %1$d.</string>
+	<string name="listening_year_empty_yet">No listens in %1$d yet.</string>
 	<string name="listening_period_all">All time</string>
 	<string name="listening_no_plays">No plays in this period.</string>
 	<string name="listening_stat_plays">Plays</string>
