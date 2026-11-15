@@ -693,14 +693,34 @@ internal fun unownedCardArt(isArtist: Boolean, row: LbUnownedRow, artistArt: Map
 const val LISTENING_DAILY_MAX_DAYS = 90
 
 /**
- * Whether the plays-per-day chart shows less than the period picked: lb-bot sends at most the
+ * Whether the plays-per-day chart shows less than the window picked: lb-bot sends at most the
  * last [LISTENING_DAILY_MAX_DAYS] days, so a year or all time is charted over ninety days — and
- * the screen says so rather than letting ninety bars pass for a year.
+ * the screen says so rather than letting ninety bars pass for a year. **A calendar year has no
+ * daily chart at all** (it has months and its own days), so nothing in it is capped.
  */
-internal fun listeningDailyCapped(period: ListeningPeriod): Boolean = when (period) {
-	ListeningPeriod.YEAR, ListeningPeriod.ALL -> true
-	ListeningPeriod.WEEK, ListeningPeriod.MONTH, ListeningPeriod.QUARTER -> false
+internal fun listeningDailyCapped(window: ListeningWindow): Boolean = when {
+	window.isYear -> false
+	else -> when (window.period) {
+		ListeningPeriod.YEAR, ListeningPeriod.ALL -> true
+		ListeningPeriod.WEEK, ListeningPeriod.MONTH, ListeningPeriod.QUARTER -> false
+	}
 }
+
+/**
+ * The window after a status said which [offered] windows exist: the same one while it is still
+ * among them, else the default (a year an lb-bot no longer lists, or one that never knew years).
+ */
+internal fun windowAfterStatus(current: ListeningWindow, offered: List<ListeningWindow>): ListeningWindow =
+	if (current in offered) current else ListeningWindow()
+
+/**
+ * Whether a request for [window] may be sent. The choices come from the status's `years` (UTC), but
+ * lb-bot answers 400 to a year later than the running one in the request's zone, so near New Year
+ * the newest choice can be a year the device is not in yet: the chip stays, the page says "No
+ * listens in 2027 yet", and nothing is requested. [currentYear] is the device zone's.
+ */
+internal fun windowFetchable(window: ListeningWindow, currentYear: Int): Boolean =
+	window.year?.let { it <= currentYear } ?: true
 
 /** A ranking row's bar (a genre's, a top artist's): its plays against the list's most played, 0 to 1. */
 internal fun genreBarFraction(plays: Int, top: Int): Float =

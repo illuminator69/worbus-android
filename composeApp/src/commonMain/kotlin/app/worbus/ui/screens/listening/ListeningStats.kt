@@ -368,10 +368,10 @@ fun ListeningStats(
 					// map, which it does not change (`listeningTabShowsPeriod`).
 					val periods: @Composable () -> Unit = {
 						PageChips(
-							options = ListeningPeriod.entries,
-							selected = state.period,
-							label = { stringResource(listeningPeriodLabel(it)) },
-							onSelect = { viewModel.setPeriod(it) },
+							options = state.windows,
+							selected = state.window,
+							label = { it.year?.toString() ?: stringResource(listeningPeriodLabel(it.period)) },
+							onSelect = { viewModel.setWindow(it) },
 							contentPadding = PaddingValues(bottom = 8.dp)
 						)
 					}
@@ -797,7 +797,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.activityItems(
 			val series = remember(summary.daily) { daySeries(summary.daily) }
 			// lb-bot charts at most the newest ninety days of a period: a year is not drawn
 			// as ninety bars without saying so.
-			if (listeningDailyCapped(state.period)) {
+			if (listeningDailyCapped(state.window)) {
 				Caption(
 					stringResource(Res.string.listening_daily_capped, LISTENING_DAILY_MAX_DAYS),
 					Modifier.padding(bottom = 8.dp)

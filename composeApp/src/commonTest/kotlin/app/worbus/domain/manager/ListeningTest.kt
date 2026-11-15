@@ -608,11 +608,61 @@ class ListeningTest {
 	fun aYearOrAllTimeIsChartedOverNinetyDaysAndSaysSo() {
 		// lb-bot sends at most the newest ninety days of a period's daily series.
 		assertEquals(90, LISTENING_DAILY_MAX_DAYS)
-		assertEquals(true, listeningDailyCapped(ListeningPeriod.YEAR))
-		assertEquals(true, listeningDailyCapped(ListeningPeriod.ALL))
-		assertEquals(false, listeningDailyCapped(ListeningPeriod.WEEK))
-		assertEquals(false, listeningDailyCapped(ListeningPeriod.MONTH))
-		assertEquals(false, listeningDailyCapped(ListeningPeriod.QUARTER))
+		assertEquals(true, listeningDailyCapped(ListeningWindow(ListeningPeriod.YEAR)))
+		assertEquals(true, listeningDailyCapped(ListeningWindow(ListeningPeriod.ALL)))
+		assertEquals(false, listeningDailyCapped(ListeningWindow(ListeningPeriod.WEEK)))
+		assertEquals(false, listeningDailyCapped(ListeningWindow(ListeningPeriod.MONTH)))
+		assertEquals(false, listeningDailyCapped(ListeningWindow(ListeningPeriod.QUARTER)))
+	}
+
+	@Test
+	fun aCalendarYearHasNoDailyChartSoNothingIsCapped() {
+		assertEquals(false, listeningDailyCapped(ListeningWindow(year = 2025)))
+		// Even one that still carries a period of all time: the year wins.
+		assertEquals(false, listeningDailyCapped(ListeningWindow(ListeningPeriod.ALL, year = 2025)))
+	}
+
+	@Test
+	fun aYearLaterThanTheDevicesCurrentYearIsNeverRequested() {
+		// The choices come from `years` (UTC); lb-bot answers 400 to a year after the running one in
+		// the request's zone. Around New Year the newest choice can be one the device is not in yet.
+		assertTrue(windowFetchable(ListeningWindow(year = 2026), currentYear = 2026))
+		assertTrue(windowFetchable(ListeningWindow(year = 2025), currentYear = 2026))
+		assertFalse(windowFetchable(ListeningWindow(year = 2027), currentYear = 2026))
+		assertTrue(windowFetchable(ListeningWindow(ListeningPeriod.ALL), currentYear = 1999))
+		assertTrue(windowFetchable(ListeningWindow(), currentYear = 2026))
+	}
+
+	@Test
+	fun everyDayOfAYearSitsInItsOwnWeekdayRowEvenTheFirstDaysOfTheRunningYear() {
+		// The running year on 4 January: 1-4 Jan 2026 are Thu, Fri, Sat, Sun. The grid starts on the
+		// Monday on or before 1 January (29 December), the days before it empty cells: one week.
+		val running = (1..4).map { LbDayCount("2026-01-0$it", it) }
+		val grid = yearHeatmapGrid(running)
+		assertEquals(1, grid.weeks.size)
+		assertEquals(listOf(null, null, null), grid.weeks[0].take(3))
+		for (week in grid.weeks) for ((row, cell) in week.withIndex()) {
+			if (cell != null) assertEquals(row + 1, LocalDate.parse(cell.date).dayOfWeek.ordinal + 1, cell.date)
+		}
+		// A whole past year, 1 January a Thursday and 31 December a Thursday.
+		val whole = List(365) { LbDayCount(LocalDate(2026, 1, 1).plus(it, DateTimeUnit.DAY).toString(), 1) }
+		for (week in yearHeatmapGrid(whole).weeks) for ((row, cell) in week.withIndex()) {
+			if (cell != null) assertEquals(row, LocalDate.parse(cell.date).dayOfWeek.ordinal, cell.date)
+		}
+		// A year that starts on a Monday needs no padding at all.
+		val monday = yearHeatmapGrid(List(7) { LbDayCount(LocalDate(2024, 1, 1).plus(it, DateTimeUnit.DAY).toString(), 1) })
+		assertEquals(1, monday.weeks.size)
+		assertTrue(monday.weeks.single().all { it != null })
+	}
+
+	@Test
+	fun aWindowNoLongerOfferedFallsBackToTheDefault() {
+		val offered = listeningWindows(listOf(2026, 2025))
+		assertEquals(ListeningWindow(year = 2025), windowAfterStatus(ListeningWindow(year = 2025), offered))
+		assertEquals(ListeningWindow(ListeningPeriod.QUARTER), windowAfterStatus(ListeningWindow(ListeningPeriod.QUARTER), offered))
+		// A year the status no longer lists (an lb-bot without years, or one that dropped it).
+		assertEquals(ListeningWindow(), windowAfterStatus(ListeningWindow(year = 2023), offered))
+		assertEquals(ListeningWindow(), windowAfterStatus(ListeningWindow(year = 2025), listeningWindows(emptyList())))
 	}
 
 	@Test
