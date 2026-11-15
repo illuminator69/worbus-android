@@ -73,6 +73,8 @@ data class ListeningUi(
 	 * request is made for it, and the page says "No listens in 2027 yet" (`windowFetchable`).
 	 */
 	val yearNotYet: Boolean = false,
+	/** The year it is now in the device's zone, as of the last read: which empty-year sentence is true (`yearEmptyIsYet`). */
+	val currentYear: Int = 0,
 	/** The summary for [window], or null: not read yet, or [summaryFailed]. Never another window's. */
 	val summary: LbListeningSummary? = null,
 	/**
@@ -216,11 +218,15 @@ class ListeningViewModel(
 		_state.update { ui ->
 			val windows = listeningWindows(read.years)
 			val window = windowAfterStatus(ui.window, windows)
-			changed = window != ui.window
-			if (!changed) ui.copy(windows = windows, yearNotYet = !windowFetchable(window, currentYear()))
+			val year = currentYear()
+			val notYet = !windowFetchable(window, year)
+			// The device's year turned over under a page left open on a year it was not in yet: the
+			// year is askable now, and its read has not been made.
+			changed = window != ui.window || (ui.yearNotYet && !notYet)
+			if (window == ui.window) ui.copy(windows = windows, yearNotYet = notYet, currentYear = year)
 			else ui.copy(
 				windows = windows, window = window, summary = null, summaryFailed = false,
-				unowned = emptyList(), yearNotYet = false
+				unowned = emptyList(), yearNotYet = false, currentYear = year
 			)
 		}
 		return changed
@@ -395,7 +401,7 @@ class ListeningViewModel(
 		_state.update {
 			it.copy(
 				window = window, summary = null, summaryFailed = false, unowned = emptyList(),
-				yearNotYet = !windowFetchable(window, currentYear())
+				yearNotYet = !windowFetchable(window, currentYear()), currentYear = currentYear()
 			)
 		}
 		// The status has not answered yet (the first open, a refresh in flight): cancelling
@@ -555,10 +561,12 @@ class ListeningViewModel(
 		// A year the device is not in yet is not asked for: lb-bot would answer 400 (see
 		// `windowFetchable`). The chip stays and the page says so.
 		if (!windowFetchable(window, currentYear())) {
-			_state.update { it.copy(summary = null, summaryLoading = false, summaryFailed = false, yearNotYet = true) }
+			_state.update {
+				it.copy(summary = null, summaryLoading = false, summaryFailed = false, yearNotYet = true, currentYear = currentYear())
+			}
 			return null
 		}
-		_state.update { it.copy(summaryLoading = true, summaryFailed = false, yearNotYet = false) }
+		_state.update { it.copy(summaryLoading = true, summaryFailed = false, yearNotYet = false, currentYear = currentYear()) }
 		var last: LbListeningSummary? = null
 		lbBotManager.listeningSummary(window, zone(), policy).collect { body ->
 			val summary = body?.takeIf { it.isAnswer } ?: return@collect

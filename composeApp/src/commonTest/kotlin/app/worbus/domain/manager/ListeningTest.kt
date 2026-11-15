@@ -656,6 +656,35 @@ class ListeningTest {
 	}
 
 	@Test
+	fun anEmptyYearSaysYetWhileItIsStillRunningAndNotAfter() {
+		// The running year's local window can be empty on 1 January (west of UTC, or before the first
+		// listen): "No listens in 2027." would claim a whole year from thirty minutes of it.
+		assertTrue(yearEmptyIsYet(2026, currentYear = 2026))
+		assertTrue(yearEmptyIsYet(2027, currentYear = 2026))
+		assertFalse(yearEmptyIsYet(2025, currentYear = 2026))
+		assertFalse(yearEmptyIsYet(1970, currentYear = 2026))
+	}
+
+	@Test
+	fun aDayIsShownAsItsDayAndMonthNumbersAndNotAsAnIsoDate() {
+		assertEquals(4 to 3, shortDayParts("2026-03-04"))
+		assertEquals(31 to 12, shortDayParts("2026-12-31"))
+		assertNull(shortDayParts(""))
+		assertNull(shortDayParts("not a date"))
+		assertNull(shortDayParts("2026-13-40"))
+	}
+
+	@Test
+	fun theRunningYearsMonthChartStopsAtTheLastMonthSent() {
+		assertEquals(3, monthsShown(listOf(LbMonthCount("2026-01", 1), LbMonthCount("2026-03", 0), LbMonthCount("2026-02", 4))))
+		assertEquals(1, monthsShown(listOf(LbMonthCount("2027-01", 0))))
+		// A past year sends all twelve; a body with none, or only malformed ones, draws the twelve.
+		assertEquals(12, monthsShown(List(12) { LbMonthCount("2025-" + (it + 1).toString().padStart(2, '0'), 0) }))
+		assertEquals(12, monthsShown(emptyList()))
+		assertEquals(12, monthsShown(listOf(LbMonthCount("nonsense", 3))))
+	}
+
+	@Test
 	fun aWindowNoLongerOfferedFallsBackToTheDefault() {
 		val offered = listeningWindows(listOf(2026, 2025))
 		assertEquals(ListeningWindow(year = 2025), windowAfterStatus(ListeningWindow(year = 2025), offered))

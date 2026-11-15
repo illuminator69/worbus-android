@@ -602,7 +602,8 @@ enum class ListeningTab { OVERVIEW, ACTIVITY, HISTORY, NOT_IN_LIBRARY }
 
 /**
  * **The period picker is drawn where it changes something.** There is one period for the page;
- * its control is on Overview, on Not in library, and on Activity below the heat map. History has
+ * its control is on Overview, on Not in library, and on Activity, where it is the first thing for
+ * every window (the 112-day heat map is drawn under it, for a rolling window only). History has
  * none: recent plays are a list in time, not an aggregate over a period.
  */
 internal fun listeningTabShowsPeriod(tab: ListeningTab): Boolean = tab != ListeningTab.HISTORY
@@ -705,6 +706,30 @@ internal fun listeningDailyCapped(window: ListeningWindow): Boolean = when {
 		ListeningPeriod.WEEK, ListeningPeriod.MONTH, ListeningPeriod.QUARTER -> false
 	}
 }
+
+/**
+ * Which empty-year sentence is true: "No listens in 2027 yet" while the year is still running (or has
+ * not begun here) — its local window can be empty on 1 January, west of UTC or before the first
+ * listen, and "No listens in 2027." would claim a whole year from a few minutes of it — and
+ * "No listens in 2024" only for a year that is over. [currentYear] is the device zone's.
+ */
+internal fun yearEmptyIsYet(year: Int, currentYear: Int): Boolean = year >= currentYear
+
+/**
+ * A `yyyy-mm-dd` day as (day of month, month 1 to 12), or null when it is not a day: the screen
+ * words it from resources ("4 Mar"), never as an ISO date at a tile's headline size.
+ */
+internal fun shortDayParts(date: String): Pair<Int, Int>? =
+	dayOrNull(date)?.let { it.day to it.month.ordinal + 1 }
+
+/**
+ * How many of a year's twelve months have a row: the running year sends months only up to the current
+ * one, and the chart draws the later ones as nothing rather than as months with no plays. Twelve
+ * when no row is readable, or for a past year.
+ */
+internal fun monthsShown(months: List<LbMonthCount>): Int =
+	months.mapNotNull { row -> row.month.substringAfter('-', "").toIntOrNull()?.takeIf { it in 1..12 } }
+		.maxOrNull() ?: 12
 
 /**
  * The window after a status said which [offered] windows exist: the same one while it is still

@@ -979,12 +979,32 @@
 	<string name="listening_period_year_description">Listening in %1$d</string>
 	<string name="listening_first_heard">First heard in %1$d</string>
 	<plurals name="listening_first_heard_count">
-		<item quantity="one">%1$d artist whose first listen ever was this year</item>
-		<item quantity="other">%1$d artists whose first listen ever was this year</item>
+		<item quantity="one">%1$d artist whose first listen in your history was in %2$d</item>
+		<item quantity="other">%1$d artists whose first listen in your history was in %2$d</item>
 	</plurals>
 	<string name="listening_busiest_day">Busiest day</string>
 	<string name="listening_longest_run">Longest run</string>
 	<string name="listening_run_dates">Longest run: %1$s to %2$s</string>
+	<!-- A day for a tile or a caption: %1$d the day of the month, %2$s the month's short name. -->
+	<string name="listening_short_date">%1$d %2$s</string>
+	<string-array name="listening_month_short">
+		<item>Jan</item>
+		<item>Feb</item>
+		<item>Mar</item>
+		<item>Apr</item>
+		<item>May</item>
+		<item>Jun</item>
+		<item>Jul</item>
+		<item>Aug</item>
+		<item>Sep</item>
+		<item>Oct</item>
+		<item>Nov</item>
+		<item>Dec</item>
+	</string-array>
+	<plurals name="listening_busiest_caption">
+		<item quantity="one">Busiest day: %1$s, %2$d play</item>
+		<item quantity="other">Busiest day: %1$s, %2$d plays</item>
+	</plurals>
 	<string name="listening_plays_by_month">Plays by month</string>
 	<string name="listening_year_days_title">Every day of %1$d</string>
 	<string name="listening_year_partial">The import has not reached the start of %1$d yet, so this year is incomplete.</string>
@@ -1017,8 +1037,8 @@
 	<string name="listening_needs_lbbot">This list needs lb-bot, which is not reachable right now.</string>
 	<string name="listening_heatmap_title">At a glance</string>
 	<plurals name="listening_heatmap_caption">
-		<item quantity="one">Plays per day, %1$s to %2$s: %3$d week, Monday first. It is always these weeks — the period below does not change it.</item>
-		<item quantity="other">Plays per day, %1$s to %2$s: %3$d weeks, Monday first. It is always these weeks — the period below does not change it.</item>
+		<item quantity="one">Plays per day, %1$s to %2$s: %3$d week, Monday first. It is always these weeks — the period above does not change it.</item>
+		<item quantity="other">Plays per day, %1$s to %2$s: %3$d weeks, Monday first. It is always these weeks — the period above does not change it.</item>
 	</plurals>
 	<string name="listening_daily_title">Plays per day</string>
 	<string name="listening_daily_capped">lb-bot charts at most the newest %1$d days of the period.</string>
