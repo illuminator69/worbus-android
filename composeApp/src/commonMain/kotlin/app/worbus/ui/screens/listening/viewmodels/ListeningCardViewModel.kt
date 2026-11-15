@@ -18,6 +18,7 @@ import app.worbus.domain.manager.LbArt
 import app.worbus.domain.manager.LbBotManager
 import app.worbus.domain.manager.LbListeningSummary
 import app.worbus.domain.manager.ListeningPeriod
+import app.worbus.domain.manager.ListeningWindow
 import app.worbus.domain.manager.albumCardArt
 import app.worbus.domain.manager.libraryArtistArt
 import app.worbus.domain.manager.listeningHistoryHeld
@@ -60,7 +61,7 @@ class ListeningCardViewModel(
 				flowOf(null)
 			} else {
 				// A read that failed is not "no history": the last body stays on the card.
-				lbBotManager.listeningSummary(LISTENING_CARD_PERIOD, TimeZone.currentSystemDefault().id)
+				lbBotManager.listeningSummary(ListeningWindow(LISTENING_CARD_PERIOD), TimeZone.currentSystemDefault().id)
 					.filterNotNull()
 			}
 		}

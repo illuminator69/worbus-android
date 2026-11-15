@@ -42,6 +42,7 @@ import app.worbus.domain.manager.ListeningListFailure
 import app.worbus.domain.manager.ListeningPeriod
 import app.worbus.domain.manager.ListeningPhase
 import app.worbus.domain.manager.ListeningSyncOutcome
+import app.worbus.domain.manager.ListeningWindow
 import app.worbus.domain.manager.formatListenedAt
 import app.worbus.domain.manager.importFinished
 import app.worbus.domain.manager.listeningListFailure
@@ -502,7 +503,7 @@ class ListeningViewModel(
 		val period = _state.value.period
 		_state.update { it.copy(summaryLoading = true, summaryFailed = false) }
 		var last: LbListeningSummary? = null
-		lbBotManager.listeningSummary(period, zone(), policy).collect { body ->
+		lbBotManager.listeningSummary(ListeningWindow(period), zone(), policy).collect { body ->
 			val summary = body?.takeIf { it.isAnswer } ?: return@collect
 			if (_state.value.period != period) return@collect
 			last = summary
@@ -518,7 +519,7 @@ class ListeningViewModel(
 		val period = _state.value.period
 		val kind = _state.value.unownedKind
 		_state.update { it.copy(unownedLoading = true, unownedFailure = null) }
-		val result = lbBotManager.listeningUnowned(period, kind)
+		val result = lbBotManager.listeningUnowned(ListeningWindow(period), kind)
 		stillWanted()
 		if (_state.value.period != period || _state.value.unownedKind != kind) return
 		when (result) {
