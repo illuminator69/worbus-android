@@ -968,7 +968,12 @@ Rules, each with a reason:
   marked says "Popular" in its existing line ("Album · 2019 · 10 tracks · Popular", `isLbPopular`; no pill and no new
   line, so a late answer adds no height). The owned page's strip keeps the order it was first drawn in for the visit
   (`ArtistDetailViewModel.popularStrip`, `frozenPopularReleases`; drawn again only when a release changes), and a
-  restored "Popular on ListenBrainz" sort holds while the answer is still being read (`lbPopularityPending`).
+  restored "Popular on ListenBrainz" sort holds while the answer is still being read (`lbPopularityPending`, true from
+  the page's first frame where the route is: `popularityPending`). A page opened on another page's state draws at once,
+  so the last answer this process read per artist is kept in `LbBotManager.popularityMemo` (`PopularityMemo`) and
+  applied before that first frame: the order is fixed per visit, and a new visit orders by plays (B-499, B-500). A row
+  title with no "See all" beside it takes the grid's whole line and stops at two lines (`headerTitleSpan`,
+  `SECTION_TITLE_MAX_LINES`), and Discover's stack reason may wrap once (`SECTION_REASON_MAX_LINES`, B-506).
   Discover gains `lb-charts` (after `charts`) and `weekly-missing` (after `listenbrainz`), the ids and render order of
   `navi-connect/CLAUDE.md` §6 (`DiscoverStackTest.theCatalogueIsTheSharedRenderOrder`). `lb-charts` is the stack's
   fifth source (two unowned albums, key `lbchart:`, reason "Popularity among ListenBrainz's listeners, not a

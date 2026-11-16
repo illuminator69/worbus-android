@@ -161,5 +161,40 @@ fun weeklyMissingOf(answer: LbPlaylistsMissing?): WeeklyMissing? {
 	return WeeklyMissing(albums, answer?.looseTracks?.coerceAtLeast(0) ?: 0)
 }
 
+/**
+ * Post-walk fix B-499: the last popularity this process read per artist (lower-case MBID), so a page opened
+ * on another page's state, which draws its strip at once, has the answer before its first frame rather than
+ * freezing today's order ahead of a read of Room. [Remembered.popularity] null is "read: nothing to order
+ * by", apart from never read. At most [max] artists, the oldest read first out. Read and written from the
+ * pages' ViewModels, on the main thread only.
+ */
+class PopularityMemo(private val max: Int = 64) {
+	data class Remembered(val popularity: LbPopularity?)
+
+	private val byMbid = LinkedHashMap<String, Remembered>()
+
+	fun peek(mbid: String): Remembered? = byMbid[mbid.lowercase()]
+
+	fun put(mbid: String, popularity: LbPopularity?) {
+		val key = mbid.lowercase()
+		if (key.isBlank()) return
+		byMbid.remove(key)
+		byMbid[key] = Remembered(popularity)
+		while (byMbid.size > max) byMbid.remove(byMbid.keys.first())
+	}
+}
+
+/**
+ * Post-walk fix B-500: whether a page's popularity is still to come, from its first frame, so a restored
+ * "Popular on ListenBrainz" sort holds rather than falling back. Before the artist has [loaded] its MBID
+ * is not known yet; loaded without one there will be no answer; with one it is pending until an answer,
+ * unless this process has one already ([remembered]). Never without the route.
+ */
+fun popularityPending(supported: Boolean, mbid: String, loaded: Boolean, remembered: Boolean): Boolean = when {
+	!supported -> false
+	mbid.isBlank() -> !loaded
+	else -> !remembered
+}
+
 /** The chart's three ranges, in the order the Charts page offers them; the first is lb-bot's default. */
 val LB_CHART_RANGES = listOf("week", "month", "year")

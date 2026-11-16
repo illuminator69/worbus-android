@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import app.worbus.domain.manager.LbPopularity
 import app.worbus.domain.manager.lbPopularityOf
+import app.worbus.domain.manager.popularityPending
 import app.worbus.ui.screens.artist.GetArtistRunner
 import app.worbus.ui.screens.artist.StripFreeze
 import app.worbus.ui.screens.artist.frozenPopularReleases
@@ -323,8 +324,22 @@ class ArtistDetailViewModel(
 	private val _lbPopularity = MutableStateFlow<LbPopularity?>(null)
 	val lbPopularity = _lbPopularity.asStateFlow()
 
-	/** The popularity read is out and has not answered yet: a restored ListenBrainz sort holds (review note 7). */
-	private val _lbPopularityPending = MutableStateFlow(false)
+	/**
+	 * The popularity read is out and has not answered yet: a restored ListenBrainz sort holds (review note 7).
+	 * True from the first frame where the route is (B-500): the MBID is not known until the artist loads.
+	 */
+	private val _lbPopularityPending = MutableStateFlow(lbBotManager.supportsArtistPopularity)
+
+	/** Which artist [_lbPopularity] was read for. */
+	private var popularityFor = ""
+
+	/** B-499: this process's last answer for [mbid], applied at once; false when it has none. */
+	private fun applyRemembered(mbid: String): Boolean {
+		val seen = lbBotManager.popularityMemo.peek(mbid) ?: return false
+		_lbPopularity.value = seen.popularity
+		popularityFor = mbid
+		return true
+	}
 	val lbPopularityPending = _lbPopularityPending.asStateFlow()
 
 	/** The popular strip's order as first drawn on this visit (Ruling 11); see [popularStrip]. */
@@ -415,25 +430,45 @@ class ArtistDetailViewModel(
 			firstShow.hold()
 			loadArtistData()
 		}
+		// B-499: a page opened on another page's state draws its strip at once; the answer this process has
+		// already read for the artist is there for that first frame, so a new visit orders by plays.
+		run {
+			val mbid = _artistMbid.value.effective
+			val remembered = mbid.isNotBlank() && lbBotManager.supportsArtistPopularity && applyRemembered(mbid)
+			_lbPopularityPending.value = popularityPending(
+				lbBotManager.supportsArtistPopularity, mbid, artistState.value is UiState.Success, remembered
+			)
+		}
 		viewModelScope.launch {
-			_artistMbid.map { it.effective }.distinctUntilChanged().collectLatest { mbid ->
-				if (mbid.isBlank() || !lbBotManager.supportsArtistPopularity) {
-					_lbPopularity.value = null
-					_lbPopularityPending.value = false
-					return@collectLatest
-				}
-				// The id moved: what was read for the last one is not this artist's.
-				if (_lbPopularity.value != null) _lbPopularity.value = null
-				_lbPopularityPending.value = true
-				try {
-					lbBotManager.artistPopularity(mbid).collect {
-						_lbPopularity.value = lbPopularityOf(it)
+			combine(_artistMbid.map { it.effective }, artistState.map { it is UiState.Success }) { mbid, loaded -> mbid to loaded }
+				.distinctUntilChanged()
+				.collectLatest { (mbid, loaded) ->
+					val supported = lbBotManager.supportsArtistPopularity
+					if (mbid.isBlank() || !supported) {
+						_lbPopularity.value = null
+						popularityFor = ""
+						_lbPopularityPending.value = popularityPending(supported, mbid, loaded, remembered = false)
+						return@collectLatest
+					}
+					// The id moved: what was read for the last one is not this artist's.
+					if (popularityFor != mbid) {
+						_lbPopularity.value = null
+						popularityFor = ""
+					}
+					val remembered = applyRemembered(mbid)
+					_lbPopularityPending.value = popularityPending(supported, mbid, loaded, remembered)
+					try {
+						lbBotManager.artistPopularity(mbid).collect {
+							val read = lbPopularityOf(it)
+							lbBotManager.popularityMemo.put(mbid, read)
+							_lbPopularity.value = read
+							popularityFor = mbid
+							_lbPopularityPending.value = false
+						}
+					} finally {
 						_lbPopularityPending.value = false
 					}
-				} finally {
-					_lbPopularityPending.value = false
 				}
-			}
 		}
 		viewModelScope.launch {
 			combine(artistState, _discography, _artistMbid, starred) { state, discography, mbid, star ->

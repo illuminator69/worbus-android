@@ -18,6 +18,7 @@ import app.worbus.domain.manager.LbBotManager
 import app.worbus.domain.manager.LbCachePolicy
 import app.worbus.domain.manager.LbPopularity
 import app.worbus.domain.manager.lbPopularityOf
+import app.worbus.domain.manager.popularityPending
 import app.worbus.ui.screens.artist.GetArtistRunner
 import app.worbus.ui.screens.artist.wishlistAddOutcome
 import app.worbus.domain.manager.LbMeta
@@ -86,11 +87,16 @@ class ExternalArtistViewModel(
 	val aboutOpen = _aboutOpen.asStateFlow()
 
 	/** Discovery stage 2: this artist's ListenBrainz plays and lb-bot's "Popular", as the owned page reads them. */
-	private val _lbPopularity = MutableStateFlow<LbPopularity?>(null)
+	// B-499: this process's last answer for the artist, for the page's first frame.
+	private val remembered = artistMbid.takeIf { it.isNotBlank() && lbBotManager.supportsArtistPopularity }
+		?.let { lbBotManager.popularityMemo.peek(it) }
+	private val _lbPopularity = MutableStateFlow(remembered?.popularity)
 	val lbPopularity = _lbPopularity.asStateFlow()
 
 	/** The popularity read is out and has not answered yet: a restored ListenBrainz sort holds (review note 7). */
-	private val _lbPopularityPending = MutableStateFlow(artistMbid.isNotBlank() && lbBotManager.supportsArtistPopularity)
+	private val _lbPopularityPending = MutableStateFlow(
+		popularityPending(lbBotManager.supportsArtistPopularity, artistMbid, loaded = true, remembered = remembered != null)
+	)
 	val lbPopularityPending = _lbPopularityPending.asStateFlow()
 
 	/** Discovery stage 2, "Get this artist": the run lives here, so a rotation or an album opened mid-run does not end it. */
@@ -107,7 +113,9 @@ class ExternalArtistViewModel(
 			viewModelScope.launch {
 				try {
 					lbBotManager.artistPopularity(artistMbid).collect {
-						_lbPopularity.value = lbPopularityOf(it)
+						val read = lbPopularityOf(it)
+						lbBotManager.popularityMemo.put(artistMbid, read)
+						_lbPopularity.value = read
 						_lbPopularityPending.value = false
 					}
 				} finally {

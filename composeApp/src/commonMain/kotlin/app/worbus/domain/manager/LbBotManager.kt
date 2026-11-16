@@ -1871,6 +1871,9 @@ class LbBotManager(
 			policy = policy
 		)
 
+	/** The last popularity this process read per artist, for the next page's first frame (B-499, [PopularityMemo]). */
+	val popularityMemo = PopularityMemo()
+
 	/** Whether the hub carries the popularity read; an older one is "no such row". */
 	val supportsArtistPopularity: Boolean
 		get() = advertisesRoute(ROUTE_ARTIST_POPULARITY)

@@ -128,6 +128,7 @@ import app.worbus.ui.components.layouts.PullToRefreshBox
 import app.worbus.ui.components.layouts.RootBottomBar
 import app.worbus.ui.components.layouts.RootTopBar
 import app.worbus.ui.components.layouts.horizontalSection
+import app.worbus.ui.components.layouts.SECTION_REASON_MAX_LINES
 import app.worbus.ui.core.UiState
 import app.worbus.ui.navigation.Screen
 import app.worbus.ui.screens.discover.viewmodels.BrowseTarget
@@ -678,7 +679,8 @@ private fun DiscoverStackRow(
 					reason,
 					style = MaterialTheme.typography.bodySmall,
 					color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-					maxLines = 1,
+					// B-506: the ListenBrainz chart's reason says "not a recommendation"; it may take a second line.
+					maxLines = SECTION_REASON_MAX_LINES,
 					overflow = TextOverflow.Ellipsis
 				)
 			}

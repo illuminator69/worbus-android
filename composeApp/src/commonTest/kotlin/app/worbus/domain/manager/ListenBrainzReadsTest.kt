@@ -114,4 +114,46 @@ class ListenBrainzReadsTest {
 		// A scan that found nothing: nothing to show either, loose tracks or not.
 		assertNull(weeklyMissingOf(missing("""{"albums": [], "looseTracks": 6, "scannedAt": 1763300000}""")))
 	}
+
+	/*
+	 * Post-walk fix B-499: a page opened on another page's state draws its strip at once, before a read of
+	 * Room can answer, so the answer this process has already read is kept in memory and handed to the next
+	 * page synchronously; a new visit then orders by plays when the answer is there.
+	 */
+	@Test
+	fun theLastPopularityThisProcessReadIsHandedToTheNextVisit() {
+		val memo = PopularityMemo(max = 2)
+		assertNull(memo.peek("a"))
+		val read = lbPopularityOf(popularity(radiohead))
+		memo.put("A", read)
+		assertEquals(read, memo.peek("a")?.popularity)
+		// "Nothing to order by" is remembered too, apart from "never read".
+		memo.put("b", null)
+		assertTrue(memo.peek("b") != null)
+		assertNull(memo.peek("b")?.popularity)
+		// The oldest goes past the bound; a read refreshes an artist's place.
+		memo.peek("a")
+		memo.put("a", read)
+		memo.put("c", null)
+		assertNull(memo.peek("b"))
+		assertTrue(memo.peek("a") != null)
+		assertTrue(memo.peek("c") != null)
+		// Blank is never remembered.
+		memo.put("", read)
+		assertNull(memo.peek(""))
+	}
+
+	/* Post-walk fix B-500: a restored "Popular on ListenBrainz" sort holds until the answer, from the page's first frame. */
+	@Test
+	fun thePopularityIsPendingFromTheFirstFrameUntilItIsKnownOrCannotBe() {
+		// Before the artist has loaded, its MBID is not known yet: pending where the route is.
+		assertTrue(popularityPending(supported = true, mbid = "", loaded = false, remembered = false))
+		// Loaded with no MBID: there will be no answer.
+		assertFalse(popularityPending(supported = true, mbid = "", loaded = true, remembered = false))
+		// An MBID: pending until an answer, unless this process already has one.
+		assertTrue(popularityPending(supported = true, mbid = "m", loaded = true, remembered = false))
+		assertFalse(popularityPending(supported = true, mbid = "m", loaded = true, remembered = true))
+		// A hub without the route never answers.
+		assertFalse(popularityPending(supported = false, mbid = "m", loaded = false, remembered = false))
+	}
 }
