@@ -1451,6 +1451,15 @@
 	<string name="request_downloads_off">This server isn't set up to get albums.</string>
 	<!-- B-408: a non-admin on a server that can get albums -->
 	<string name="request_admin_only">Only an admin of this server can get albums.</string>
+	<!-- Non-admin asks (2026-11-15): the contract's copy, verbatim in both apps and lb-bot's page. -->
+	<string name="action_ask_for_album">Ask for this album</string>
+	<string name="wishlist_label_asked">Asked</string>
+	<string name="wishlist_label_declined">Declined</string>
+	<string name="wishlist_sentence_asked">Asked. An admin of this server decides.</string>
+	<string name="wishlist_sentence_wanted">On the list. The server is looking for it.</string>
+	<string name="wishlist_sentence_admin_waiting">Waiting for an admin to approve or decline.</string>
+	<string name="action_withdraw">Withdraw</string>
+	<string name="wishlist_write_try_again">Couldn't change the wishlist just now. Try again.</string>
 	<string name="wishlist_saved_off">Saved for when your server can get albums</string>
 	<string name="info_wishlist_empty_hint_off">Add an album from its page and it waits here. Worbus looks for it once your server is set up to get albums.</string>
 	<string name="home_index_title">Indexing your library</string>

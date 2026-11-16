@@ -82,6 +82,20 @@ import worbus.composeapp.generated.resources.Res
 import worbus.composeapp.generated.resources.request_found_from_link
 import worbus.composeapp.generated.resources.request_on_wishlist
 import worbus.composeapp.generated.resources.title_wishlist
+import worbus.composeapp.generated.resources.action_ask_for_album
+import worbus.composeapp.generated.resources.action_withdraw
+import worbus.composeapp.generated.resources.wishlist_label_asked
+import worbus.composeapp.generated.resources.wishlist_label_declined
+import worbus.composeapp.generated.resources.wishlist_saved_off
+import worbus.composeapp.generated.resources.wishlist_sentence_admin_waiting
+import worbus.composeapp.generated.resources.wishlist_sentence_asked
+import worbus.composeapp.generated.resources.wishlist_sentence_wanted
+import worbus.composeapp.generated.resources.wishlist_write_try_again
+import app.worbus.domain.manager.DownloadsAccess
+import app.worbus.domain.manager.WishlistWrite
+import org.jetbrains.compose.resources.StringResource
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material3.TextButton
 import worbus.composeapp.generated.resources.action_preview_track
 import worbus.composeapp.generated.resources.preview_none_found
 import worbus.composeapp.generated.resources.action_view_artist
@@ -193,6 +207,17 @@ fun ExternalAlbumScreen(
 	val openAlbum = app.worbus.ui.navigation.rememberAlbumPageOpener()
 	val downloads by lbBot.downloads.collectAsState()
 	val downloadsAccess by lbBot.downloadsAccess.collectAsState()
+	val roles by lbBot.roles.collectAsState()
+	// Non-admin asks: the wishlist control, once the page knows where the album stands and who is asking
+	// (before the welcome says, nothing: an admin is never shown "Ask for this album").
+	val wishlistUi = state.request.wishlist?.takeIf { roles.known }?.let { held ->
+		wishlistControl(
+			item = held.entry(rgid),
+			admin = roles.admin,
+			asksNeedApproval = held.read?.asksNeedApproval == true,
+			downloadsOn = downloadsAccess != DownloadsAccess.SERVER_OFF
+		)
+	}
 
 	// The library turns out to hold this release-group after all — only lb-bot's
 	// index knows which Navidrome album that is, so this can only be answered once
@@ -333,19 +358,21 @@ fun ExternalAlbumScreen(
 					onViewArtist = openArtist,
 					// Album-level, on the routes that exist (lb-bot's wishlist is per
 					// release-group); only once the page knows where this album stands.
-					wishlisted = state.request.wishlisted,
-					onToggleWishlist = viewModel::toggleWishlist
+					control = wishlistUi,
+					refusal = state.request.wishlist?.refusal,
+					onWishlist = viewModel::wishlistAct
 				)
 			}
 			item(key = "request") {
 				RequestBox(
 					// B-408: "only an admin can" for a non-admin of a server that can; nothing before the welcome.
-					support = requestSupport(lbBot.isConfigured, downloadsAccess, lbBot.supportsSourcePicker),
+					support = requestSupport(lbBot.isConfigured, downloadsAccess, lbBot.supportsSourcePicker)
+						.besideWishlist(wishlistUi),
 					fill = ledger.firstOrNull { it.key == rgid },
 					indexed = state.indexed,
 					request = state.request,
 					detail = state.detail,
-					wishlistAvailable = lbBot.supportsWishlist && state.request.wishlisted != true,
+					wishlistAvailable = lbBot.supportsWishlist && state.request.wishlist?.entry(rgid) == null,
 					ownedAlbumId = state.ownedAlbumId,
 					onFindSources = viewModel::findSources,
 					onSelectEdition = viewModel::selectEdition,
@@ -497,60 +524,113 @@ private fun ExternalAlbumHeading(
  * for the artist, kept as a button because a coloured name is only obvious once you have already
  * guessed, and the wishlist, lb-bot's per release-group (there is no artist-level one). The
  * artist's is left out when nothing identifies the artist, the wishlist's while the page does not
- * know where the album stands ([wishlisted] null: not read yet, or a hub without the routes).
- * Finding sources is the request box's, under these.
+ * know where the album stands ([control] null: not read yet, a hub without the routes, or the
+ * server has not said who the user is). Finding sources is the request box's, under these.
+ *
+ * Non-admin asks: the capsule says the row's state ([wishlistControl]) and acts only to add, ask, or
+ * (an admin, an older lb-bot) remove; under the buttons one line says where an ask stands, the
+ * decline note, Withdraw on the user's own row, and lb-bot's words for a refused write.
  */
 @Composable
 private fun ExternalAlbumButtons(
 	onViewArtist: (() -> Unit)?,
-	wishlisted: Boolean?,
-	onToggleWishlist: () -> Unit
+	control: WishlistControl?,
+	refusal: WishlistWrite.Refused?,
+	onWishlist: (WishlistAction) -> Unit
 ) {
-	if (onViewArtist == null && wishlisted == null) return
+	if (onViewArtist == null && control == null) return
+	Column(modifier = Modifier.padding(horizontal = 31.dp, vertical = 10.dp)) {
+		Row(
+			verticalAlignment = Alignment.CenterVertically,
+			horizontalArrangement = Arrangement.spacedBy(8.dp)
+		) {
+			val glassColors = ButtonDefaults.outlinedButtonColors(
+				containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.5f)
+			)
+			onViewArtist?.let { open ->
+				OutlinedButton(
+					modifier = Modifier.weight(1f).height(44.dp),
+					onClick = open,
+					shape = ContinuousCapsule,
+					colors = glassColors
+				) {
+					Icon(Icons.Outlined.Artist, null, modifier = Modifier.size(22.dp).padding(end = 4.dp))
+					Text(
+						stringResource(Res.string.action_view_artist),
+						maxLines = 1,
+						fontFamily = defaultFont(round = 100f)
+					)
+				}
+			}
+			control?.let { c ->
+				val listed = c.label != WishlistLabel.ADD && c.label != WishlistLabel.ASK
+				OutlinedButton(
+					modifier = Modifier.weight(1f).height(44.dp),
+					onClick = { c.action?.takeIf { c.capsuleActs }?.let(onWishlist) },
+					// A state with nothing to do on a tap is shown, not offered (Withdraw is its own button).
+					enabled = c.capsuleActs,
+					shape = ContinuousCapsule,
+					colors = glassColors
+				) {
+					Icon(
+						if (listed) Icons.Filled.Favorite else Icons.Outlined.Favorite,
+						null,
+						modifier = Modifier.size(22.dp).padding(end = 4.dp)
+					)
+					Text(
+						stringResource(wishlistLabelRes(c.label)),
+						maxLines = 1,
+						autoSize = TextAutoSize.StepBased(minFontSize = 1.sp, maxFontSize = 15.sp),
+						fontFamily = defaultFont(round = 100f)
+					)
+				}
+			}
+		}
+		if (control != null) WishlistLine(control, refusal, onWishlist)
+	}
+}
+
+/** The control's line: lb-bot's refusal first (it is the newest thing said), else the sentence and the note. */
+@Composable
+private fun WishlistLine(control: WishlistControl, refusal: WishlistWrite.Refused?, onWishlist: (WishlistAction) -> Unit) {
+	val refused = refusal?.let { it.message.ifBlank { stringResource(Res.string.wishlist_write_try_again) } }
+	val sentence = control.sentence?.let { stringResource(wishlistSentenceRes(it)) }
+	val withdraw = control.action == WishlistAction.WITHDRAW
+	if (refused == null && sentence == null && control.note.isBlank() && !withdraw) return
 	Row(
-		modifier = Modifier.padding(horizontal = 31.dp, vertical = 10.dp),
-		verticalAlignment = Alignment.CenterVertically,
-		horizontalArrangement = Arrangement.spacedBy(8.dp)
+		modifier = Modifier.fillMaxWidth().padding(top = 6.dp).animateContentSize(),
+		verticalAlignment = Alignment.CenterVertically
 	) {
-		val glassColors = ButtonDefaults.outlinedButtonColors(
-			containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.5f)
-		)
-		onViewArtist?.let { open ->
-			OutlinedButton(
-				modifier = Modifier.weight(1f).height(44.dp),
-				onClick = open,
-				shape = ContinuousCapsule,
-				colors = glassColors
-			) {
-				Icon(Icons.Outlined.Artist, null, modifier = Modifier.size(22.dp).padding(end = 4.dp))
+		Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+			listOfNotNull(refused, sentence, control.note.ifBlank { null }).forEach { line ->
 				Text(
-					stringResource(Res.string.action_view_artist),
-					maxLines = 1,
-					fontFamily = defaultFont(round = 100f)
+					line,
+					style = MaterialTheme.typography.bodyMedium,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
 				)
 			}
 		}
-		wishlisted?.let { listed ->
-			OutlinedButton(
-				modifier = Modifier.weight(1f).height(44.dp),
-				onClick = onToggleWishlist,
-				shape = ContinuousCapsule,
-				colors = glassColors
-			) {
-				Icon(
-					if (listed) Icons.Filled.Favorite else Icons.Outlined.Favorite,
-					null,
-					modifier = Modifier.size(22.dp).padding(end = 4.dp)
-				)
-				Text(
-					stringResource(if (listed) Res.string.request_on_wishlist else Res.string.title_wishlist),
-					maxLines = 1,
-					autoSize = TextAutoSize.StepBased(minFontSize = 1.sp, maxFontSize = 15.sp),
-					fontFamily = defaultFont(round = 100f)
-				)
+		if (withdraw) {
+			TextButton(onClick = { onWishlist(WishlistAction.WITHDRAW) }) {
+				Text(stringResource(Res.string.action_withdraw))
 			}
 		}
 	}
+}
+
+private fun wishlistLabelRes(label: WishlistLabel): StringResource = when (label) {
+	WishlistLabel.ADD -> Res.string.title_wishlist
+	WishlistLabel.ASK -> Res.string.action_ask_for_album
+	WishlistLabel.ON_WISHLIST -> Res.string.request_on_wishlist
+	WishlistLabel.ASKED -> Res.string.wishlist_label_asked
+	WishlistLabel.DECLINED -> Res.string.wishlist_label_declined
+}
+
+internal fun wishlistSentenceRes(sentence: WishlistSentence): StringResource = when (sentence) {
+	WishlistSentence.ASKED -> Res.string.wishlist_sentence_asked
+	WishlistSentence.WANTED -> Res.string.wishlist_sentence_wanted
+	WishlistSentence.SAVED_OFF -> Res.string.wishlist_saved_off
+	WishlistSentence.ADMIN_WAITING -> Res.string.wishlist_sentence_admin_waiting
 }
 
 /**

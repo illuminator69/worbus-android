@@ -2510,6 +2510,19 @@ true of invented *album art*, and not of an icon naming the kind.
     really re-sends; lb-bot's `reason` verbatim; no "N left", no "files kept". Allow MP3 only in recovery, where
     `mp3WouldHelp` is the evidence. The buttons go through `FillActions`, the Downloads page's handlers.
   - **The album About** is `/lb/meta/album`, under the box; nothing from lb-bot is no row and no gap.
+  - **Non-admin asks (2026-11-15): the wishlist capsule says where the album stands for this user**
+    (`ui/screens/external/WishlistControl.kt`, `wishlistControl`, pure, the desktop's cases; `WishlistControlTest`).
+    A non-admin's add is "Ask for this album" while lb-bot's `asksNeedApproval` is on (absent reads false: an older
+    lb-bot keeps today's words); their own ask reads "Asked" with "Asked. An admin of this server decides." and
+    Withdraw under it, a decline "Declined" with the admin's note, a wanted row "On the list. The server is looking
+    for it." (with downloading off, the server's mode, "Saved for when your server can get albums"). They can withdraw
+    only their own row; the capsule acts only to add, ask or remove. An admin's capsule says Asked or Declined for
+    those rows and still removes; admins decide on the wishlist page. With approval off an `asked` row reads
+    `wanted` (lb-bot sweeps it as one); a row with no `state` is an lb-bot from before asks and keeps today's Remove
+    for everyone. Once the control has a sentence, the request box's admin-only line is not drawn beside it
+    (`besideWishlist`). **A write's answer goes through `albumWishlistAfter` only**: a refusal (409 `asks_limit`,
+    403 `not_yours`) keeps the list as it was and shows lb-bot's sentence under the control, so a refused ask never
+    paints "Asked". Nothing is drawn until the server has said who the user is (`roles.known`).
   - **An unowned artist is scanned on arrival, once per visit** (a flag in `ExternalArtistViewModel`, never retried
     by itself; "Try again" scans once), and the page says which of scanning, scan failed, no releases or releases it
     is (`artistPageState`). It wears the playing song's colours (`Washed`, `WashedBrowsingScreens`); no portrait.
