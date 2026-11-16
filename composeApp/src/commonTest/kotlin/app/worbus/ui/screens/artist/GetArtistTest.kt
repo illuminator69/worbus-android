@@ -1,0 +1,97 @@
+package app.worbus.ui.screens.artist
+
+import app.worbus.domain.manager.LbRelease
+import app.worbus.ui.screens.artist.viewmodels.DiscographyEntry
+import app.worbus.ui.screens.artist.viewmodels.DiscographySection
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/*
+ * Discovery stage 2, Task A4: "Get this artist" (review focus 5). With 35 missing albums at most twenty
+ * are checked and checkable, Albums first; the adds run one at a time, and a failure is counted, once,
+ * at the end, never thrown and never a stop.
+ */
+class GetArtistTest {
+	private fun missing(key: String, year: String) =
+		DiscographyEntry(key, "T $key", year, release = LbRelease(rgid = key, title = "T $key", status = "missing"))
+
+	private fun owned(key: String) =
+		DiscographyEntry(key, key, "2000", release = LbRelease(rgid = key, title = key, status = "present"))
+
+	private fun partly(key: String) = DiscographyEntry(
+		key, key, "2001",
+		release = LbRelease(rgid = key, title = key, status = "incomplete", groupId = "g-$key", present = 3, total = 9)
+	)
+
+	private val sections = listOf(
+		DiscographySection("album", listOf(missing("a1", "2001"), missing("a2", "2015"), owned("o"), partly("p"), missing("a3", ""))),
+		DiscographySection("single", listOf(missing("s1", "2022"))),
+		DiscographySection("ep", listOf(missing("e1", "2019"), missing("a1", "2001")))
+	)
+
+	@Test
+	fun onlyWhatTheLibraryLacksEntirelyIsOfferedOnce() {
+		assertEquals(listOf("a1", "a2", "a3", "s1", "e1"), getArtistItems(sections).map { it.rgid })
+		assertEquals("album", getArtistItems(sections).first().type)
+	}
+
+	@Test
+	fun albumsFirstThenTheRestNewestFirstWithoutAnAnswer() {
+		val selection = getArtistSelection(getArtistItems(sections))
+		assertEquals(listOf("a2", "a1", "a3", "s1", "e1"), selection.items.map { it.rgid })
+		assertEquals(selection.items.map { it.rgid }.toSet(), selection.checked)
+	}
+
+	@Test
+	fun byListenBrainzPlaysWhenKnownTheUncountedAfterThem() {
+		val selection = getArtistSelection(getArtistItems(sections), lbPlays = mapOf("a3" to 50L, "a1" to 90L, "e1" to 5L))
+		assertEquals(listOf("a1", "a3", "a2", "e1", "s1"), selection.items.map { it.rgid })
+	}
+
+	@Test
+	fun thirtyFiveMissingAlbumsOfferTwentyChecked() {
+		val many = listOf(DiscographySection("album", (1..35).map { missing("rg$it", (1980 + it).toString()) }))
+		val selection = getArtistSelection(getArtistItems(many))
+		assertEquals(35, selection.items.size)
+		assertEquals(GET_ARTIST_MAX, selection.checked.size)
+		// The twenty newest.
+		assertEquals((35 downTo 16).map { "rg$it" }.toSet(), selection.checked)
+		// A twenty-first cannot be checked; one unchecked makes room.
+		assertEquals(selection.checked, toggleGetArtist(selection.checked, "rg1"))
+		val fewer = toggleGetArtist(selection.checked, "rg35")
+		assertEquals(19, fewer.size)
+		assertEquals(20, toggleGetArtist(fewer, "rg1").size)
+		assertTrue("rg1" in toggleGetArtist(fewer, "rg1"))
+	}
+
+	@Test
+	fun theAddsRunOneAtATimeAndFailuresAreCountedOnce() = runBlocking {
+		val items = getArtistSelection(getArtistItems(sections)).items
+		var inFlight = 0
+		var most = 0
+		val order = mutableListOf<String>()
+		val progress = mutableListOf<Pair<Int, Int>>()
+		val result = addOneByOne(
+			items,
+			add = { item ->
+				inFlight++
+				most = maxOf(most, inFlight)
+				kotlinx.coroutines.yield()
+				order += item.rgid
+				inFlight--
+				when (item.rgid) {
+					"a3" -> false
+					"s1" -> throw IllegalStateException("hub answered 503")
+					else -> true
+				}
+			},
+			onProgress = { done, total -> progress += done to total }
+		)
+		assertEquals(1, most)
+		assertEquals(items.map { it.rgid }, order)
+		assertEquals(GetArtistResult(added = 3, failed = 2), result)
+		assertEquals((1..5).map { it to 5 }, progress)
+	}
+}

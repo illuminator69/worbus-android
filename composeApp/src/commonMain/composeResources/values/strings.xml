@@ -1443,6 +1443,18 @@
 	<string name="release_type_live">Live</string>
 	<string name="release_type_remix">Remix</string>
 	<string name="release_type_demo">Demo</string>
+	<plurals name="get_artist_add">
+		<item quantity="one">Add %1$d album</item>
+		<item quantity="other">Add %1$d albums</item>
+	</plurals>
+	<plurals name="get_artist_added">
+		<item quantity="one">Added %1$d album.</item>
+		<item quantity="other">Added %1$d albums.</item>
+	</plurals>
+	<plurals name="get_artist_failed">
+		<item quantity="one">%1$d could not be added.</item>
+		<item quantity="other">%1$d could not be added.</item>
+	</plurals>
 	<plurals name="because_discover_weekly_missing_loose">
 		<item quantity="one">, and %1$d loose track</item>
 		<item quantity="other">, and %1$d loose tracks</item>
@@ -1464,6 +1476,10 @@
 	<string name="discography_sort_title">A to Z</string>
 	<string name="discography_sort_lb_popular">Popular on ListenBrainz</string>
 	<string name="release_lb_popular">Popular</string>
+	<string name="action_get_artist">Get this artist</string>
+	<string name="get_artist_line">Each album goes on the wishlist. With downloading on, the server looks for one every six hours.</string>
+	<string name="get_artist_max">At most %1$d at a time.</string>
+	<string name="get_artist_progress">Adding %1$d of %2$d…</string>
 	<string name="title_popular_releases">Popular releases</string>
 	<string name="action_see_discography">See discography</string>
 	<string name="action_see_more">See more</string>

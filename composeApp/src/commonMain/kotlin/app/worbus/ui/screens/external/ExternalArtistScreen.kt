@@ -54,6 +54,8 @@ import app.worbus.ui.screens.artist.DiscographyFilter
 import app.worbus.ui.screens.artist.DiscographySort
 import app.worbus.ui.screens.artist.FilterSaver
 import app.worbus.ui.screens.artist.components.DiscographyBrowser
+import app.worbus.ui.screens.artist.components.GetArtistAction
+import app.worbus.ui.screens.artist.getArtistItems
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -203,6 +205,9 @@ fun ExternalArtistScreen(artistMbid: String, name: String) {
 				if (page == ArtistPageState.Releases || page == ArtistPageState.NoReleases ||
 					(page == ArtistPageState.Scanning && discography.sections.isNotEmpty())
 				) {
+					// Discovery stage 2: several of this artist's albums onto the wishlist at once.
+					val missing = remember(discography.sections) { getArtistItems(discography.sections) }
+					GetArtistAction(artistName = artistName, items = missing, lbPlays = lbPopularity?.plays)
 					// The discography behind chips (P4 round 2), the same browser the owned artist's
 					// discography page uses; newest first, since there are no plays to sort by.
 					DiscographyBrowser(

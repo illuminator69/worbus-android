@@ -976,6 +976,12 @@ Rules, each with a reason:
   Deezer or ListenBrainz (`BrowseSource`, chips above the genre chips, `browseSources` / `browseSourceOf`,
   `BrowseSourceTest`), saved as `PreferenceManager.chartSource` like the genre; ListenBrainz's week, month and year
   (`lbChartRange`) replace the genre chips, and `ready: false` says "still counting" with Retry, never "nothing here".
+  "Get this artist" (both artist pages, `ui/screens/artist/components/GetArtistSheet.kt`, where the wishlist is
+  advertised and the artist has releases the library lacks entirely): a sheet like the custom radio's picker, Albums
+  first, then the rest, by ListenBrainz plays when known, else newest, the first twenty checked and twenty at most
+  (`getArtistSelection`, `toggleGetArtist`); Add runs `wishlistAdd` one at a time (`addOneByOne`) with a bar and ends
+  with one sentence ("Added 18 albums. 2 could not be added."), never a toast per album. The run is the page's, not the
+  sheet's: closing the sheet lets it finish, leaving the page ends it. Every rule is pure in `GetArtist.kt` (`GetArtistTest`).
 - **A library artist's MusicBrainz id is `effectiveArtistMbid`, never `artist.musicBrainzId`
   (I-019).** Navidrome's tag is wrong for a mis-tagged artist and absent for an untagged one, who
   then could not be indexed at all. The user's pick is an **override**, stored by lb-bot and shared

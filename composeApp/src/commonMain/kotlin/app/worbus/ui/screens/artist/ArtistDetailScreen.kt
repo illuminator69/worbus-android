@@ -114,6 +114,7 @@ import app.worbus.ui.core.UiState
 import app.worbus.ui.util.OnPageSettled
 import app.worbus.ui.navigation.Screen
 import app.worbus.ui.screens.artist.components.ArtistActionButtons
+import app.worbus.ui.screens.artist.components.GetArtistAction
 import app.worbus.ui.screens.artist.components.ArtistPageSkeleton
 import app.worbus.ui.components.sheets.AboutSheet
 import app.worbus.ui.util.teaserText
@@ -550,6 +551,16 @@ fun ArtistDetailScreen(
 										lbPopular = lbPopularity?.popular.orEmpty()
 									)
 								}
+							}
+							// Discovery stage 2: several of the artist's missing albums onto the wishlist at once.
+							if (fromIndex) {
+								val missing = remember(releaseSections) { getArtistItems(releaseSections) }
+								GetArtistAction(
+									artistName = state.artist.name,
+									items = missing,
+									lbPlays = lbPopularity?.plays,
+									modifier = Modifier.padding(top = 4.dp)
+								)
 							}
 							// "Scan discography" for an artist lb-bot has not walked (or walked to
 							// nothing), a spinner while it walks, and why a walk failed. Nothing once
