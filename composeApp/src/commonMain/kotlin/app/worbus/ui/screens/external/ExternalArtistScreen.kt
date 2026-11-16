@@ -109,6 +109,7 @@ fun ExternalArtistScreen(artistMbid: String, name: String) {
 	val loading by viewModel.loading.collectAsStateWithLifecycle()
 	val meta by viewModel.meta.collectAsStateWithLifecycle()
 	val aboutOpen by viewModel.aboutOpen.collectAsStateWithLifecycle()
+	val lbPopularity by viewModel.lbPopularity.collectAsStateWithLifecycle()
 	val preferenceManager = koinInject<PreferenceManager>()
 	val platformContext = LocalPlatformContext.current
 	val density = LocalDensity.current
@@ -240,7 +241,8 @@ fun ExternalArtistScreen(artistMbid: String, name: String) {
 						rescanning = discography.indexing,
 						pills = true,
 						tapHint = true,
-						playsKnown = false
+						playsKnown = false,
+						lbPopularity = lbPopularity
 					)
 					// A rescan that failed keeps the rows it had; lb-bot's sentence says why.
 					if (discography.scanError.isNotBlank() && discography.sections.isNotEmpty()) {

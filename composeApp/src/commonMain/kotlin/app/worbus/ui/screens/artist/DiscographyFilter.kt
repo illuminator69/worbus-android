@@ -13,7 +13,38 @@ import app.worbus.ui.screens.artist.viewmodels.DiscographySection
 /** Where the library stands on one release, as the ownership menu asks it. */
 enum class Ownership { ALL, OWNED, PARTLY, MISSING }
 
-enum class DiscographySort { MOST_PLAYED, NEWEST, OLDEST, TITLE }
+/**
+ * [LISTENBRAINZ_POPULAR] (discovery stage 2): by how much ListenBrainz's users play each release, offered
+ * only when an answer with rows exists ([sortsOffered]).
+ */
+enum class DiscographySort { MOST_PLAYED, LISTENBRAINZ_POPULAR, NEWEST, OLDEST, TITLE }
+
+/**
+ * The sorts a page offers: "Most played" only with the library's plays ([playsKnown]), "Popular on
+ * ListenBrainz" only with a popularity answer that has rows ([lbPopularKnown]).
+ */
+fun sortsOffered(playsKnown: Boolean, lbPopularKnown: Boolean): List<DiscographySort> =
+	DiscographySort.entries.filter {
+		when (it) {
+			DiscographySort.MOST_PLAYED -> playsKnown
+			DiscographySort.LISTENBRAINZ_POPULAR -> lbPopularKnown
+			else -> true
+		}
+	}
+
+/** A saved sort the page does not offer (the answer went, or never came) reads as the page's default. */
+fun DiscographyFilter.offered(playsKnown: Boolean, lbPopularKnown: Boolean): DiscographyFilter =
+	if (sort in sortsOffered(playsKnown, lbPopularKnown)) this
+	else copy(sort = if (playsKnown) DiscographySort.MOST_PLAYED else DiscographySort.NEWEST)
+
+/** The key a release has in a popularity answer (its release group, lower-case); blank without one. */
+private fun lbKeyOf(entry: DiscographyEntry): String = entry.release?.rgid.orEmpty().lowercase()
+
+/** Whether lb-bot marked [entry] "Popular" (one of the artist's three most played plain Albums). */
+fun isLbPopular(entry: DiscographyEntry, popular: Set<String>): Boolean {
+	val key = lbKeyOf(entry)
+	return key.isNotBlank() && key in popular
+}
 
 data class DiscographyFilter(
 	/** One release type (`album`, `ep`, …), or null for all of them. */
@@ -55,13 +86,18 @@ fun typeChips(sections: List<DiscographySection>): List<TypeChip> {
 		withReleases.map { TypeChip(it.type, it.entries.size) }
 }
 
-fun discographyView(sections: List<DiscographySection>, filter: DiscographyFilter): DiscographyView {
+/** [lbPlays]: ListenBrainz's plays by release group, for [DiscographySort.LISTENBRAINZ_POPULAR]; null without an answer. */
+fun discographyView(
+	sections: List<DiscographySection>,
+	filter: DiscographyFilter,
+	lbPlays: Map<String, Long>? = null
+): DiscographyView {
 	val total = sections.sumOf { it.entries.size }
 	// A type that has gone (a rescan changed the sections) shows everything rather than nothing.
 	val typed = sections.filter { it.entries.isNotEmpty() }
 		.filter { filter.type == null || it.type == filter.type }
 		.ifEmpty { sections.filter { it.entries.isNotEmpty() } }
-	val comparator = comparatorFor(filter.sort)
+	val comparator = comparatorFor(filter.sort, lbPlays)
 	if (filter.ownership == Ownership.ALL) {
 		// Review m1: one row per key in a section (the lazy list throws on a repeated key; the old Column drew it twice).
 		val sorted = typed.map { section -> section.copy(entries = section.entries.distinctBy { it.key }.sortedWith(comparator)) }
@@ -83,8 +119,16 @@ fun discographyView(sections: List<DiscographySection>, filter: DiscographyFilte
  * The few releases the artist page shows above "See discography": the ones the library plays most,
  * then what has just landed, then the newest albums it lacks. Plays are Navidrome's, so a release
  * the library does not hold has none and cannot outrank one it plays.
+ *
+ * Discovery stage 2: with ListenBrainz's plays ([lbPlays], by release group) the albums it lacks are in
+ * the order ListenBrainz's users play them, the ones it has no count for after them, newest first. Null
+ * (no answer, an artist ListenBrainz does not know) is today's order.
  */
-fun popularReleases(sections: List<DiscographySection>, limit: Int = 4): List<DiscographyEntry> {
+fun popularReleases(
+	sections: List<DiscographySection>,
+	limit: Int = 4,
+	lbPlays: Map<String, Long>? = null
+): List<DiscographyEntry> {
 	val all = sections.flatMap { it.entries }
 	val owned = all.filter { it.album != null }
 		.sortedWith(compareByDescending<DiscographyEntry> { it.album?.playCount ?: 0 }.then(newestFirst))
@@ -92,7 +136,7 @@ fun popularReleases(sections: List<DiscographySection>, limit: Int = 4): List<Di
 	val missingAlbums = sections.filter { it.type == "album" }
 		.flatMap { it.entries }
 		.filter { ownershipOf(it) == Ownership.MISSING }
-		.sortedWith(newestFirst)
+		.sortedWith(if (lbPlays == null) newestFirst else byListenBrainz(lbPlays))
 	return (owned + syncing + missingAlbums).distinctBy { it.key }.take(limit)
 }
 
@@ -105,10 +149,18 @@ private val newestFirst: Comparator<DiscographyEntry> =
 private val oldestFirst: Comparator<DiscographyEntry> =
 	compareBy<DiscographyEntry> { yearOf(it) == null }.thenBy { yearOf(it) ?: 0 }
 
-private fun comparatorFor(sort: DiscographySort): Comparator<DiscographyEntry> = when (sort) {
+/** ListenBrainz's plays, most first; a release it has no count for after them, newest first. */
+private fun byListenBrainz(lbPlays: Map<String, Long>): Comparator<DiscographyEntry> =
+	compareBy<DiscographyEntry> { lbPlays[lbKeyOf(it)] == null }
+		.thenByDescending { lbPlays[lbKeyOf(it)] ?: 0L }
+		.then(newestFirst)
+
+private fun comparatorFor(sort: DiscographySort, lbPlays: Map<String, Long>?): Comparator<DiscographyEntry> = when (sort) {
 	// Plays first; a release with none (or none to have: not in the library) falls back to newest.
 	DiscographySort.MOST_PLAYED ->
 		compareByDescending<DiscographyEntry> { it.album?.playCount ?: 0 }.then(newestFirst)
+	// Without an answer the page does not offer it ([offered]); a stray one reads as newest.
+	DiscographySort.LISTENBRAINZ_POPULAR -> byListenBrainz(lbPlays.orEmpty())
 	DiscographySort.NEWEST -> newestFirst
 	DiscographySort.OLDEST -> oldestFirst
 	DiscographySort.TITLE -> compareBy { it.title.lowercase() }

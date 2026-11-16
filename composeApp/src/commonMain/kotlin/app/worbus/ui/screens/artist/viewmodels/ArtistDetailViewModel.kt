@@ -28,6 +28,11 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import app.worbus.domain.manager.LbPopularity
+import app.worbus.domain.manager.lbPopularityOf
 import kotlinx.coroutines.launch
 import worbus.composeapp.generated.resources.Res
 import worbus.composeapp.generated.resources.notice_deleted_download
@@ -306,6 +311,14 @@ class ArtistDetailViewModel(
 	private val _artistMbid = MutableStateFlow(ArtistMbidUi())
 	val artistMbid = _artistMbid.asStateFlow()
 
+	/**
+	 * Discovery stage 2: the artist's ListenBrainz plays by release group and lb-bot's three "Popular",
+	 * read under the effective MBID ([_artistMbid]) and again whenever it moves. Null without an MBID, an
+	 * answer, or rows (an artist ListenBrainz does not know): the page is then as it was.
+	 */
+	private val _lbPopularity = MutableStateFlow<LbPopularity?>(null)
+	val lbPopularity = _lbPopularity.asStateFlow()
+
 	/** The match picker; null while it is closed. */
 	private val _mbidMatch = MutableStateFlow<MbidMatchUi?>(null)
 	val mbidMatch = _mbidMatch.asStateFlow()
@@ -371,6 +384,17 @@ class ArtistDetailViewModel(
 			// B-446: nothing to open on, so the read's answer is shown once the slide has ended, not in it.
 			firstShow.hold()
 			loadArtistData()
+		}
+		viewModelScope.launch {
+			_artistMbid.map { it.effective }.distinctUntilChanged().collectLatest { mbid ->
+				if (mbid.isBlank() || !lbBotManager.supportsArtistPopularity) {
+					_lbPopularity.value = null
+					return@collectLatest
+				}
+				// The id moved: what was read for the last one is not this artist's.
+				if (_lbPopularity.value != null) _lbPopularity.value = null
+				lbBotManager.artistPopularity(mbid).collect { _lbPopularity.value = lbPopularityOf(it) }
+			}
 		}
 		viewModelScope.launch {
 			combine(artistState, _discography, _artistMbid, starred) { state, discography, mbid, star ->

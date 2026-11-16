@@ -953,6 +953,19 @@ Rules, each with a reason:
   mirror has it), wishlist, lookups, anything that POSTs. Discover paints its Room rows and every
   cached lb-bot row before the probes, and Discover/Fresh call `revalidate()` on every visit,
   because as root tabs their ViewModels outlive the visit.
+- **Discovery stage 2: three ListenBrainz reads (umbrella PROTOCOL §15.8), `domain/manager/ListenBrainzReads.kt`
+  (`ListenBrainzReadsTest`).** `LbBotManager.artistPopularity` (6 h, `keep = known`), `listenBrainzChart` (the
+  Deezer chart's hour, ownership-stale, `keep = ready`) and `playlistsMissing` (5 min, ownership-stale) go through
+  `cachedGet`; each surface reads them through one pure reader (`lbPopularityOf`, `lbChartAlbums`, `weeklyMissingOf`)
+  whose null is "no such row" (an older lb-bot's 404, ListenBrainz down, no hub). `popular` is lb-bot's mark (its
+  three most played plain Albums) and is never recomputed here. `/lb/playlists/missing` is asked only for the
+  primary user (`supportsPlaylistsMissing`, `primaryGated`): the cached body is per device, not per user, and the
+  hub answers a non-primary caller of an older lb-bot `503 lbbot_too_old`, which would mark lb-bot too old here.
+  The artist pages (owned, its discography page, unowned) read the popularity under the effective MBID:
+  `popularReleases(…, lbPlays)` orders the strip's missing albums by ListenBrainz plays (no count: newest first),
+  `DiscographySort.LISTENBRAINZ_POPULAR` ("Popular on ListenBrainz") is offered only with an answer that has rows
+  (`sortsOffered`; a saved one without it reads as the page's default, `DiscographyFilter.offered`), and a row lb-bot
+  marked gets a quiet "Popular" pill under its line (`isLbPopular`), never in the state pill's place.
 - **A library artist's MusicBrainz id is `effectiveArtistMbid`, never `artist.musicBrainzId`
   (I-019).** Navidrome's tag is wrong for a mis-tagged artist and absent for an untagged one, who
   then could not be indexed at all. The user's pick is an **override**, stored by lb-bot and shared

@@ -154,4 +154,71 @@ class DiscographyFilterTest {
 		assertEquals(listOf("other", "rg"), flat.sections.single().entries.map { it.key }.sorted())
 		assertEquals(2, flat.matched)
 	}
+
+	// --- Discovery stage 2: ListenBrainz plays (Task A2) -----------------------------------------
+
+	private val lacking = listOf(
+		DiscographySection("album", listOf(missing("a", "2020"), missing("B", "2015"), missing("c", "2010"), missing("d", "2022"))),
+		DiscographySection("single", listOf(missing("s", "2023")))
+	)
+
+	@Test
+	fun popularReleasesOrderTheMissingAlbumsByListenBrainzPlaysThenNewest() {
+		// Keys are lower-case on the popularity side; an entry's rgid matches whatever its case.
+		val plays = mapOf("b" to 100L, "c" to 500L, "s" to 9_000L)
+		assertEquals(listOf("c", "B", "d", "a"), popularReleases(lacking, lbPlays = plays).map { it.key })
+		// No answer: today's newest first.
+		assertEquals(listOf("d", "a", "B", "c"), popularReleases(lacking).map { it.key })
+		// Owned albums keep the library's own plays ahead of them.
+		assertEquals(listOf("soft", "quiet", "static", "night"), popularReleases(sections, lbPlays = mapOf("slow" to 1L)).map { it.key })
+		assertEquals(
+			listOf("soft", "quiet", "static", "night", "wire", "slow"),
+			popularReleases(sections, limit = 10, lbPlays = mapOf("slow" to 1L)).map { it.key }
+		)
+	}
+
+	@Test
+	fun theListenBrainzSortIsByPlaysWithTheUnplayedLastNewestFirst() {
+		val plays = mapOf("b" to 100L, "c" to 500L)
+		val view = discographyView(lacking, DiscographyFilter(sort = DiscographySort.LISTENBRAINZ_POPULAR), plays)
+		assertEquals(listOf("c", "B", "d", "a"), view.sections[0].entries.map { it.key })
+		// A popular single sorts by its plays like any release.
+		val singles = discographyView(lacking, DiscographyFilter(sort = DiscographySort.LISTENBRAINZ_POPULAR), mapOf("s" to 7L))
+		assertEquals(listOf("s"), singles.sections[1].entries.map { it.key })
+	}
+
+	@Test
+	fun theListenBrainzSortIsOfferedOnlyWithAnAnswer() {
+		assertEquals(
+			listOf(DiscographySort.MOST_PLAYED, DiscographySort.NEWEST, DiscographySort.OLDEST, DiscographySort.TITLE),
+			sortsOffered(playsKnown = true, lbPopularKnown = false)
+		)
+		assertEquals(
+			listOf(DiscographySort.MOST_PLAYED, DiscographySort.LISTENBRAINZ_POPULAR, DiscographySort.NEWEST, DiscographySort.OLDEST, DiscographySort.TITLE),
+			sortsOffered(playsKnown = true, lbPopularKnown = true)
+		)
+		assertEquals(
+			listOf(DiscographySort.LISTENBRAINZ_POPULAR, DiscographySort.NEWEST, DiscographySort.OLDEST, DiscographySort.TITLE),
+			sortsOffered(playsKnown = false, lbPopularKnown = true)
+		)
+	}
+
+	@Test
+	fun aSavedSortThatIsNotOfferedFallsBackToThePagesDefault() {
+		val lb = DiscographyFilter(type = "album", sort = DiscographySort.LISTENBRAINZ_POPULAR)
+		assertEquals(lb.copy(sort = DiscographySort.MOST_PLAYED), lb.offered(playsKnown = true, lbPopularKnown = false))
+		assertEquals(lb.copy(sort = DiscographySort.NEWEST), lb.offered(playsKnown = false, lbPopularKnown = false))
+		assertEquals(lb, lb.offered(playsKnown = false, lbPopularKnown = true))
+		val most = DiscographyFilter(sort = DiscographySort.MOST_PLAYED)
+		assertEquals(most.copy(sort = DiscographySort.NEWEST), most.offered(playsKnown = false, lbPopularKnown = true))
+	}
+
+	@Test
+	fun popularIsLbBotsMarkByReleaseGroupAndNothingWithoutAnAnswer() {
+		val b = lacking[0].entries[1]
+		assertTrue(isLbPopular(b, setOf("b")))
+		assertEquals(false, isLbPopular(b, emptySet()))
+		// The library's own album list (no lb-bot index) has no release group to mark.
+		assertEquals(false, isLbPopular(DiscographyEntry("x", "x", "2001", album = album("al-x", 1)), setOf("x")))
+	}
 }

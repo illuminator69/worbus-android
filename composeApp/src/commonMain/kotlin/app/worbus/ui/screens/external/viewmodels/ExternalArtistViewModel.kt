@@ -16,6 +16,8 @@ import kotlinx.coroutines.selects.select
 import app.worbus.domain.manager.ConnectivityManager
 import app.worbus.domain.manager.LbBotManager
 import app.worbus.domain.manager.LbCachePolicy
+import app.worbus.domain.manager.LbPopularity
+import app.worbus.domain.manager.lbPopularityOf
 import app.worbus.domain.manager.LbMeta
 import app.worbus.domain.manager.LbDiscography
 import app.worbus.domain.manager.LbIndexSync
@@ -81,9 +83,18 @@ class ExternalArtistViewModel(
 	private val _aboutOpen = MutableStateFlow(false)
 	val aboutOpen = _aboutOpen.asStateFlow()
 
+	/** Discovery stage 2: this artist's ListenBrainz plays and lb-bot's "Popular", as the owned page reads them. */
+	private val _lbPopularity = MutableStateFlow<LbPopularity?>(null)
+	val lbPopularity = _lbPopularity.asStateFlow()
+
 	init {
 		load()
 		loadMeta()
+		if (artistMbid.isNotBlank() && lbBotManager.supportsArtistPopularity) {
+			viewModelScope.launch {
+				lbBotManager.artistPopularity(artistMbid).collect { _lbPopularity.value = lbPopularityOf(it) }
+			}
+		}
 	}
 
 	/**

@@ -67,19 +67,22 @@ fun ArtistDiscographyScreen(artistId: String) {
 	val artistState by viewModel.artistState.collectAsStateWithLifecycle()
 	val discography by viewModel.discography.collectAsStateWithLifecycle()
 	val artistMbid by viewModel.artistMbid.collectAsStateWithLifecycle()
+	val lbPopularity by viewModel.lbPopularity.collectAsStateWithLifecycle()
 	val downloads by koinInject<LbBotManager>().downloads.collectAsStateWithLifecycle()
 	val state = artistState.data
 	val fromIndex = discography.available && discography.indexed && discography.sections.isNotEmpty()
 	val sections = if (fromIndex) discography.sections else ownedSections(state?.albums.orEmpty())
 	var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(DiscographyFilter()) }
-	val view = remember(sections, filter) { discographyView(sections, filter) }
+	// A saved "Popular on ListenBrainz" with no answer (yet) reads as "Most played" (discovery stage 2).
+	val shown = filter.offered(playsKnown = true, lbPopularKnown = lbPopularity != null)
+	val view = remember(sections, shown, lbPopularity) { discographyView(sections, shown, lbPopularity?.plays) }
 	val types = remember(sections) { entryTypes(sections) }
 	val ledger by koinInject<LbBotManager>().ledger.collectAsStateWithLifecycle()
 	// Review M2, M3, m2: the arrival and the open groups, saved with the page and started over per filter.
 	// B-405: rows the page has on its first frame (it opened on the artist page's state, ArtistPageMemory)
 	// slide in with the page; only rows that come later play the arrival.
 	val presentAtOpen = remember { viewModel.artistState.value is UiState.Success }
-	val memory = rememberDiscographyListMemory(filter, view, presentAtOpen)
+	val memory = rememberDiscographyListMemory(shown, view, presentAtOpen)
 	val open = rememberDiscographyOpener(viewModel, artistId)
 	// B-405: the page reads Room again once it has slid in, not during the slide.
 	OnPageSettled { viewModel.pageSettled() }
@@ -133,7 +136,8 @@ fun ArtistDiscographyScreen(artistId: String) {
 			item(key = "filters") {
 				DiscographyFilters(
 					sections = sections,
-					filter = filter,
+					filter = shown,
+					lbPopularKnown = lbPopularity != null,
 					onFilter = { filter = it },
 					// The rescan chip once there is an index; before that the scan action below offers it.
 					onRescan = if (fromIndex && artistMbid.effective.isNotBlank()) {
@@ -145,7 +149,7 @@ fun ArtistDiscographyScreen(artistId: String) {
 			}
 			discographyItems(
 				view = view,
-				filter = filter,
+				filter = shown,
 				types = types,
 				onOpenEntry = open,
 				onLongClick = null,
@@ -153,7 +157,8 @@ fun ArtistDiscographyScreen(artistId: String) {
 				gate = memory.gate,
 				expanded = memory.expanded,
 				onExpand = { memory.expanded = memory.expanded + it },
-				pills = fromIndex
+				pills = fromIndex,
+				lbPopular = lbPopularity?.popular.orEmpty()
 			)
 			// A rescan lb-bot answered "another artist holds this discography", or one that failed:
 			// said under the list, as plain lines.

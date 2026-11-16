@@ -178,6 +178,7 @@ fun ArtistDetailScreen(
 	val discography by viewModel.discography.collectAsStateWithLifecycle()
 	// Which MusicBrainz artist lb-bot is asked about, and the picker that changes it (I-019).
 	val artistMbid by viewModel.artistMbid.collectAsStateWithLifecycle()
+	val lbPopularity by viewModel.lbPopularity.collectAsStateWithLifecycle()
 	val mbidMatch by viewModel.mbidMatch.collectAsStateWithLifecycle()
 	val downloadStatus by viewModel.collectionDownloadStatus()
 		.collectAsState(DownloadStatus.NOT_DOWNLOADED)
@@ -522,7 +523,10 @@ fun ArtistDetailScreen(
 							val releaseSections = remember(fromIndex, discography.sections, state.albums) {
 								if (fromIndex) discography.sections else ownedSections(state.albums)
 							}
-							val popular = remember(releaseSections) { popularReleases(releaseSections) }
+							// Discovery stage 2: the albums the library lacks in ListenBrainz's order, when it knows the artist.
+							val popular = remember(releaseSections, lbPopularity) {
+								popularReleases(releaseSections, lbPlays = lbPopularity?.plays)
+							}
 							val types = remember(releaseSections) { entryTypes(releaseSections) }
 							if (popular.isNotEmpty()) {
 								Column(modifier = Modifier.fillMaxWidth()) {
@@ -542,7 +546,8 @@ fun ArtistDetailScreen(
 										onLongClick = { entry -> entry.album?.let { viewModel.selectAlbum(it) } },
 										headings = false,
 										typeOf = { types[it.key] ?: "album" },
-										pills = fromIndex
+										pills = fromIndex,
+										lbPopular = lbPopularity?.popular.orEmpty()
 									)
 								}
 							}

@@ -50,6 +50,7 @@ import worbus.composeapp.generated.resources.discography_sort_most_played
 import worbus.composeapp.generated.resources.discography_sort_newest
 import worbus.composeapp.generated.resources.discography_sort_oldest
 import worbus.composeapp.generated.resources.discography_sort_title
+import worbus.composeapp.generated.resources.discography_sort_lb_popular
 import worbus.composeapp.generated.resources.option_all
 import worbus.composeapp.generated.resources.release_missing
 import worbus.composeapp.generated.resources.release_owned
@@ -68,6 +69,9 @@ import app.worbus.ui.screens.artist.discographyView
 import app.worbus.ui.screens.artist.entryTypes
 import app.worbus.ui.screens.artist.ownershipOf
 import app.worbus.ui.screens.artist.typeChips
+import app.worbus.ui.screens.artist.offered
+import app.worbus.ui.screens.artist.sortsOffered
+import app.worbus.domain.manager.LbPopularity
 import app.worbus.ui.screens.artist.viewmodels.DiscographyEntry
 import app.worbus.ui.screens.artist.DiscographyView
 import app.worbus.ui.screens.external.components.releaseRowItems
@@ -87,7 +91,9 @@ import app.worbus.ui.screens.external.components.ReleaseRows
 
 /**
  * The chips and the list for [sections], filtered by [filter]. [onRescan] null hides the rescan
- * chip (nothing to scan from here); [pills] false where every row would read "Owned".
+ * chip (nothing to scan from here); [pills] false where every row would read "Owned". [lbPopularity]
+ * (discovery stage 2) is the artist's ListenBrainz plays and lb-bot's three "Popular", null without an
+ * answer: no sort for it, no label.
  */
 @Composable
 fun DiscographyBrowser(
@@ -102,16 +108,21 @@ fun DiscographyBrowser(
 	/** The unowned artist page: a tap is where a release's sources are found, so say so. */
 	tapHint: Boolean = false,
 	/** No plays to sort by (an artist the library lacks): the sort menu leaves "Most played" out. */
-	playsKnown: Boolean = true
+	playsKnown: Boolean = true,
+	lbPopularity: LbPopularity? = null
 ) {
-	val view = discographyView(sections, filter)
+	val lbKnown = lbPopularity != null
+	// A saved "Popular on ListenBrainz" with no answer (yet) reads as the page's default sort.
+	val shown = filter.offered(playsKnown, lbKnown)
+	val view = discographyView(sections, shown, lbPopularity?.plays)
+	val lbPopular = lbPopularity?.popular.orEmpty()
 	Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-		DiscographyFilters(sections, filter, onFilter, onRescan, rescanning, playsKnown)
+		DiscographyFilters(sections, shown, onFilter, onRescan, rescanning, playsKnown, lbPopularKnown = lbKnown)
 		// Every change of chip or sort plays the rows' arrival again (the owner's note on round 2):
 		// the ownership menu already did, by swapping between the flat list and the sections, and
 		// the type chips and the sort changed the rows in place with no motion at all. A new filter
 		// is a new composition of the list, so its arrival gate starts empty.
-		key(filter) {
+		key(shown) {
 			when {
 				view.flat && view.sections.isEmpty() -> Text(
 					stringResource(Res.string.discography_none_match),
@@ -130,7 +141,8 @@ fun DiscographyBrowser(
 							onLongClick = onLongClick,
 							headings = false,
 							typeOf = { types[it.key] ?: "album" },
-							pills = pills
+							pills = pills,
+							lbPopular = lbPopular
 						)
 					}
 				}
@@ -141,7 +153,8 @@ fun DiscographyBrowser(
 					onLongClick = onLongClick,
 					tapHint = tapHint,
 					countInHeading = !tapHint,
-					pills = pills
+					pills = pills,
+					lbPopular = lbPopular
 				)
 			}
 		}
@@ -157,7 +170,9 @@ fun DiscographyFilters(
 	onRescan: (() -> Unit)?,
 	rescanning: Boolean,
 	playsKnown: Boolean = true,
-	modifier: Modifier = Modifier
+	modifier: Modifier = Modifier,
+	/** An answer with rows from ListenBrainz: the sort menu offers "Popular on ListenBrainz". */
+	lbPopularKnown: Boolean = false
 ) {
 	val chips = typeChips(sections)
 	// The menu offers only what this discography holds; one kind alone needs no menu.
@@ -186,7 +201,7 @@ fun DiscographyFilters(
 			if (kinds.size > 1) {
 				OwnershipChip(filter.ownership, kinds) { onFilter(filter.copy(ownership = it)) }
 			}
-			SortChip(filter.sort, playsKnown) { onFilter(filter.copy(sort = it)) }
+			SortChip(filter.sort, sortsOffered(playsKnown, lbPopularKnown)) { onFilter(filter.copy(sort = it)) }
 			if (onRescan != null) RescanChip(rescanning, onRescan)
 		}
 	}
@@ -209,7 +224,9 @@ fun LazyListScope.discographyItems(
 	gate: ArrivalGate,
 	expanded: List<String>,
 	onExpand: (String) -> Unit,
-	pills: Boolean
+	pills: Boolean,
+	/** lb-bot's three "Popular" release groups (lower-case); empty without an answer. */
+	lbPopular: Set<String> = emptySet()
 ) {
 	when {
 		view.flat && view.sections.isEmpty() -> item(key = "discography-none") {
@@ -233,7 +250,8 @@ fun LazyListScope.discographyItems(
 				onExpand = onExpand,
 				headings = false,
 				typeOf = { types[it.key] ?: "album" },
-				pills = pills
+				pills = pills,
+				lbPopular = lbPopular
 			)
 		}
 		else -> releaseRowItems(
@@ -246,7 +264,8 @@ fun LazyListScope.discographyItems(
 			expanded = expanded,
 			onExpand = onExpand,
 			countInHeading = true,
-			pills = pills
+			pills = pills,
+			lbPopular = lbPopular
 		)
 	}
 }
@@ -345,13 +364,14 @@ private fun OwnershipChip(current: Ownership, kinds: Set<Ownership>, onPick: (Ow
 
 private fun DiscographySort.label(): StringResource = when (this) {
 	DiscographySort.MOST_PLAYED -> Res.string.discography_sort_most_played
+	DiscographySort.LISTENBRAINZ_POPULAR -> Res.string.discography_sort_lb_popular
 	DiscographySort.NEWEST -> Res.string.discography_sort_newest
 	DiscographySort.OLDEST -> Res.string.discography_sort_oldest
 	DiscographySort.TITLE -> Res.string.discography_sort_title
 }
 
 @Composable
-private fun SortChip(current: DiscographySort, playsKnown: Boolean, onPick: (DiscographySort) -> Unit) {
+private fun SortChip(current: DiscographySort, offered: List<DiscographySort>, onPick: (DiscographySort) -> Unit) {
 	var open by remember { mutableStateOf(false) }
 	Box {
 		PageChip(
@@ -361,7 +381,7 @@ private fun SortChip(current: DiscographySort, playsKnown: Boolean, onPick: (Dis
 			leadingIcon = { Icon(Icons.Outlined.Sort, null, Modifier.size(18.dp)) }
 		)
 		DropdownMenu(open, onDismissRequest = { open = false }) {
-			DiscographySort.entries.filter { playsKnown || it != DiscographySort.MOST_PLAYED }.forEach { option ->
+			offered.forEach { option ->
 				DropdownMenuItem(
 					text = { Text(stringResource(option.label())) },
 					leadingIcon = { RadioButton(selected = option == current, onClick = null) },

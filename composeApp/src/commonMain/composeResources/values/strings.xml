@@ -1444,6 +1444,8 @@
 	<string name="discography_sort_newest">Newest</string>
 	<string name="discography_sort_oldest">Oldest</string>
 	<string name="discography_sort_title">A to Z</string>
+	<string name="discography_sort_lb_popular">Popular on ListenBrainz</string>
+	<string name="release_lb_popular">Popular</string>
 	<string name="title_popular_releases">Popular releases</string>
 	<string name="action_see_discography">See discography</string>
 	<string name="action_see_more">See more</string>
