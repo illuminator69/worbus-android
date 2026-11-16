@@ -17,6 +17,8 @@ sealed interface DiscoverReason {
 	data object Fresh : DiscoverReason
 	data class Similar(val seed: String) : DiscoverReason
 	data object Chart : DiscoverReason
+	/** Discovery stage 2: ListenBrainz's sitewide chart — popularity, not a recommendation. */
+	data object ListenBrainzChart : DiscoverReason
 	data object Picked : DiscoverReason
 }
 
@@ -40,8 +42,9 @@ data class DiscoverEntry(
 
 /**
  * The stack: up to 3 fresh releases by artists the library has (the release itself not owned), up to 3
- * similar artists the library does not hold, up to 2 unowned chart albums and up to 2 unowned
- * editorial albums, dealt round-robin in that order, at most [limit]. A source with nothing gives
+ * similar artists the library does not hold, up to 2 unowned chart albums, up to 2 unowned albums
+ * of ListenBrainz's chart (by release-group id) and up to 2 unowned editorial albums, dealt
+ * round-robin in that order, at most [limit]. A source with nothing gives
  * nothing and leaves no hole. Similar artists need their seed: without one there is no honest reason
  * line, and the rows are dropped rather than worded generically.
  */
@@ -95,6 +98,7 @@ fun discoverStack(ui: DiscoverUi, limit: Int = 10): List<DiscoverEntry> {
 		fresh,
 		similar,
 		browse(ui.charts, "chart", DiscoverReason.Chart),
+		browse(ui.lbCharts, "lbchart", DiscoverReason.ListenBrainzChart),
 		browse(ui.editorial, "picked", DiscoverReason.Picked)
 	)
 	val out = ArrayList<DiscoverEntry>()

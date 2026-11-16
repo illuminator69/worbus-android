@@ -98,8 +98,13 @@ import worbus.composeapp.generated.resources.mix_unknown_kind
 import worbus.composeapp.generated.resources.title_discover_listenbrainz
 import worbus.composeapp.generated.resources.title_discover_mood
 import worbus.composeapp.generated.resources.title_discover_rediscovery
+import worbus.composeapp.generated.resources.title_discover_weekly_missing
+import worbus.composeapp.generated.resources.because_discover_weekly_missing
+import worbus.composeapp.generated.resources.because_discover_weekly_missing_loose
+import worbus.composeapp.generated.resources.discover_reason_lb_chart
 import worbus.composeapp.generated.resources.title_discover_similar_artists
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -190,6 +195,10 @@ fun DiscoverScreen(nested: Boolean = false) {
 	val becauseRediscovery = stringResource(Res.string.because_discover_rediscovery)
 	val becauseMood = stringResource(Res.string.because_discover_mood)
 	val becauseMixes = stringResource(Res.string.because_discover_mixes)
+	// Discovery stage 2: the weekly playlists' row says what named its albums, and how many loose tracks.
+	val looseTracks = state.weeklyMissing?.looseTracks ?: 0
+	val becauseWeeklyMissing = stringResource(Res.string.because_discover_weekly_missing) +
+		if (looseTracks > 0) pluralStringResource(Res.plurals.because_discover_weekly_missing_loose, looseTracks, looseTracks) else ""
 	val titleMood = stringResource(Res.string.title_discover_mood)
 	val titleListening = stringResource(Res.string.title_statistics)
 	val becauseListening = stringResource(Res.string.because_listening)
@@ -333,6 +342,8 @@ fun DiscoverScreen(nested: Boolean = false) {
 					state.fresh.isNotEmpty() ||
 					state.similarArtists.isNotEmpty() ||
 					state.charts.isNotEmpty() ||
+					state.lbCharts.isNotEmpty() ||
+					state.weeklyMissing != null ||
 					state.editorial.isNotEmpty() ||
 					state.listenBrainz.isNotEmpty() ||
 					state.rediscovery.isNotEmpty() ||
@@ -428,7 +439,7 @@ fun DiscoverScreen(nested: Boolean = false) {
 						// P3: Fresh, similar artists, charts and editors' picks are the stack above,
 						// each row with its reason; the catalogue's ids do not change (Worbus for desktop's twin).
 						DiscoverRowId.FRESH, DiscoverRowId.SIMILAR_ARTISTS,
-						DiscoverRowId.CHARTS, DiscoverRowId.EDITORIAL -> Unit
+						DiscoverRowId.CHARTS, DiscoverRowId.LB_CHARTS, DiscoverRowId.EDITORIAL -> Unit
 
 						DiscoverRowId.LISTENBRAINZ -> horizontalSection(
 							seeAll = false,
@@ -451,6 +462,41 @@ fun DiscoverScreen(nested: Boolean = false) {
 								onClick = {
 									backStack.add(
 										Screen.CollectionDetail(playlist.playlistId, "discover", coverArtId = playlist.coverArtId)
+									)
+								}
+							)
+						}
+
+						// Discovery stage 2: lb-bot's row, not the library's, so it sits after ListenBrainz's
+						// playlists but is not counted in `libraryRowsShown`. Nothing until there is an album
+						// to show (no shimmer: before a scan there never will be), and each tile opens the
+						// unowned album's page.
+						DiscoverRowId.WEEKLY_MISSING -> horizontalSection(
+							seeAll = false,
+							title = Res.string.title_discover_weekly_missing,
+							destination = null,
+							state = UiState.Success(state.weeklyMissing?.albums.orEmpty()),
+							key = { it.rgid },
+							because = becauseWeeklyMissing
+						) { album ->
+							ArtCarouselItem(
+								coverArtId = null,
+								title = album.album,
+								subtitle = album.artist,
+								contentDescription = album.album,
+								cover = { source ->
+									RemoteCoverArt(
+										url = album.coverUrl.ifBlank { LbBotManager.caaCoverUrl(album.rgid) }.ifBlank { null },
+										contentDescription = null,
+										modifier = Modifier.fillMaxWidth(),
+										interactionSource = source,
+										crossfadeMs = COVER_FADE_MS,
+										placeholderName = album.album
+									)
+								},
+								onClick = {
+									backStack.add(
+										Screen.ExternalAlbum(rgid = album.rgid, artistName = album.artist, title = album.album)
 									)
 								}
 							)
@@ -596,6 +642,7 @@ private fun DiscoverStackRow(
 		DiscoverReason.Fresh -> stringResource(Res.string.discover_reason_fresh)
 		is DiscoverReason.Similar -> stringResource(Res.string.discover_reason_similar, r.seed)
 		DiscoverReason.Chart -> stringResource(Res.string.discover_reason_chart)
+		DiscoverReason.ListenBrainzChart -> stringResource(Res.string.discover_reason_lb_chart)
 		DiscoverReason.Picked -> stringResource(Res.string.discover_reason_picked)
 	}
 	SegmentedListItem(

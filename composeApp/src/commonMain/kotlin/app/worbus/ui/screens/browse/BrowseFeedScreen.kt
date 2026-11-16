@@ -45,6 +45,16 @@ import kotlinx.coroutines.launch
 import worbus.composeapp.generated.resources.Res
 import worbus.composeapp.generated.resources.action_retry
 import worbus.composeapp.generated.resources.browse_charts_line
+import worbus.composeapp.generated.resources.browse_lb_empty
+import worbus.composeapp.generated.resources.browse_lb_line_month
+import worbus.composeapp.generated.resources.browse_lb_line_week
+import worbus.composeapp.generated.resources.browse_lb_line_year
+import worbus.composeapp.generated.resources.browse_lb_month
+import worbus.composeapp.generated.resources.browse_lb_not_ready
+import worbus.composeapp.generated.resources.browse_lb_week
+import worbus.composeapp.generated.resources.browse_lb_year
+import worbus.composeapp.generated.resources.browse_source_deezer
+import worbus.composeapp.generated.resources.browse_source_listenbrainz
 import worbus.composeapp.generated.resources.browse_empty
 import worbus.composeapp.generated.resources.browse_failed
 import worbus.composeapp.generated.resources.browse_pick_genre
@@ -110,7 +120,19 @@ fun BrowseFeedScreen(kind: BrowseKind) {
 	}
 
 	val title = stringResource(if (kind == BrowseKind.CHARTS) Res.string.search_tile_charts else Res.string.search_tile_picks)
-	val line = stringResource(if (kind == BrowseKind.CHARTS) Res.string.browse_charts_line else Res.string.browse_picks_line)
+	val listenBrainz = state.source == BrowseSource.LISTENBRAINZ
+	val line = stringResource(
+		when {
+			// Discovery stage 2: ListenBrainz's chart says whose and which range.
+			listenBrainz -> when (state.range) {
+				"month" -> Res.string.browse_lb_line_month
+				"year" -> Res.string.browse_lb_line_year
+				else -> Res.string.browse_lb_line_week
+			}
+			kind == BrowseKind.CHARTS -> Res.string.browse_charts_line
+			else -> Res.string.browse_picks_line
+		}
+	)
 	val pickGenre = stringResource(Res.string.browse_pick_genre)
 	val rowSwap = rememberRowSwap()
 
@@ -135,13 +157,53 @@ fun BrowseFeedScreen(kind: BrowseKind) {
 		) {
 			item(span = { GridItemSpan(maxLineSpan) }, key = "line", contentType = "line") {
 				Text(
-					if (state.genres.isNotEmpty()) "$line $pickGenre" else line,
+					if (state.genres.isNotEmpty() && !listenBrainz) "$line $pickGenre" else line,
 					style = MaterialTheme.typography.bodyMedium,
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
 					modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
 				)
 			}
-			if (state.genres.isNotEmpty()) {
+			// Discovery stage 2: Deezer's chart or ListenBrainz's, above the genre chips (Charts only, where the
+			// hub carries ListenBrainz's chart).
+			if (state.sources.isNotEmpty()) {
+				item(span = { GridItemSpan(maxLineSpan) }, key = "sources", contentType = "chips") {
+					PageChips(
+						options = state.sources,
+						selected = state.source,
+						label = { source ->
+							stringResource(
+								if (source == BrowseSource.LISTENBRAINZ) Res.string.browse_source_listenbrainz
+								else Res.string.browse_source_deezer
+							)
+						},
+						onSelect = { rowSwap.chipTapped(); viewModel.setSource(it) },
+						contentPadding = PaddingValues(horizontal = 8.dp),
+						modifier = Modifier.padding(top = 8.dp)
+					)
+				}
+			}
+			// With ListenBrainz the genre chips give way to its week, month and year.
+			if (listenBrainz) {
+				item(span = { GridItemSpan(maxLineSpan) }, key = "ranges", contentType = "chips") {
+					PageChips(
+						options = lbChartRanges(),
+						selected = state.range,
+						label = { range ->
+							stringResource(
+								when (range) {
+									"month" -> Res.string.browse_lb_month
+									"year" -> Res.string.browse_lb_year
+									else -> Res.string.browse_lb_week
+								}
+							)
+						},
+						onSelect = { rowSwap.chipTapped(); viewModel.setRange(it) },
+						contentPadding = PaddingValues(horizontal = 8.dp),
+						modifier = Modifier.padding(vertical = 8.dp)
+					)
+				}
+			}
+			if (state.genres.isNotEmpty() && !listenBrainz) {
 				item(span = { GridItemSpan(maxLineSpan) }, key = "genres", contentType = "chips") {
 					PageChips(
 						options = state.genres.map { it.id },
@@ -173,8 +235,12 @@ fun BrowseFeedScreen(kind: BrowseKind) {
 				state.failed -> item(span = { GridItemSpan(maxLineSpan) }, key = "failed") {
 					FeedNote(stringResource(Res.string.browse_failed), onRetry = { viewModel.retry() })
 				}
+				// ListenBrainz still computing this range: said, with Retry, never "nothing here".
+				state.notReady -> item(span = { GridItemSpan(maxLineSpan) }, key = "not-ready") {
+					FeedNote(stringResource(Res.string.browse_lb_not_ready), onRetry = { viewModel.retry() })
+				}
 				state.empty -> item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
-					FeedNote(stringResource(Res.string.browse_empty), onRetry = null)
+					FeedNote(stringResource(if (listenBrainz) Res.string.browse_lb_empty else Res.string.browse_empty), onRetry = null)
 				}
 			}
 		} }

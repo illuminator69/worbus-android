@@ -1355,6 +1355,20 @@
 	<string name="discover_reason_similar">Similar to %1$s</string>
 	<string name="discover_reason_chart">In Deezer's chart</string>
 	<string name="discover_reason_picked">Picked by Deezer's editors</string>
+	<string name="discover_reason_lb_chart">Popularity among ListenBrainz's listeners, not a recommendation</string>
+	<string name="title_discover_lb_charts">Most played on ListenBrainz this week</string>
+	<string name="title_discover_weekly_missing">From your weekly playlists, not in your library</string>
+	<string name="because_discover_weekly_missing">Albums your ListenBrainz weekly playlists name that your library lacks</string>
+	<string name="browse_source_deezer">Deezer</string>
+	<string name="browse_source_listenbrainz">ListenBrainz</string>
+	<string name="browse_lb_week">This week</string>
+	<string name="browse_lb_month">This month</string>
+	<string name="browse_lb_year">This year</string>
+	<string name="browse_lb_line_week">Most played on ListenBrainz this week.</string>
+	<string name="browse_lb_line_month">Most played on ListenBrainz this month.</string>
+	<string name="browse_lb_line_year">Most played on ListenBrainz this year.</string>
+	<string name="browse_lb_not_ready">ListenBrainz is still counting this one. Try again in a while.</string>
+	<string name="browse_lb_empty">Nothing in ListenBrainz's chart for this range.</string>
 	<string name="discover_from_library">From your library</string>
 	<string name="label_not_in_library_short">Not in library</string>
 	<string name="action_paste_from_clipboard">Paste from clipboard</string>
@@ -1429,6 +1443,10 @@
 	<string name="release_type_live">Live</string>
 	<string name="release_type_remix">Remix</string>
 	<string name="release_type_demo">Demo</string>
+	<plurals name="because_discover_weekly_missing_loose">
+		<item quantity="one">, and %1$d loose track</item>
+		<item quantity="other">, and %1$d loose tracks</item>
+	</plurals>
 	<plurals name="count_releases">
 		<item quantity="one">%1$d release</item>
 		<item quantity="other">%1$d releases</item>

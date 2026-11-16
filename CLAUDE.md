@@ -966,6 +966,16 @@ Rules, each with a reason:
   `DiscographySort.LISTENBRAINZ_POPULAR` ("Popular on ListenBrainz") is offered only with an answer that has rows
   (`sortsOffered`; a saved one without it reads as the page's default, `DiscographyFilter.offered`), and a row lb-bot
   marked gets a quiet "Popular" pill under its line (`isLbPopular`), never in the state pill's place.
+  Discover gains `lb-charts` (after `charts`) and `weekly-missing` (after `listenbrainz`), the ids and render order of
+  `navi-connect/CLAUDE.md` §6 (`DiscoverStackTest.theCatalogueIsTheSharedRenderOrder`). `lb-charts` is the stack's
+  fifth source (two unowned albums, key `lbchart:`, reason "Popularity among ListenBrainz's listeners, not a
+  recommendation"), read as browse albums so `BrowseResolver` opens them; the stack's limit stays ten, so with every
+  source full the third Fresh and similar rows give way. `weekly-missing` is a `horizontalSection` of lb-bot's, not the
+  library's (not in `libraryRowsShown`), drawn only once it has an album (no shimmer: before a scan there never is
+  one), gated per user in `DiscoverViewModel.userMayRead`. The Charts page (`BrowseFeedViewModel`) gains a source,
+  Deezer or ListenBrainz (`BrowseSource`, chips above the genre chips, `browseSources` / `browseSourceOf`,
+  `BrowseSourceTest`), saved as `PreferenceManager.chartSource` like the genre; ListenBrainz's week, month and year
+  (`lbChartRange`) replace the genre chips, and `ready: false` says "still counting" with Retry, never "nothing here".
 - **A library artist's MusicBrainz id is `effectiveArtistMbid`, never `artist.musicBrainzId`
   (I-019).** Navidrome's tag is wrong for a mis-tagged artist and absent for an untagged one, who
   then could not be indexed at all. The user's pick is an **override**, stored by lb-bot and shared
