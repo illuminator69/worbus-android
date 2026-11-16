@@ -61,7 +61,9 @@ data class AttentionCounts(
 	 * Worbus P4: import records (`_albums`) lb-bot could not finish filing, `needs_review` or `failed`.
 	 * Counted in the to-fix number; absent (an older lb-bot) is 0.
 	 */
-	@Serializable(with = LbCountSerializer::class) val imports: Int = 0
+	@Serializable(with = LbCountSerializer::class) val imports: Int = 0,
+	/** Non-admin asks: wishlist rows waiting for an admin (`asked`). Absent (an older lb-bot) is 0. */
+	@Serializable(with = LbCountSerializer::class) val asks: Int = 0
 )
 
 /** One album lb-bot holds as failed or waiting on a pick: a review group (`gap`) or a whole-album request. */

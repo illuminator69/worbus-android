@@ -29,6 +29,7 @@ import app.worbus.domain.manager.LbGapSource
 import app.worbus.domain.manager.LbMeta
 import app.worbus.domain.manager.LbOk
 import app.worbus.domain.manager.LbResolvedEdition
+import app.worbus.domain.manager.WishlistWrite
 import app.worbus.domain.manager.allFilesNote
 import app.worbus.domain.manager.LbIndexSync
 import app.worbus.domain.manager.LbMirroredRelease
@@ -769,8 +770,9 @@ class ExternalAlbumViewModel(
 		val album = releaseTitle()
 		viewModelScope.launch {
 			withContext(NonCancellable) {
-				val list = if (listed) lbBotManager.wishlistRemove(rgid) else lbBotManager.wishlistAdd(rgid, artist, album)
-				// Null is a write that failed: the button stays as it was.
+				val write = if (listed) lbBotManager.wishlistRemove(rgid) else lbBotManager.wishlistAdd(rgid, artist, album)
+				// A write that failed or was refused leaves the button as it was.
+				val list = (write as? WishlistWrite.Done)?.answer?.wishlist
 				if (list != null) updateRequest { it.copy(wishlisted = list.any { item -> item.rgid == rgid }) }
 				wishlistBusy = false
 			}

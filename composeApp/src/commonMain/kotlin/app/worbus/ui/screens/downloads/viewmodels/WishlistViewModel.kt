@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 import app.worbus.domain.manager.LbAccess
 import app.worbus.domain.manager.LbBotManager
 import app.worbus.domain.manager.LbWishlistItem
+import app.worbus.domain.manager.WishlistWrite
 
 data class WishlistUi(
 	val loading: Boolean = true,
@@ -72,7 +73,8 @@ class WishlistViewModel(
 	 */
 	fun remove(rgid: String) {
 		viewModelScope.launch {
-			val updated = lbBotManager.wishlistRemove(rgid) ?: return@launch
+			val write = lbBotManager.wishlistRemove(rgid) as? WishlistWrite.Done ?: return@launch
+			val updated = write.answer.wishlist ?: return@launch
 			_state.value = _state.value.copy(items = updated.sortedByDescending { it.addedAt })
 		}
 	}

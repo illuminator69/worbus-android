@@ -1,0 +1,116 @@
+package app.worbus.domain.manager
+
+import kotlinx.serialization.Serializable
+
+/*
+ * Non-admin asks (2026-11-15, PLAN-multi-user-asks Task A1; PROTOCOL §15): a non-admin's wishlist add is an
+ * ask that nothing downloads until an admin approves it. lb-bot decides who may do what (its route table);
+ * these types only read what it answers. Names (`addedBy`, `askers`, `decidedBy`) are in an admin's answer
+ * only: lb-bot leaves them out of anyone else's, and nothing here adds them.
+ */
+
+/** A wishlist row's state. Missing or unknown reads [WANTED] ([wishlistStateOf]). */
+enum class WishlistState { WANTED, ASKED, DECLINED }
+
+fun wishlistStateOf(raw: String): WishlistState = when (raw) {
+	"asked" -> WishlistState.ASKED
+	"declined" -> WishlistState.DECLINED
+	else -> WishlistState.WANTED
+}
+
+/** One person's ask on a row, in an admin's answer only. */
+@Serializable
+data class LbWishlistAsker(val user: String = "", val askedAt: Double = 0.0)
+
+/**
+ * The answer of `POST /lb/wishlist`, `/lb/wishlist/remove` and `/lb/wishlist/decide`. An add echoes the
+ * whole envelope; remove and decide echo `wishlist` only, so every envelope key is nullable: absent is
+ * "keep what was read" ([wishlistAfterWrite]), never "false".
+ */
+@Serializable
+data class LbWishlistWriteAnswer(
+	val ok: Boolean = false,
+	val error: String = "",
+	val added: Boolean = false,
+	val removed: Boolean = false,
+	val withdrawn: Boolean = false,
+	/** Decide: false when the row was already in the state asked for (another admin got there first). */
+	val changed: Boolean = false,
+	val rgid: String = "",
+	/** Add: the row's state after it (`asked` for a non-admin's ask while approval is on). */
+	val state: String = "",
+	/** Decide: the row as it is now (an admin's row). */
+	val row: LbWishlistItem? = null,
+	val wishlist: List<LbWishlistItem>? = null,
+	val total: Int? = null,
+	val intervalSeconds: Double? = null,
+	val cooldownSeconds: Double? = null,
+	val asksNeedApproval: Boolean? = null,
+	val asksWaitingMax: Int? = null,
+	val asksWaiting: Int? = null
+)
+
+/** What a wishlist write came to. */
+sealed interface WishlistWrite {
+	data class Done(val answer: LbWishlistWriteAnswer) : WishlistWrite
+
+	/**
+	 * lb-bot or the hub said no, with its `code` and its sentence: `asks_limit` (409), `not_yours` (403),
+	 * `wishlist_decide_failed` (503), `not_found` (404 on decide), `bad_decision`, `wishlist_add_failed`, or the
+	 * hub's `{"busy": true}` 503 with no code. Shown in lb-bot's words; nothing is written to the list.
+	 */
+	data class Refused(val status: Int, val code: String, val message: String) : WishlistWrite {
+		val isAsksLimit: Boolean get() = code == "asks_limit"
+
+		/** Nothing changed and the same tap may work in a moment: lb-bot's fault on decide, or the hub's busy. */
+		val tryAgain: Boolean get() = code == "wishlist_decide_failed" || (status == 503 && code.isBlank())
+	}
+
+	/** No answer, a hub without the route, or a refusal about who asks (its gate goes, [LbRefusal]). */
+	data class Failed(val error: LbBotManager.LbError) : WishlistWrite
+}
+
+/** [WishlistWrite] from one write's result. An `ok: false` 200 with no list is lb-bot refusing in its words. */
+fun wishlistWriteOf(result: LbBotManager.LbResult<LbWishlistWriteAnswer>): WishlistWrite = when (result) {
+	is LbBotManager.LbResult.Ok ->
+		if (result.value.ok || result.value.wishlist != null) WishlistWrite.Done(result.value)
+		else WishlistWrite.Refused(200, "", result.value.error)
+	is LbBotManager.LbResult.Failed -> when (val e = result.error) {
+		is LbBotManager.LbError.Rejected -> WishlistWrite.Refused(e.status, e.code, e.message)
+		else -> WishlistWrite.Failed(e)
+	}
+}
+
+/**
+ * The wishlist this device holds after [write]: the answer's list, with the envelope keys it carries and
+ * [previous]'s where it carries none. A refusal or a failure leaves [previous] exactly as it was, so a
+ * refused ask never paints the album "asked" (review finding 1 of lane D).
+ */
+fun wishlistAfterWrite(previous: LbWishlist?, write: WishlistWrite): LbWishlist? {
+	val answer = (write as? WishlistWrite.Done)?.answer ?: return previous
+	val list = answer.wishlist ?: return previous
+	val base = previous ?: LbWishlist()
+	return base.copy(
+		wishlist = list,
+		total = answer.total ?: list.size,
+		intervalSeconds = answer.intervalSeconds ?: base.intervalSeconds,
+		cooldownSeconds = answer.cooldownSeconds ?: base.cooldownSeconds,
+		asksNeedApproval = answer.asksNeedApproval ?: base.asksNeedApproval,
+		asksWaitingMax = answer.asksWaitingMax ?: base.asksWaitingMax,
+		asksWaiting = answer.asksWaiting ?: base.asksWaiting
+	)
+}
+
+enum class WishlistDecision(val wire: String) { APPROVE("approve"), DECLINE("decline") }
+
+/** At most this many characters of a decline note (lb-bot cuts there too). */
+const val WISHLIST_NOTE_MAX = 500
+
+@Serializable
+data class LbWishlistDecideRequest(val rgid: String, val decision: String, val note: String = "")
+
+/** The decide body: the note trimmed, cut to [WISHLIST_NOTE_MAX], and left out when empty. */
+fun wishlistDecideRequest(rgid: String, decision: WishlistDecision, note: String): LbWishlistDecideRequest =
+	LbWishlistDecideRequest(rgid, decision.wire, note.trim().take(WISHLIST_NOTE_MAX))
+
+const val ROUTE_WISHLIST_DECIDE = "POST /lb/wishlist/decide"
