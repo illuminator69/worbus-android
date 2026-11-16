@@ -1819,6 +1819,70 @@ class LbBotManager(
 	val supportsDeezerGenres: Boolean
 		get() = advertisesRoute("GET /lb/deezer/genres")
 
+	// ----- discovery stage 2: three ListenBrainz reads (PROTOCOL §15.8) ------------------ //
+
+	/**
+	 * How much ListenBrainz's users play each of an artist's release groups, and lb-bot's three
+	 * "Popular" ([LbArtistPopularity]; read it through [lbPopularityOf]). Not ownership-bearing: a
+	 * landing changes no row. An artist ListenBrainz does not know (`known: false`) is shown when it
+	 * is all there is and never stored, so the next visit asks again.
+	 */
+	fun artistPopularity(
+		mbid: String,
+		policy: LbCachePolicy = LbCachePolicy.NORMAL
+	): Flow<LbArtistPopularity?> {
+		if (mbid.isBlank()) return flowOf(null)
+		return cachedGet<LbArtistPopularity>(
+			"/lb/artist/popularity",
+			listOf("mbid" to mbid),
+			CACHE_POPULARITY_MS,
+			policy = policy
+		) { it.known }
+	}
+
+	/**
+	 * ListenBrainz's sitewide chart for [range] (`week`, `month`, `year`), owned by release-group id
+	 * ([lbChartAlbums]). An answer with `ready: false` (ListenBrainz still computing) is never kept.
+	 */
+	fun listenBrainzChart(
+		range: String = LB_CHART_RANGES.first(),
+		limit: Int = 20,
+		policy: LbCachePolicy = LbCachePolicy.NORMAL
+	): Flow<LbListenBrainzChart?> =
+		cachedGet<LbListenBrainzChart>(
+			"/lb/charts/listenbrainz",
+			listOf("range" to range, "limit" to limit.toString()),
+			CACHE_CHART_MS,
+			staleOnLibrary = true,        // releaseOwned / releaseAlbumId / owned per row
+			policy = policy
+		) { it.ready }
+
+	/**
+	 * The albums the weekly playlists name that the library lacks ([weeklyMissingOf]). The primary
+	 * user's only: callers ask only when [supportsPlaylistsMissing] says so, because the cached body
+	 * is per device, not per user, and a non-primary caller is refused (403 `primary_only`).
+	 */
+	fun playlistsMissing(policy: LbCachePolicy = LbCachePolicy.NORMAL): Flow<LbPlaylistsMissing?> =
+		cachedGet<LbPlaylistsMissing>(
+			"/lb/playlists/missing",
+			emptyList(),
+			CACHE_PLAYLISTS_MISSING_MS,
+			staleOnLibrary = true,        // a landing takes an album off the row
+			policy = policy
+		)
+
+	/** Whether the hub carries the popularity read; an older one is "no such row". */
+	val supportsArtistPopularity: Boolean
+		get() = advertisesRoute(ROUTE_ARTIST_POPULARITY)
+
+	/** As [supportsArtistPopularity], for the ListenBrainz chart (Discover's `lb-charts`, the Charts page). */
+	val supportsListenBrainzChart: Boolean
+		get() = advertisesRoute(ROUTE_LB_CHART)
+
+	/** As [supportsArtistPopularity], and the primary user's alone ([primaryGated]): Discover's `weekly-missing`. */
+	val supportsPlaylistsMissing: Boolean
+		get() = primaryGated(advertisesRoute(ROUTE_PLAYLISTS_MISSING), _roles.value)
+
 	/**
 	 * A pasted streaming URL, resolved to MusicBrainz ids.
 	 *
@@ -4274,6 +4338,16 @@ class LbBotManager(
 
 		/** Deezer's genre list: effectively static. */
 		private const val CACHE_GENRES_MS = DAY_MS
+
+		/** ListenBrainz popularity: lb-bot keeps its own copy a day, the hub an hour; the rows carry no ownership. */
+		private const val CACHE_POPULARITY_MS = 6 * 60 * MINUTE_MS
+
+		/** The weekly playlists' missing albums: a scan, a landing or a hidden group moves them. */
+		private const val CACHE_PLAYLISTS_MISSING_MS = 5 * MINUTE_MS
+
+		const val ROUTE_ARTIST_POPULARITY = "GET /lb/artist/popularity"
+		const val ROUTE_LB_CHART = "GET /lb/charts/listenbrainz"
+		const val ROUTE_PLAYLISTS_MISSING = "GET /lb/playlists/missing"
 
 		/** Bodies unrevalidated for this long are deleted, once per process. Longer than
 		 *  every max age above, so a month-old meta body still paints while it revalidates. */
