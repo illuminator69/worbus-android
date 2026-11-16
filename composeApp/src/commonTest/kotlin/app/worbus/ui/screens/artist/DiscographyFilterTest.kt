@@ -182,9 +182,10 @@ class DiscographyFilterTest {
 		val plays = mapOf("b" to 100L, "c" to 500L)
 		val view = discographyView(lacking, DiscographyFilter(sort = DiscographySort.LISTENBRAINZ_POPULAR), plays)
 		assertEquals(listOf("c", "B", "d", "a"), view.sections[0].entries.map { it.key })
-		// A popular single sorts by its plays like any release.
-		val singles = discographyView(lacking, DiscographyFilter(sort = DiscographySort.LISTENBRAINZ_POPULAR), mapOf("s" to 7L))
-		assertEquals(listOf("s"), singles.sections[1].entries.map { it.key })
+		// A popular single sorts by its plays like any release (review note 8: two singles, so a wrong comparator fails).
+		val twoSingles = listOf(DiscographySection("single", listOf(missing("s1", "2023"), missing("s2", "2001"), missing("s3", "2010"))))
+		val singles = discographyView(twoSingles, DiscographyFilter(sort = DiscographySort.LISTENBRAINZ_POPULAR), mapOf("s2" to 7L, "s3" to 90L))
+		assertEquals(listOf("s3", "s2", "s1"), singles.sections[0].entries.map { it.key })
 	}
 
 	@Test
@@ -220,5 +221,50 @@ class DiscographyFilterTest {
 		assertEquals(false, isLbPopular(b, emptySet()))
 		// The library's own album list (no lb-bot index) has no release group to mark.
 		assertEquals(false, isLbPopular(DiscographyEntry("x", "x", "2001", album = album("al-x", 1)), setOf("x")))
+	}
+
+	// --- Fix round: the strip's order fixed at its first draw (Ruling 11), a restored sort held (note 7) ---
+
+	@Test
+	fun theStripsOrderIsFixedAtItsFirstDrawAndALateAnswerDoesNotMoveIt() {
+		// First draw before the answer: today's order, newest first, and that order is kept.
+		val (first, freeze) = frozenPopularReleases(null, lacking, lbPlays = null)
+		assertEquals(listOf("d", "a", "B", "c"), first.map { it.key })
+		val plays = mapOf("b" to 100L, "c" to 500L)
+		val (later, kept) = frozenPopularReleases(freeze, lacking, lbPlays = plays)
+		assertEquals(listOf("d", "a", "B", "c"), later.map { it.key })
+		assertEquals(freeze, kept)
+		// A new visit (nothing frozen) draws in ListenBrainz's order.
+		assertEquals(listOf("c", "B", "d", "a"), frozenPopularReleases(null, lacking, lbPlays = plays).first.map { it.key })
+	}
+
+	@Test
+	fun theStripIsSortedAgainWhenItsReleasesChange() {
+		val (_, freeze) = frozenPopularReleases(null, lacking, lbPlays = null)
+		// "c" landed: a release changed where the library stands on it, so the strip is drawn again.
+		val landed = listOf(
+			DiscographySection("album", listOf(missing("a", "2020"), missing("B", "2015"), owned("c", "2010", plays = 3), missing("d", "2022"))),
+			DiscographySection("single", listOf(missing("s", "2023")))
+		)
+		val (strip, next) = frozenPopularReleases(freeze, landed, lbPlays = mapOf("b" to 100L))
+		assertEquals(listOf("c", "B", "d", "a"), strip.map { it.key })
+		assertTrue(next != freeze)
+		// The rows themselves are the current ones, in the kept order.
+		val (again, _) = frozenPopularReleases(next, landed, lbPlays = null)
+		assertEquals(Ownership.OWNED, ownershipOf(again.first()))
+		// Nothing to draw freezes nothing.
+		assertEquals(null, frozenPopularReleases(null, emptyList(), lbPlays = null).second)
+	}
+
+	@Test
+	fun aRestoredListenBrainzSortHoldsWhileTheAnswerIsOnItsWay() {
+		val lb = DiscographyFilter(sort = DiscographySort.LISTENBRAINZ_POPULAR)
+		// Still reading: the sort holds, so the menu and the list do not flip twice.
+		assertEquals(lb, lb.offered(playsKnown = true, lbPopularKnown = false, lbPending = true))
+		assertEquals(DiscographySort.LISTENBRAINZ_POPULAR in sortsOffered(true, lbPopularKnown = false, lbPending = true, current = lb.sort), true)
+		// Answered with nothing: the page's default.
+		assertEquals(lb.copy(sort = DiscographySort.MOST_PLAYED), lb.offered(playsKnown = true, lbPopularKnown = false, lbPending = false))
+		// Another sort is not offered ListenBrainz's while it is pending.
+		assertEquals(false, DiscographySort.LISTENBRAINZ_POPULAR in sortsOffered(true, lbPopularKnown = false, lbPending = true, current = DiscographySort.NEWEST))
 	}
 }

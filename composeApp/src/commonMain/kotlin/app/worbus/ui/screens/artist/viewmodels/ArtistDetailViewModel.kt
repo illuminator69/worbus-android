@@ -33,6 +33,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import app.worbus.domain.manager.LbPopularity
 import app.worbus.domain.manager.lbPopularityOf
+import app.worbus.ui.screens.artist.GetArtistRunner
+import app.worbus.ui.screens.artist.StripFreeze
+import app.worbus.ui.screens.artist.frozenPopularReleases
+import app.worbus.ui.screens.artist.wishlistAddOutcome
 import kotlinx.coroutines.launch
 import worbus.composeapp.generated.resources.Res
 import worbus.composeapp.generated.resources.notice_deleted_download
@@ -319,6 +323,32 @@ class ArtistDetailViewModel(
 	private val _lbPopularity = MutableStateFlow<LbPopularity?>(null)
 	val lbPopularity = _lbPopularity.asStateFlow()
 
+	/** The popularity read is out and has not answered yet: a restored ListenBrainz sort holds (review note 7). */
+	private val _lbPopularityPending = MutableStateFlow(false)
+	val lbPopularityPending = _lbPopularityPending.asStateFlow()
+
+	/** The popular strip's order as first drawn on this visit (Ruling 11); see [popularStrip]. */
+	private var stripFreeze: StripFreeze? = null
+
+	/**
+	 * The artist page's popular strip, its order fixed at its first draw for the life of this page
+	 * ([frozenPopularReleases]): an answer that lands later neither reorders it nor, being the same
+	 * rows, moves anything under it. Idempotent for the same arguments, so the page may call it from a
+	 * `remember` block.
+	 */
+	fun popularStrip(sections: List<DiscographySection>, lbPlays: Map<String, Long>?): List<DiscographyEntry> {
+		val (strip, freeze) = frozenPopularReleases(stripFreeze, sections, lbPlays)
+		stripFreeze = freeze
+		return strip
+	}
+
+	/** Discovery stage 2, "Get this artist": the run lives here, so a rotation or an album opened mid-run does not end it. */
+	val getArtist = GetArtistRunner(
+		scope = viewModelScope,
+		listed = { lbBotManager.wishlist().mapTo(HashSet()) { it.rgid.lowercase() } },
+		add = { item, artist -> wishlistAddOutcome(lbBotManager.wishlistAddAnswer(item.rgid, artist, item.title)) }
+	)
+
 	/** The match picker; null while it is closed. */
 	private val _mbidMatch = MutableStateFlow<MbidMatchUi?>(null)
 	val mbidMatch = _mbidMatch.asStateFlow()
@@ -389,11 +419,20 @@ class ArtistDetailViewModel(
 			_artistMbid.map { it.effective }.distinctUntilChanged().collectLatest { mbid ->
 				if (mbid.isBlank() || !lbBotManager.supportsArtistPopularity) {
 					_lbPopularity.value = null
+					_lbPopularityPending.value = false
 					return@collectLatest
 				}
 				// The id moved: what was read for the last one is not this artist's.
 				if (_lbPopularity.value != null) _lbPopularity.value = null
-				lbBotManager.artistPopularity(mbid).collect { _lbPopularity.value = lbPopularityOf(it) }
+				_lbPopularityPending.value = true
+				try {
+					lbBotManager.artistPopularity(mbid).collect {
+						_lbPopularity.value = lbPopularityOf(it)
+						_lbPopularityPending.value = false
+					}
+				} finally {
+					_lbPopularityPending.value = false
+				}
 			}
 		}
 		viewModelScope.launch {

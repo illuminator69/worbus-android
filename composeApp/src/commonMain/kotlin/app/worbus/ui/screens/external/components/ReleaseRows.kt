@@ -48,9 +48,6 @@ import app.worbus.ui.components.common.RemoteCoverArt
 import app.worbus.ui.components.common.SegmentedListItem
 import app.worbus.ui.components.common.SegmentedListItemDefaults.segmentedShapes
 import app.worbus.ui.components.common.StatePill
-import app.worbus.ui.components.common.Pill
-import app.worbus.ui.components.common.PillTone
-import app.worbus.ui.components.common.FillText
 import app.worbus.ui.screens.artist.isLbPopular
 import worbus.composeapp.generated.resources.release_lb_popular
 import app.worbus.ui.screens.artist.releaseState
@@ -313,11 +310,12 @@ private fun ReleaseRow(
 						partly -> stringResource(Res.string.info_source_partial, present, total)
 						tracks != null -> pluralStringResource(Res.plurals.count_tracks, tracks, tracks)
 						else -> null
-					}
+					},
+					// Discovery stage 2 (review finding 2, the desktop's 2c781f22): the word in the line the
+					// row already has, so a late answer adds no height and moves nothing under the reader.
+					stringResource(Res.string.release_lb_popular).takeIf { popular }
 				).joinToString(" · ")
 				if (line.isNotBlank()) Text(line, maxLines = 1, overflow = TextOverflow.Ellipsis)
-				// Discovery stage 2: a quiet label under the line, never in the state pill's place.
-				if (popular) StatePill(Pill(FillText.Res(Res.string.release_lb_popular), PillTone.NEUTRAL))
 				// How much of a partly-owned album the library holds, from lb-bot's counts.
 				if (partly) {
 					LinearProgressIndicator(

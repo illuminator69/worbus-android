@@ -18,6 +18,8 @@ import app.worbus.domain.manager.LbBotManager
 import app.worbus.domain.manager.LbCachePolicy
 import app.worbus.domain.manager.LbPopularity
 import app.worbus.domain.manager.lbPopularityOf
+import app.worbus.ui.screens.artist.GetArtistRunner
+import app.worbus.ui.screens.artist.wishlistAddOutcome
 import app.worbus.domain.manager.LbMeta
 import app.worbus.domain.manager.LbDiscography
 import app.worbus.domain.manager.LbIndexSync
@@ -87,12 +89,30 @@ class ExternalArtistViewModel(
 	private val _lbPopularity = MutableStateFlow<LbPopularity?>(null)
 	val lbPopularity = _lbPopularity.asStateFlow()
 
+	/** The popularity read is out and has not answered yet: a restored ListenBrainz sort holds (review note 7). */
+	private val _lbPopularityPending = MutableStateFlow(artistMbid.isNotBlank() && lbBotManager.supportsArtistPopularity)
+	val lbPopularityPending = _lbPopularityPending.asStateFlow()
+
+	/** Discovery stage 2, "Get this artist": the run lives here, so a rotation or an album opened mid-run does not end it. */
+	val getArtist = GetArtistRunner(
+		scope = viewModelScope,
+		listed = { lbBotManager.wishlist().mapTo(HashSet()) { it.rgid.lowercase() } },
+		add = { item, artist -> wishlistAddOutcome(lbBotManager.wishlistAddAnswer(item.rgid, artist, item.title)) }
+	)
+
 	init {
 		load()
 		loadMeta()
 		if (artistMbid.isNotBlank() && lbBotManager.supportsArtistPopularity) {
 			viewModelScope.launch {
-				lbBotManager.artistPopularity(artistMbid).collect { _lbPopularity.value = lbPopularityOf(it) }
+				try {
+					lbBotManager.artistPopularity(artistMbid).collect {
+						_lbPopularity.value = lbPopularityOf(it)
+						_lbPopularityPending.value = false
+					}
+				} finally {
+					_lbPopularityPending.value = false
+				}
 			}
 		}
 	}

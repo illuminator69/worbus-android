@@ -1451,6 +1451,10 @@
 		<item quantity="one">Added %1$d album.</item>
 		<item quantity="other">Added %1$d albums.</item>
 	</plurals>
+	<plurals name="get_artist_already">
+		<item quantity="one">%1$d was already on the wishlist.</item>
+		<item quantity="other">%1$d were already on the wishlist.</item>
+	</plurals>
 	<plurals name="get_artist_failed">
 		<item quantity="one">%1$d could not be added.</item>
 		<item quantity="other">%1$d could not be added.</item>

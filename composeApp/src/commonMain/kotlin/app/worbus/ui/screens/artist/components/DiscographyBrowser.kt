@@ -109,15 +109,17 @@ fun DiscographyBrowser(
 	tapHint: Boolean = false,
 	/** No plays to sort by (an artist the library lacks): the sort menu leaves "Most played" out. */
 	playsKnown: Boolean = true,
-	lbPopularity: LbPopularity? = null
+	lbPopularity: LbPopularity? = null,
+	/** The popularity is still being read: a restored ListenBrainz sort holds until it answers. */
+	lbPending: Boolean = false
 ) {
 	val lbKnown = lbPopularity != null
-	// A saved "Popular on ListenBrainz" with no answer (yet) reads as the page's default sort.
-	val shown = filter.offered(playsKnown, lbKnown)
+	// A saved "Popular on ListenBrainz" with no answer reads as the page's default sort; still reading, it holds.
+	val shown = filter.offered(playsKnown, lbKnown, lbPending)
 	val view = discographyView(sections, shown, lbPopularity?.plays)
 	val lbPopular = lbPopularity?.popular.orEmpty()
 	Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-		DiscographyFilters(sections, shown, onFilter, onRescan, rescanning, playsKnown, lbPopularKnown = lbKnown)
+		DiscographyFilters(sections, shown, onFilter, onRescan, rescanning, playsKnown, lbPopularKnown = lbKnown, lbPending = lbPending)
 		// Every change of chip or sort plays the rows' arrival again (the owner's note on round 2):
 		// the ownership menu already did, by swapping between the flat list and the sections, and
 		// the type chips and the sort changed the rows in place with no motion at all. A new filter
@@ -172,7 +174,9 @@ fun DiscographyFilters(
 	playsKnown: Boolean = true,
 	modifier: Modifier = Modifier,
 	/** An answer with rows from ListenBrainz: the sort menu offers "Popular on ListenBrainz". */
-	lbPopularKnown: Boolean = false
+	lbPopularKnown: Boolean = false,
+	/** Still reading it: a restored "Popular on ListenBrainz" stays in the menu meanwhile. */
+	lbPending: Boolean = false
 ) {
 	val chips = typeChips(sections)
 	// The menu offers only what this discography holds; one kind alone needs no menu.
@@ -201,7 +205,7 @@ fun DiscographyFilters(
 			if (kinds.size > 1) {
 				OwnershipChip(filter.ownership, kinds) { onFilter(filter.copy(ownership = it)) }
 			}
-			SortChip(filter.sort, sortsOffered(playsKnown, lbPopularKnown)) { onFilter(filter.copy(sort = it)) }
+			SortChip(filter.sort, sortsOffered(playsKnown, lbPopularKnown, lbPending, filter.sort)) { onFilter(filter.copy(sort = it)) }
 			if (onRescan != null) RescanChip(rescanning, onRescan)
 		}
 	}

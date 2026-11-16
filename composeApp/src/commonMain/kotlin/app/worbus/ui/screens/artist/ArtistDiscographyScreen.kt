@@ -68,13 +68,14 @@ fun ArtistDiscographyScreen(artistId: String) {
 	val discography by viewModel.discography.collectAsStateWithLifecycle()
 	val artistMbid by viewModel.artistMbid.collectAsStateWithLifecycle()
 	val lbPopularity by viewModel.lbPopularity.collectAsStateWithLifecycle()
+	val lbPending by viewModel.lbPopularityPending.collectAsStateWithLifecycle()
 	val downloads by koinInject<LbBotManager>().downloads.collectAsStateWithLifecycle()
 	val state = artistState.data
 	val fromIndex = discography.available && discography.indexed && discography.sections.isNotEmpty()
 	val sections = if (fromIndex) discography.sections else ownedSections(state?.albums.orEmpty())
 	var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(DiscographyFilter()) }
 	// A saved "Popular on ListenBrainz" with no answer (yet) reads as "Most played" (discovery stage 2).
-	val shown = filter.offered(playsKnown = true, lbPopularKnown = lbPopularity != null)
+	val shown = filter.offered(playsKnown = true, lbPopularKnown = lbPopularity != null, lbPending = lbPending)
 	val view = remember(sections, shown, lbPopularity) { discographyView(sections, shown, lbPopularity?.plays) }
 	val types = remember(sections) { entryTypes(sections) }
 	val ledger by koinInject<LbBotManager>().ledger.collectAsStateWithLifecycle()
@@ -138,6 +139,7 @@ fun ArtistDiscographyScreen(artistId: String) {
 					sections = sections,
 					filter = shown,
 					lbPopularKnown = lbPopularity != null,
+					lbPending = lbPending,
 					onFilter = { filter = it },
 					// The rescan chip once there is an index; before that the scan action below offers it.
 					onRescan = if (fromIndex && artistMbid.effective.isNotBlank()) {

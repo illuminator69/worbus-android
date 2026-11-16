@@ -23,18 +23,29 @@ enum class DiscographySort { MOST_PLAYED, LISTENBRAINZ_POPULAR, NEWEST, OLDEST, 
  * The sorts a page offers: "Most played" only with the library's plays ([playsKnown]), "Popular on
  * ListenBrainz" only with a popularity answer that has rows ([lbPopularKnown]).
  */
-fun sortsOffered(playsKnown: Boolean, lbPopularKnown: Boolean): List<DiscographySort> =
+fun sortsOffered(
+	playsKnown: Boolean,
+	lbPopularKnown: Boolean,
+	/** The popularity is still being read ([current] restored as ListenBrainz's sort keeps its place). */
+	lbPending: Boolean = false,
+	current: DiscographySort? = null
+): List<DiscographySort> =
 	DiscographySort.entries.filter {
 		when (it) {
 			DiscographySort.MOST_PLAYED -> playsKnown
-			DiscographySort.LISTENBRAINZ_POPULAR -> lbPopularKnown
+			DiscographySort.LISTENBRAINZ_POPULAR ->
+				lbPopularKnown || (lbPending && current == DiscographySort.LISTENBRAINZ_POPULAR)
 			else -> true
 		}
 	}
 
-/** A saved sort the page does not offer (the answer went, or never came) reads as the page's default. */
-fun DiscographyFilter.offered(playsKnown: Boolean, lbPopularKnown: Boolean): DiscographyFilter =
-	if (sort in sortsOffered(playsKnown, lbPopularKnown)) this
+/**
+ * A saved sort the page does not offer (the answer went, or never came) reads as the page's default.
+ * Review note 7: a restored "Popular on ListenBrainz" holds while the answer is still being read
+ * ([lbPending]), so the menu and the list do not fall back and flip again when it lands.
+ */
+fun DiscographyFilter.offered(playsKnown: Boolean, lbPopularKnown: Boolean, lbPending: Boolean = false): DiscographyFilter =
+	if (sort in sortsOffered(playsKnown, lbPopularKnown, lbPending, sort)) this
 	else copy(sort = if (playsKnown) DiscographySort.MOST_PLAYED else DiscographySort.NEWEST)
 
 /** The key a release has in a popularity answer (its release group, lower-case); blank without one. */
@@ -138,6 +149,38 @@ fun popularReleases(
 		.filter { ownershipOf(it) == Ownership.MISSING }
 		.sortedWith(if (lbPlays == null) newestFirst else byListenBrainz(lbPlays))
 	return (owned + syncing + missingAlbums).distinctBy { it.key }.take(limit)
+}
+
+/**
+ * The strip's order as first drawn on this visit (Ruling 11): its keys, and [basis], where the library
+ * stood on every release when it was drawn.
+ */
+data class StripFreeze(val basis: Set<String>, val keys: List<String>)
+
+private fun stripBasis(sections: List<DiscographySection>): Set<String> =
+	sections.flatMap { it.entries }.mapTo(HashSet()) { "${it.key}\u0000${ownershipOf(it)}" }
+
+/**
+ * [popularReleases], with its order fixed at the first draw of a visit (Ruling 11): a ListenBrainz
+ * answer that lands later does not move the rows under the reader; a new visit ([frozen] null) draws
+ * in its order. The strip is drawn again only when a release changes (one is added, goes, or lands:
+ * the [StripFreeze.basis] moves). The rows are always the current entries, in the kept order. Returns
+ * the strip and what to keep; nothing drawn keeps nothing.
+ */
+fun frozenPopularReleases(
+	frozen: StripFreeze?,
+	sections: List<DiscographySection>,
+	lbPlays: Map<String, Long>?,
+	limit: Int = 4
+): Pair<List<DiscographyEntry>, StripFreeze?> {
+	val basis = stripBasis(sections)
+	if (frozen != null && frozen.basis == basis) {
+		val byKey = sections.flatMap { it.entries }.associateBy { it.key }
+		val kept = frozen.keys.mapNotNull { byKey[it] }
+		if (kept.size == frozen.keys.size) return kept to frozen
+	}
+	val strip = popularReleases(sections, limit, lbPlays)
+	return strip to (if (strip.isEmpty()) null else StripFreeze(basis, strip.map { it.key }))
 }
 
 /** Years are strings ("2019", sometimes blank); a blank one sorts after every real year. */

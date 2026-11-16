@@ -965,7 +965,10 @@ Rules, each with a reason:
   `popularReleases(…, lbPlays)` orders the strip's missing albums by ListenBrainz plays (no count: newest first),
   `DiscographySort.LISTENBRAINZ_POPULAR` ("Popular on ListenBrainz") is offered only with an answer that has rows
   (`sortsOffered`; a saved one without it reads as the page's default, `DiscographyFilter.offered`), and a row lb-bot
-  marked gets a quiet "Popular" pill under its line (`isLbPopular`), never in the state pill's place.
+  marked says "Popular" in its existing line ("Album · 2019 · 10 tracks · Popular", `isLbPopular`; no pill and no new
+  line, so a late answer adds no height). The owned page's strip keeps the order it was first drawn in for the visit
+  (`ArtistDetailViewModel.popularStrip`, `frozenPopularReleases`; drawn again only when a release changes), and a
+  restored "Popular on ListenBrainz" sort holds while the answer is still being read (`lbPopularityPending`).
   Discover gains `lb-charts` (after `charts`) and `weekly-missing` (after `listenbrainz`), the ids and render order of
   `navi-connect/CLAUDE.md` §6 (`DiscoverStackTest.theCatalogueIsTheSharedRenderOrder`). `lb-charts` is the stack's
   fifth source (two unowned albums, key `lbchart:`, reason "Popularity among ListenBrainz's listeners, not a
@@ -980,8 +983,12 @@ Rules, each with a reason:
   advertised and the artist has releases the library lacks entirely): a sheet like the custom radio's picker, Albums
   first, then the rest, by ListenBrainz plays when known, else newest, the first twenty checked and twenty at most
   (`getArtistSelection`, `toggleGetArtist`); Add runs `wishlistAdd` one at a time (`addOneByOne`) with a bar and ends
-  with one sentence ("Added 18 albums. 2 could not be added."), never a toast per album. The run is the page's, not the
-  sheet's: closing the sheet lets it finish, leaving the page ends it. Every rule is pure in `GetArtist.kt` (`GetArtistTest`).
+  with one sentence ("Added 18 albums. 2 could not be added. 1 was already on the wishlist.", a polite live region),
+  never a toast per album. Albums already on the wishlist are not offered, and lb-bot's `added: false` is counted
+  apart (`wishlistAddOutcome`). The run is the page ViewModel's (`GetArtistRunner` in `viewModelScope`), so a rotation
+  or an opened album does not end it; a result that lands with the sheet closed is said beside the button and the
+  sheet opens on it until it has been seen. The list is `weight(1f, fill = false)`, so Add and Close stay on screen in
+  landscape and at a large font. Every rule is pure in `GetArtist.kt` (`GetArtistTest`).
 - **A library artist's MusicBrainz id is `effectiveArtistMbid`, never `artist.musicBrainzId`
   (I-019).** Navidrome's tag is wrong for a mis-tagged artist and absent for an untagged one, who
   then could not be indexed at all. The user's pick is an **override**, stored by lb-bot and shared

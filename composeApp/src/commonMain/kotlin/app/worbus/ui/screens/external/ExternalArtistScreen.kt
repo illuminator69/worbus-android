@@ -112,6 +112,7 @@ fun ExternalArtistScreen(artistMbid: String, name: String) {
 	val meta by viewModel.meta.collectAsStateWithLifecycle()
 	val aboutOpen by viewModel.aboutOpen.collectAsStateWithLifecycle()
 	val lbPopularity by viewModel.lbPopularity.collectAsStateWithLifecycle()
+	val lbPending by viewModel.lbPopularityPending.collectAsStateWithLifecycle()
 	val preferenceManager = koinInject<PreferenceManager>()
 	val platformContext = LocalPlatformContext.current
 	val density = LocalDensity.current
@@ -207,7 +208,7 @@ fun ExternalArtistScreen(artistMbid: String, name: String) {
 				) {
 					// Discovery stage 2: several of this artist's albums onto the wishlist at once.
 					val missing = remember(discography.sections) { getArtistItems(discography.sections) }
-					GetArtistAction(artistName = artistName, items = missing, lbPlays = lbPopularity?.plays)
+					GetArtistAction(runner = viewModel.getArtist, artistName = artistName, items = missing, lbPlays = lbPopularity?.plays)
 					// The discography behind chips (P4 round 2), the same browser the owned artist's
 					// discography page uses; newest first, since there are no plays to sort by.
 					DiscographyBrowser(
@@ -247,7 +248,8 @@ fun ExternalArtistScreen(artistMbid: String, name: String) {
 						pills = true,
 						tapHint = true,
 						playsKnown = false,
-						lbPopularity = lbPopularity
+						lbPopularity = lbPopularity,
+						lbPending = lbPending
 					)
 					// A rescan that failed keeps the rows it had; lb-bot's sentence says why.
 					if (discography.scanError.isNotBlank() && discography.sections.isNotEmpty()) {

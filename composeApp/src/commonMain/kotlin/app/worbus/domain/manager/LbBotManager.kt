@@ -2995,6 +2995,10 @@ class LbBotManager(
 		postJson<_, LbWishlist>("/lb/wishlist", LbWishlistAddRequest(rgid, artist, title))
 			.valueOrNull()?.wishlist
 
+	/** [wishlistAdd]'s whole answer, for a caller that tells a new add from one already listed (`added`). */
+	suspend fun wishlistAddAnswer(rgid: String, artist: String, title: String): LbWishlist? =
+		postJson<_, LbWishlist>("/lb/wishlist", LbWishlistAddRequest(rgid, artist, title)).valueOrNull()
+
 	suspend fun wishlistRemove(rgid: String): List<LbWishlistItem>? =
 		postJson<_, LbWishlist>("/lb/wishlist/remove", LbWishlistRemoveRequest(rgid))
 			.valueOrNull()?.wishlist
@@ -5312,7 +5316,9 @@ data class LbWishlist(
 	val intervalSeconds: Double = 0.0,
 	/** The minimum gap before the same row is tried again. */
 	val cooldownSeconds: Double = 0.0,
-	val ok: Boolean = false
+	val ok: Boolean = false,
+	/** On an add's answer: false when the album was already on the list (discovery stage 2); absent on an older lb-bot. */
+	val added: Boolean? = null
 )
 
 /** One release on the wishlist, plus whatever lb-bot knows about looking for it. */

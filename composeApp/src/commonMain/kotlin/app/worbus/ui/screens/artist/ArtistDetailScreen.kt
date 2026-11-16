@@ -525,8 +525,9 @@ fun ArtistDetailScreen(
 								if (fromIndex) discography.sections else ownedSections(state.albums)
 							}
 							// Discovery stage 2: the albums the library lacks in ListenBrainz's order, when it knows the artist.
+							// Its order is fixed at its first draw on this visit (Ruling 11): a later answer moves nothing.
 							val popular = remember(releaseSections, lbPopularity) {
-								popularReleases(releaseSections, lbPlays = lbPopularity?.plays)
+								viewModel.popularStrip(releaseSections, lbPopularity?.plays)
 							}
 							val types = remember(releaseSections) { entryTypes(releaseSections) }
 							if (popular.isNotEmpty()) {
@@ -556,6 +557,7 @@ fun ArtistDetailScreen(
 							if (fromIndex) {
 								val missing = remember(releaseSections) { getArtistItems(releaseSections) }
 								GetArtistAction(
+									runner = viewModel.getArtist,
 									artistName = state.artist.name,
 									items = missing,
 									lbPlays = lbPopularity?.plays,

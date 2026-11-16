@@ -1,6 +1,8 @@
 package app.worbus.ui.screens.artist
 
 import app.worbus.domain.manager.LbRelease
+import app.worbus.domain.manager.LbWishlist
+import app.worbus.domain.manager.lbWireJson
 import app.worbus.ui.screens.artist.viewmodels.DiscographyEntry
 import app.worbus.ui.screens.artist.viewmodels.DiscographySection
 import kotlinx.coroutines.runBlocking
@@ -67,7 +69,7 @@ class GetArtistTest {
 	}
 
 	@Test
-	fun theAddsRunOneAtATimeAndFailuresAreCountedOnce() = runBlocking {
+	fun theAddsRunOneAtATimeAndEachOutcomeIsCountedOnce() = runBlocking {
 		val items = getArtistSelection(getArtistItems(sections)).items
 		var inFlight = 0
 		var most = 0
@@ -82,16 +84,62 @@ class GetArtistTest {
 				order += item.rgid
 				inFlight--
 				when (item.rgid) {
-					"a3" -> false
+					"a3" -> AddOutcome.FAILED
+					"e1" -> AddOutcome.ALREADY
 					"s1" -> throw IllegalStateException("hub answered 503")
-					else -> true
+					else -> AddOutcome.ADDED
 				}
 			},
 			onProgress = { done, total -> progress += done to total }
 		)
 		assertEquals(1, most)
 		assertEquals(items.map { it.rgid }, order)
-		assertEquals(GetArtistResult(added = 3, failed = 2), result)
+		assertEquals(GetArtistResult(added = 2, failed = 2, already = 1), result)
 		assertEquals((1..5).map { it to 5 }, progress)
+	}
+
+	// --- Fix round (review findings 3 and 4) -------------------------------------------------------
+
+	@Test
+	fun albumsAlreadyOnTheWishlistAreNotOffered() {
+		val selection = getArtistSelection(getArtistItems(sections), listed = setOf("A2", "s1"))
+		assertEquals(listOf("a1", "a3", "e1"), selection.items.map { it.rgid })
+		assertEquals(setOf("a1", "a3", "e1"), selection.checked)
+	}
+
+	@Test
+	fun lbBotsAddedFalseIsAlreadyOnTheWishlistNotAdded() {
+		fun answer(body: String) = lbWireJson.decodeFromString(LbWishlist.serializer(), body)
+		assertEquals(AddOutcome.ALREADY, wishlistAddOutcome(answer("""{"ok": true, "added": false, "rgid": "x", "wishlist": []}""")))
+		assertEquals(AddOutcome.ADDED, wishlistAddOutcome(answer("""{"ok": true, "added": true, "rgid": "x", "wishlist": []}""")))
+		// An lb-bot that sends no `added`: an ok was an add before it said.
+		assertEquals(AddOutcome.ADDED, wishlistAddOutcome(answer("""{"ok": true, "wishlist": []}""")))
+		assertEquals(AddOutcome.FAILED, wishlistAddOutcome(answer("""{"ok": false, "error": "rgid is required"}""")))
+		assertEquals(AddOutcome.FAILED, wishlistAddOutcome(null))
+	}
+
+	@Test
+	fun aRunsResultIsKeptUntilItHasBeenSeen() {
+		val selection = getArtistSelection(getArtistItems(sections))
+		val opened = pickedGetArtist(openGetArtist(GetArtistUi()), selection)
+		assertEquals(true, opened.open)
+		assertEquals(selection.checked, opened.checked)
+		val running = startedGetArtist(opened)
+		assertEquals(5, running.total)
+		// Closed mid-run: the run goes on, and the sheet comes back on it.
+		val closed = dismissGetArtist(running)
+		assertEquals(false, closed.open)
+		assertEquals(true, closed.running)
+		assertEquals(running.copy(open = true), openGetArtist(closed))
+		// It ends while the sheet is closed: the result stays, said beside the button, and the sheet opens on it.
+		val ended = finishedGetArtist(closed, GetArtistResult(added = 4, failed = 1, already = 0))
+		assertEquals(true, ended.resultBesideButton)
+		val reopened = openGetArtist(ended)
+		assertEquals(GetArtistResult(4, 1, 0), reopened.result)
+		assertEquals(false, reopened.resultBesideButton)
+		// Closed after it was shown: gone, and the next open is a fresh pick.
+		val seen = dismissGetArtist(reopened)
+		assertEquals(null, seen.result)
+		assertEquals(true, openGetArtist(seen).loading)
 	}
 }

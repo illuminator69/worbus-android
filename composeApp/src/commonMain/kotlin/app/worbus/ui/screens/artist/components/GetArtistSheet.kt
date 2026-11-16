@@ -27,13 +27,11 @@ import app.worbus.ui.components.sheets.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -44,7 +42,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -53,6 +50,7 @@ import worbus.composeapp.generated.resources.action_close
 import worbus.composeapp.generated.resources.action_get_artist
 import worbus.composeapp.generated.resources.get_artist_add
 import worbus.composeapp.generated.resources.get_artist_added
+import worbus.composeapp.generated.resources.get_artist_already
 import worbus.composeapp.generated.resources.get_artist_failed
 import worbus.composeapp.generated.resources.get_artist_line
 import worbus.composeapp.generated.resources.get_artist_max
@@ -64,9 +62,7 @@ import app.worbus.ui.components.common.RemoteCoverArt
 import app.worbus.ui.screens.artist.GET_ARTIST_MAX
 import app.worbus.ui.screens.artist.GetArtistItem
 import app.worbus.ui.screens.artist.GetArtistResult
-import app.worbus.ui.screens.artist.addOneByOne
-import app.worbus.ui.screens.artist.getArtistSelection
-import app.worbus.ui.screens.artist.toggleGetArtist
+import app.worbus.ui.screens.artist.GetArtistRunner
 import app.worbus.ui.screens.external.components.releaseTypeName
 
 /*
@@ -74,62 +70,58 @@ import app.worbus.ui.screens.external.components.releaseTypeName
  * wishlist and the artist has albums the library lacks) opens a sheet of those releases, built like the
  * custom radio's picker: a cover with a ring and a check when chosen, the rest dimmed once twenty are
  * chosen. Add puts them on the wishlist one at a time with a bar, and says how it went once, at the end.
- * The rules are `GetArtist.kt`'s. The run lives with the page, not the sheet: closing the sheet mid-run
- * lets it finish, and opening it again shows where it is.
+ * The rules are `GetArtist.kt`'s. Fix round: the run is the page ViewModel's ([GetArtistRunner]), so a
+ * rotation or an album opened mid-run does not end it; a run that ended while the sheet was closed says
+ * how it went beside the button, and the sheet opens on it until it has been seen. The list gives way
+ * to the buttons (`weight(1f, fill = false)`), so Add and Close stay on screen in landscape and at a
+ * large font.
  */
-
-/** The picker and its run, kept by the page (the sheet comes and goes). */
-@Stable
-private class GetArtistRun {
-	var open by mutableStateOf(false)
-	var items by mutableStateOf<List<GetArtistItem>>(emptyList())
-	var checked by mutableStateOf<Set<String>>(emptySet())
-	var running by mutableStateOf(false)
-	var done by mutableIntStateOf(0)
-	var total by mutableIntStateOf(0)
-	var result by mutableStateOf<GetArtistResult?>(null)
-}
 
 /**
  * The button, and the sheet it opens. [items] are the releases the library lacks (`getArtistItems`);
  * [lbPlays] ListenBrainz's plays by release group, for the order, null without an answer. Absent
- * (nothing drawn) without the wishlist or with nothing missing.
+ * (nothing drawn) without the wishlist or with nothing missing and nothing in hand.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GetArtistAction(
+	runner: GetArtistRunner,
 	artistName: String,
 	items: List<GetArtistItem>,
 	lbPlays: Map<String, Long>?,
 	modifier: Modifier = Modifier
 ) {
 	val lbBot = koinInject<LbBotManager>()
-	val run = remember { GetArtistRun() }
-	val scope = rememberCoroutineScope()
+	val run by runner.ui.collectAsStateWithLifecycle()
 	if (!lbBot.isConfigured || !lbBot.supportsWishlist) return
-	if (items.isEmpty() && !run.running && !run.open) return
+	if (items.isEmpty() && !run.running && !run.open && run.result == null) return
 
-	OutlinedButton(
-		onClick = {
-			if (!run.running) {
-				// A fresh pick each time it opens after a run ended: the list has moved since.
-				val selection = getArtistSelection(items, lbPlays)
-				run.items = selection.items
-				run.checked = selection.checked
-				run.result = null
-			}
-			run.open = true
-		},
-		modifier = modifier.padding(horizontal = 16.dp)
-	) {
-		Text(
-			if (run.running) stringResource(Res.string.get_artist_progress, run.done, run.total)
-			else stringResource(Res.string.action_get_artist)
-		)
+	Column(modifier) {
+		OutlinedButton(
+			onClick = { runner.open(items, lbPlays) },
+			modifier = Modifier.padding(horizontal = 16.dp)
+		) {
+			Text(
+				if (run.running) stringResource(Res.string.get_artist_progress, run.done, run.total)
+				else stringResource(Res.string.action_get_artist)
+			)
+		}
+		val ended = run.result
+		if (run.resultBesideButton && ended != null) {
+			// The run ended while the sheet was closed: said here, once, and the sheet opens on it.
+			Text(
+				resultSentence(ended),
+				style = MaterialTheme.typography.bodyMedium,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+				modifier = Modifier
+					.padding(horizontal = 20.dp, vertical = 4.dp)
+					.semantics { liveRegion = LiveRegionMode.Polite }
+			)
+		}
 	}
 
 	if (!run.open) return
-	ModalBottomSheet(onDismissRequest = { run.open = false }) {
+	ModalBottomSheet(onDismissRequest = { runner.dismiss() }) {
 		Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
 			Text(
 				stringResource(Res.string.action_get_artist),
@@ -152,7 +144,13 @@ fun GetArtistAction(
 					modifier = Modifier.padding(horizontal = 20.dp)
 				)
 			}
-			LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).padding(top = 8.dp)) {
+			if (run.loading) {
+				Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+					CircularProgressIndicator(Modifier.size(28.dp))
+				}
+			}
+			// Review finding 5: the list takes what the buttons leave, never their place.
+			LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp).padding(top = 8.dp)) {
 				items(run.items, key = { it.rgid }) { item ->
 					val isChecked = item.rgid in run.checked
 					PickRow(
@@ -160,7 +158,7 @@ fun GetArtistAction(
 						checked = isChecked,
 						dimmed = full && !isChecked,
 						enabled = !run.running && run.result == null && !(full && !isChecked),
-						onClick = { run.checked = toggleGetArtist(run.checked, item.rgid) }
+						onClick = { runner.toggle(item.rgid) }
 					)
 				}
 			}
@@ -175,34 +173,21 @@ fun GetArtistAction(
 					)
 				}
 				result != null -> Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-					// One sentence for the whole run, never one per album.
-					val sentence = pluralStringResource(Res.plurals.get_artist_added, result.added, result.added) +
-						if (result.failed > 0) " " + pluralStringResource(Res.plurals.get_artist_failed, result.failed, result.failed) else ""
-					Text(sentence, style = MaterialTheme.typography.bodyLarge)
+					// One sentence for the whole run, never one per album; announced when it lands (note 6).
+					Text(
+						resultSentence(result),
+						style = MaterialTheme.typography.bodyLarge,
+						modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+					)
 					Button(
-						onClick = { run.open = false },
+						onClick = { runner.dismiss() },
 						modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
 						shape = RoundedCornerShape(26.dp)
 					) { Text(stringResource(Res.string.action_close)) }
 				}
+				run.loading -> Unit
 				else -> Button(
-					onClick = {
-						val chosen = run.items.filter { it.rgid in run.checked }
-						run.running = true
-						run.done = 0
-						run.total = chosen.size
-						scope.launch {
-							try {
-								run.result = addOneByOne(
-									chosen,
-									add = { lbBot.wishlistAdd(it.rgid, artistName, it.title) != null },
-									onProgress = { done, _ -> run.done = done }
-								)
-							} finally {
-								run.running = false
-							}
-						}
-					},
+					onClick = { runner.start(artistName) },
 					enabled = run.checked.isNotEmpty(),
 					modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
 					shape = RoundedCornerShape(26.dp)
@@ -213,6 +198,14 @@ fun GetArtistAction(
 		}
 	}
 }
+
+/** "Added 18 albums. 2 could not be added. 1 was already on the wishlist." (the desktop's order). */
+@Composable
+private fun resultSentence(result: GetArtistResult): String = listOfNotNull(
+	pluralStringResource(Res.plurals.get_artist_added, result.added, result.added),
+	if (result.failed > 0) pluralStringResource(Res.plurals.get_artist_failed, result.failed, result.failed) else null,
+	if (result.already > 0) pluralStringResource(Res.plurals.get_artist_already, result.already, result.already) else null
+).joinToString(" ")
 
 /** One release: its cover with a ring and a check when chosen (the custom radio's PickTile), its line. */
 @Composable
