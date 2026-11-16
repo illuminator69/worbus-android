@@ -1132,6 +1132,12 @@
 		<item quantity="one">%1$d import</item>
 		<item quantity="other">%1$d imports</item>
 	</plurals>
+	<plurals name="attention_to_fix_asks">
+		<item quantity="one">%1$d album asked for</item>
+		<item quantity="other">%1$d albums asked for</item>
+	</plurals>
+	<string name="attention_section_asks">Albums asked for</string>
+	<string name="attention_asks_line">Waiting for an admin to approve or decline. Open the wishlist.</string>
 	<plurals name="attention_to_fix_folders">
 		<item quantity="one">%1$d downloaded folder to file</item>
 		<item quantity="other">%1$d downloaded folders to file</item>

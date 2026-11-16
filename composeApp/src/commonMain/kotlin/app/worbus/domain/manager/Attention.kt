@@ -187,9 +187,13 @@ fun toFixCount(c: AttentionCounts, downloadsOn: Boolean = true): Int =
  * **both**: it is a failed group and a failed ledger row under the group's release, listed once and counted
  * twice, `_attention_view`), plus the albums waiting on a pick, plus this phone's own rows lb-bot no longer
  * lists. Not files: both apps read the same `counts.imports` and `counts.folders`.
+ *
+ * Non-admin asks (2026-11-15): plus the asks waiting for an admin (`counts.asks`), in either downloads mode (an
+ * admin decides an ask whether or not the server downloads), as the desktop's. `/lb/attention` is an admin's read,
+ * so a non-admin has no answer and counts nothing.
  */
 fun libraryToFixCount(c: AttentionCounts, downloadsOn: Boolean = true): Int =
-	c.imports + (if (downloadsOn) c.folders else 0)
+	c.imports + c.asks + (if (downloadsOn) c.folders else 0)
 
 /**
  * Library Matches' menu badge: the To fix section's own number ([toFixTotal]) over the same page the
@@ -282,7 +286,7 @@ sealed interface AttentionNotice {
  * notice is said alone: nothing claims what was not checked.
  */
 fun attentionEmptyShown(page: AttentionPage.Rows): Boolean =
-	page.folders.isEmpty() && page.imports == 0 &&
+	page.folders.isEmpty() && page.imports == 0 && page.asks == 0 &&
 		(page.artistsToCheck ?: 0) == 0 && page.toFix == 0 &&
 		page.notices.none { it is AttentionNotice.Unreachable || it == AttentionNotice.Older }
 
@@ -308,7 +312,9 @@ sealed interface AttentionPage {
 		/** Worbus P4: lb-bot's `counts.imports` from the answer shown, 0 without one. */
 		val imports: Int = 0,
 		/** B-406: lb-bot's `counts.folders` from the answer shown, 0 without one or while downloading is off. */
-		val foldersCounted: Int = 0
+		val foldersCounted: Int = 0,
+		/** Non-admin asks: lb-bot's `counts.asks` (wishlist rows waiting for an admin), 0 without one. */
+		val asks: Int = 0
 	) : AttentionPage
 }
 
@@ -378,7 +384,8 @@ fun attentionPage(
 		toFix = answer.counts?.let { libraryToFixCount(it, downloadsOn) },
 		notices = notices,
 		imports = answer.counts?.imports ?: 0,
-		foldersCounted = if (downloadsOn) answer.counts?.folders ?: 0 else 0
+		foldersCounted = if (downloadsOn) answer.counts?.folders ?: 0 else 0,
+		asks = answer.counts?.asks ?: 0
 	)
 }
 

@@ -2206,6 +2206,9 @@ true of invented *album art*, and not of an icon naming the kind.
   Source history's chip and the album page re-read on it. **The answer is who-shaped and never shared**: both readers
   drop it when `wishlistReader` (admin, known, account) changes and drop a read that left for another
   (`wishlistReadKey`, which also names the hub); nothing caches it.
+  **To fix counts the asks** (Task A4, as the desktop): `libraryToFixCount` is imports + asks (`counts.asks`, absent
+  is 0) + folders while downloading is on, the asks in either mode; the headline names them ("6 to fix: 1 import,
+  3 albums asked for, 2 downloaded folders to file", `toFixParts`) and an "Albums asked for" row opens the wishlist.
 - **P5 round 3 (the owner's notes).** No Downloaded chip: downloads are the avatar menu's Downloads
   page only (as a chip it was one long song list with nothing to sort by). The chips' sort button is
   the plain icon (`nested = false`), lined up with the bar's Search and New; the avatar sits 8 dp in so

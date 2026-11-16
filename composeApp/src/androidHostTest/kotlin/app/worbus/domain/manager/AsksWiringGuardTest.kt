@@ -42,4 +42,12 @@ class AsksWiringGuardTest {
 		assertTrue("updateRequest { it.copy(wishlist = null) }" in album)
 		assertTrue("if (lbBotManager.wishlistReadKey() != key) return@launch" in album)
 	}
+
+	/** Task A4: To fix's asks row opens the wishlist, where an admin decides them. */
+	@Test
+	fun theToFixAsksRowOpensTheWishlist() {
+		val screen = text("ui/screens/attention/AttentionScreen.kt")
+		assertTrue("onOpenWishlist = { backStack.add(Screen.Wishlist) }" in screen)
+		assertTrue("onClick = ui.onOpenWishlist" in screen)
+	}
 }
