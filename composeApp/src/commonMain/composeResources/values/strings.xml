@@ -1460,6 +1460,27 @@
 	<string name="wishlist_sentence_admin_waiting">Waiting for an admin to approve or decline.</string>
 	<string name="action_withdraw">Withdraw</string>
 	<string name="wishlist_write_try_again">Couldn't change the wishlist just now. Try again.</string>
+	<string name="wishlist_section_asked">Asked for</string>
+	<string name="wishlist_section_list">On the list</string>
+	<string name="action_approve">Approve</string>
+	<string name="action_decline">Decline</string>
+	<string name="wishlist_declined_show">Show</string>
+	<string name="wishlist_declined_hide">Hide</string>
+	<string name="wishlist_asked_by">Asked by %1$s, %2$s</string>
+	<plurals name="wishlist_asked_by_others">
+		<item quantity="one">Asked by %1$s and %2$d other, %3$s</item>
+		<item quantity="other">Asked by %1$s and %2$d others, %3$s</item>
+	</plurals>
+	<string name="wishlist_declined_by">Declined by %1$s, %2$s</string>
+	<string name="wishlist_declined_by_no_time">Declined by %1$s</string>
+	<string name="wishlist_ago_just_now">just now</string>
+	<string name="wishlist_decline_title">Decline %1$s?</string>
+	<string name="wishlist_decline_body">Whoever asked sees that it was declined, and your note if you write one.</string>
+	<string name="wishlist_decline_note_label">A note for whoever asked (optional)</string>
+	<string name="wishlist_decided_already">%1$s was already decided.</string>
+	<string name="wishlist_gone_removed">Removed</string>
+	<string name="wishlist_gone_withdrawn">Withdrawn</string>
+	<string name="wishlist_row_actions">Wishlist actions</string>
 	<string name="wishlist_saved_off">Saved for when your server can get albums</string>
 	<string name="info_wishlist_empty_hint_off">Add an album from its page and it waits here. Worbus looks for it once your server is set up to get albums.</string>
 	<string name="home_index_title">Indexing your library</string>

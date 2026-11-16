@@ -5,6 +5,7 @@ import app.worbus.domain.manager.LbWishlistItem
 import app.worbus.domain.manager.WishlistState
 import app.worbus.domain.manager.WishlistWrite
 import app.worbus.domain.manager.wishlistAfterWrite
+import app.worbus.domain.manager.wishlistShownState
 
 /*
  * Non-admin asks (2026-11-15, Task A2): the album page's wishlist control, pure, with the same cases as Worbus
@@ -78,7 +79,7 @@ fun wishlistControl(
 	}
 	// Ruling 17: an lb-bot from before asks. Today's control: on the wishlist, a tap takes it off.
 	if (item.fromBeforeAsks) return WishlistControl(WishlistLabel.ON_WISHLIST, WishlistAction.REMOVE)
-	val state = shownState(item, asksNeedApproval)
+	val state = wishlistShownState(item, asksNeedApproval)
 	if (admin) {
 		return when (state) {
 			WishlistState.ASKED -> WishlistControl(WishlistLabel.ASKED, WishlistAction.REMOVE, WishlistSentence.ADMIN_WAITING)
@@ -97,13 +98,6 @@ fun wishlistControl(
 		)
 	}
 }
-
-/**
- * The state a row is shown in: lb-bot's, except that with approval off an `asked` row is swept as `wanted`
- * (lb-bot's S2 ruling) and reads so (Ruling 16). A decline stays a decline.
- */
-fun shownState(item: LbWishlistItem, asksNeedApproval: Boolean): WishlistState =
-	if (!asksNeedApproval && item.asksState == WishlistState.ASKED) WishlistState.WANTED else item.asksState
 
 /**
  * The album page's wishlist: the last envelope read (or written back), and lb-bot's last refusal of a write

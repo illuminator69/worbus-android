@@ -114,3 +114,6 @@ fun wishlistDecideRequest(rgid: String, decision: WishlistDecision, note: String
 	LbWishlistDecideRequest(rgid, decision.wire, note.trim().take(WISHLIST_NOTE_MAX))
 
 const val ROUTE_WISHLIST_DECIDE = "POST /lb/wishlist/decide"
+
+/** Who a wishlist answer was read for ([LbBotManager.wishlistReader]): lb-bot's answer depends on all three. */
+data class WishlistReader(val admin: Boolean, val known: Boolean, val account: String)

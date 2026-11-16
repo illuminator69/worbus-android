@@ -129,6 +129,7 @@ fun SourceHistoryScreen(initial: SourceHistorySection = SourceHistorySection.Req
 	val viewModel = koinViewModel<SourceHistoryViewModel>()
 	val actions = koinViewModel<DownloadCenterViewModel>()
 	val wishlistViewModel = koinViewModel<WishlistViewModel>()
+	val lbBot = koinInject<LbBotManager>()
 	val groups by viewModel.groups.collectAsStateWithLifecycle()
 	val server by viewModel.server.collectAsStateWithLifecycle()
 	val transfers by viewModel.transfers.collectAsStateWithLifecycle()
@@ -300,7 +301,13 @@ fun SourceHistoryScreen(initial: SourceHistorySection = SourceHistorySection.Req
 							onOpen = { item ->
 								backStack.add(Screen.ExternalAlbum(rgid = item.rgid, artistName = item.artist, title = item.title))
 							},
-							onRemove = { wishlistViewModel.remove(it.rgid) }
+							onRemove = { item, withdraw -> wishlistViewModel.remove(item.rgid, withdraw) },
+							canDecide = lbBot.supportsAsks,
+							onDecide = wishlistViewModel::decide,
+							onFindSources = { item ->
+								backStack.add(Screen.ExternalAlbum(rgid = item.rgid, artistName = item.artist, title = item.title, findSources = true))
+							},
+							onToggleDeclined = wishlistViewModel::toggleDeclined
 						)
 					}
 				}

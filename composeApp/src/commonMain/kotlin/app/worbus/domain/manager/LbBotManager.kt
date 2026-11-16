@@ -407,6 +407,32 @@ class LbBotManager(
 		else sourceHistoryBadge(ledger, null, null, dismissed)
 	}.stateIn(scope, SharingStarted.Eagerly, 0)
 
+	/**
+	 * Non-admin asks: bumped by lb-bot's `wishlistChanged` notice (a `library` frame naming nothing, plan
+	 * correction 2) and by a `fill` frame of kind `wishlist` (a landing). The wishlist's readers re-read on it.
+	 */
+	private val _wishlistRevision = MutableStateFlow(0L)
+	val wishlistRevision: StateFlow<Long> = _wishlistRevision.asStateFlow()
+
+	/** The signed-in account's name, from the hub's `welcome.user` / `user` frame ("" for none). */
+	private val _account = MutableStateFlow("")
+
+	/** Set by [HubManager] with the roles. */
+	fun applyAccount(name: String) {
+		_account.value = name
+	}
+
+	/**
+	 * Who reads the wishlist (non-admin asks): lb-bot shapes the answer by it, so a reader holding one drops it
+	 * when this changes, and never shows one account's wishlist to another (Ruling 10's app half).
+	 */
+	val wishlistReader: StateFlow<WishlistReader> = combine(_roles, _account) { roles, account ->
+		WishlistReader(roles.admin, roles.known, account)
+	}.stateIn(scope, SharingStarted.Eagerly, WishlistReader(_roles.value.admin, _roles.value.known, _account.value))
+
+	/** [wishlistReader] now, with the hub it reads through: a read whose key moved while it was out is dropped. */
+	fun wishlistReadKey(): Pair<WishlistReader, String> = wishlistReader.value to routeSignature
+
 	/** Whether the hub carries the attention route: an older one is "older", not "nothing to fix". */
 	val supportsAttention: Boolean
 		get() = advertisesRoute("GET /lb/attention")
@@ -3636,7 +3662,10 @@ class LbBotManager(
 					if (GapFrameAction.REREAD in actions) rereadGapOnFrame(key)
 				}
 				// A wishlist row landed; the wishlist screen re-reads on the revision.
-				"wishlist" -> _libraryRevision.value += 1
+				"wishlist" -> {
+					_libraryRevision.value += 1
+					_wishlistRevision.value += 1
+				}
 			}
 		}
 	}
@@ -3665,6 +3694,13 @@ class LbBotManager(
 	 * so the next read is right regardless.
 	 */
 	fun onLibraryChanged(event: LbLibraryEvent = LbLibraryEvent()) {
+		// Non-admin asks: lb-bot's wishlist notice is not a library change. It re-reads the wishlist and an
+		// admin's To fix counts (the asks), and nothing else: no library bump, no stale mark, no sync.
+		if (libraryEventIsWishlistOnly(event)) {
+			_wishlistRevision.value += 1
+			requestAttentionRefresh(force = true)
+			return
+		}
 		// Before the bumps: a screen that re-reads on one must already find its cached ownership
 		// stale, or it would re-render the very badge the landing just falsified.
 		markLibraryStale()

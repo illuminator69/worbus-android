@@ -248,7 +248,8 @@ internal fun overrideWriteError(
  * ride it — is read again (ruling X10). `index`: an override set on another client re-keys the
  * artist. `library`: lb-bot's notice that Navidrome has indexed what an apply, a remove, a merge
  * or an undo wrote, which is when an album override or a merge row comes to rest and a sibling
- * group appears or goes. The hub flushes its own copy on both.
+ * group appears or goes. The hub flushes its own copy on both. Not the wishlist notice (non-admin asks):
+ * a `library` frame with `event: wishlistChanged` re-reads the wishlist only.
  */
-internal fun frameRereadsOverrideLists(frameType: String?): Boolean =
-	frameType == "index" || frameType == "library"
+internal fun frameRereadsOverrideLists(frameType: String?, event: String? = null): Boolean =
+	frameType == "index" || (frameType == "library" && event != EVENT_WISHLIST_CHANGED)

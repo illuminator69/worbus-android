@@ -41,6 +41,9 @@ class AdminOnlyRequestGuardTest {
 		// so a refused ask never paints the control "asked" (WishlistControlTest holds the reducer).
 		val vm = sourceFile("src/commonMain/kotlin/app/worbus/ui/screens/external/viewmodels/ExternalAlbumViewModel.kt").readText()
 		assertTrue("updateRequest { it.copy(wishlist = albumWishlistAfter(it.wishlist ?: held, write)) }" in vm)
-		assertEquals(2, Regex("""copy\(wishlist = """).findAll(vm).count(), "the write's reducer and the read, nothing else")
+		// Three writes and no other: the write's reducer, the read, and (A3) the drop on a reader change.
+		assertEquals(3, Regex("""copy\(wishlist = """).findAll(vm).count(), "the write's reducer, the read and the drop, nothing else")
+		assertTrue("updateRequest { it.copy(wishlist = null) }" in vm)
+		assertTrue("updateRequest { it.copy(wishlist = AlbumWishlist(read, it.wishlist?.refusal)) }" in vm)
 	}
 }

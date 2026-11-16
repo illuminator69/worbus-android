@@ -762,9 +762,32 @@ class ExternalAlbumViewModel(
 	 */
 	private fun loadWishlisted() {
 		if (!lbBotManager.isConfigured || !lbBotManager.supportsWishlist) return
+		wishlistAsked = true
 		viewModelScope.launch {
+			val key = lbBotManager.wishlistReadKey()
 			val read = lbBotManager.wishlistRead() ?: return@launch
+			// Read for someone else (the account or the role moved while it was out): the reader change re-reads.
+			if (lbBotManager.wishlistReadKey() != key) return@launch
 			updateRequest { it.copy(wishlist = AlbumWishlist(read, it.wishlist?.refusal)) }
+		}
+	}
+
+	/** The page has asked for the wishlist once (it does when the album resolves); from then on it follows it. */
+	@Volatile
+	private var wishlistAsked = false
+
+	init {
+		// Non-admin asks (plan correction 7): the page used to read the wishlist once, so an ask decided or
+		// withdrawn on another device never reached it. It follows lb-bot's `wishlistChanged` notice (and a
+		// landing), and drops what it holds when the account or the role changes (the answer is who-shaped).
+		viewModelScope.launch {
+			lbBotManager.wishlistRevision.drop(1).collect { if (wishlistAsked) loadWishlisted() }
+		}
+		viewModelScope.launch {
+			lbBotManager.wishlistReader.drop(1).distinctUntilChanged().collect {
+				updateRequest { it.copy(wishlist = null) }
+				if (wishlistAsked) loadWishlisted()
+			}
 		}
 	}
 

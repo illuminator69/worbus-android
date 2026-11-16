@@ -2,14 +2,38 @@ package app.worbus.ui.screens.downloads.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import app.worbus.domain.manager.LbAccess
 import app.worbus.domain.manager.LbBotManager
+import app.worbus.domain.manager.LbWishlist
 import app.worbus.domain.manager.LbWishlistItem
+import app.worbus.domain.manager.LbWishlistWriteAnswer
+import app.worbus.domain.manager.WishlistDecision
+import app.worbus.domain.manager.WishlistGone
+import app.worbus.domain.manager.WishlistPlacement
+import app.worbus.domain.manager.WishlistReader
 import app.worbus.domain.manager.WishlistWrite
+import app.worbus.domain.manager.placeWishlistRows
+import app.worbus.domain.manager.wishlistAfterWrite
+import app.worbus.domain.manager.wishlistSections
+
+/** Something the page says once, above the list, until the next action. */
+sealed interface WishlistNotice {
+	/** lb-bot refused a write, in its words ("" for none: the page says "try again"). */
+	data class Refused(val message: String) : WishlistNotice
+
+	/** A decision that changed nothing: another admin got there first. */
+	data class AlreadyDecided(val title: String) : WishlistNotice
+}
 
 data class WishlistUi(
 	val loading: Boolean = true,
@@ -17,16 +41,33 @@ data class WishlistUi(
 	val supported: Boolean = true,
 	/** NB2: not supported because the hub calls lb-bot too old for this user (R26). */
 	val tooOld: Boolean = false,
-	val items: List<LbWishlistItem> = emptyList()
-)
+	/** lb-bot's last answer (rows, the approval switch, the numbers), or null before the first. */
+	val read: LbWishlist? = null,
+	/** Who it was read for: the sections and every line are this reader's. */
+	val reader: WishlistReader? = null,
+	/** Ruling 18: where each row stands for this visit. */
+	val placement: WishlistPlacement? = null,
+	/** Rows this page took off, until the next visit. */
+	val gone: Map<String, WishlistGone> = emptyMap(),
+	val notice: WishlistNotice? = null,
+	/** Rows with a write in flight: their actions wait. */
+	val busy: Set<String> = emptySet(),
+	/** The admin's folded "Declined" section is open. */
+	val declinedOpen: Boolean = false
+) {
+	/** The rows, newest first. */
+	val items: List<LbWishlistItem> get() = read?.wishlist.orEmpty().sortedByDescending { it.addedAt }
+	val asksNeedApproval: Boolean get() = read?.asksNeedApproval == true
+}
 
 /**
- * The wishlist: releases nobody was sharing, which lb-bot keeps looking for.
+ * The wishlist: releases nobody was sharing, which lb-bot keeps looking for, and (non-admin asks) the albums
+ * non-admins asked for, which an admin approves or declines.
  *
- * Entirely lb-bot-owned — there is no local copy and no optimistic write. A remove
- * re-reads rather than mutating the list in place, because the authoritative answer
- * is one round trip away and a local edit that disagreed with it would be
- * indistinguishable from a removal that silently failed.
+ * Entirely lb-bot-owned: there is no local copy and no optimistic write. A write adopts the list lb-bot hands
+ * back ([wishlistAfterWrite]); a refusal leaves it exactly as it was and says lb-bot's sentence. The answer depends
+ * on who asks, so it is dropped when the account or the role changes, and a read that left for another reader is
+ * not shown ([LbBotManager.wishlistReadKey]). Re-read on lb-bot's `wishlistChanged` notice and on a landing.
  */
 class WishlistViewModel(
 	private val lbBotManager: LbBotManager
@@ -34,48 +75,117 @@ class WishlistViewModel(
 	private val _state = MutableStateFlow(WishlistUi())
 	val state = _state.asStateFlow()
 
+	private var loadJob: Job? = null
+
+	@Volatile
+	private var again = false
+
 	init {
 		load()
-		// A landed fill is exactly what empties this list, and it arrives as the
-		// hub's `library` frame rather than as anything this screen did.
+		// A landed fill is what empties this list (the `library` frame); an ask, a decision or a withdrawal on
+		// any device is lb-bot's `wishlistChanged` notice. Either re-reads, keeping this visit's places.
 		viewModelScope.launch {
-			lbBotManager.libraryRevision.collect { if (!_state.value.loading) load() }
+			merge(lbBotManager.libraryRevision.drop(1), lbBotManager.wishlistRevision.drop(1)).collect { load() }
+		}
+		// Another account or role: nothing of the last one's answer is kept (it can hold others' names and notes).
+		viewModelScope.launch {
+			lbBotManager.wishlistReader.drop(1).distinctUntilChanged().collect {
+				_state.value = WishlistUi()
+				load(newVisit = true)
+			}
 		}
 	}
 
-	/** Read the list again; the returned job ends with the read, which is when a pull-to-refresh does. */
-	fun load(): Job =
-		viewModelScope.launch {
-			_state.value = _state.value.copy(loading = true)
-			val up = lbBotManager.ensureAvailability() && lbBotManager.supportsWishlist
-			if (!up) {
-				_state.value = WishlistUi(
-					loading = false,
-					supported = false,
-					tooOld = lbBotManager.lbAccess.value == LbAccess.TOO_OLD
-				)
-				return@launch
-			}
-			_state.value = WishlistUi(
-				loading = false,
-				supported = true,
-				items = lbBotManager.wishlist().sortedByDescending { it.addedAt }
-			)
+	/**
+	 * Read the list again; the returned job ends with the read, which is when a pull-to-refresh does. A read asked
+	 * while one is out runs once after it. [newVisit] (a pull) places the rows afresh and forgets what this page took off.
+	 */
+	fun load(newVisit: Boolean = false): Job {
+		if (newVisit) _state.update { it.copy(placement = null, gone = emptyMap(), notice = null) }
+		loadJob?.takeIf { it.isActive }?.let {
+			again = true
+			return it
 		}
+		return viewModelScope.launch {
+			do {
+				again = false
+				_state.update { it.copy(loading = true) }
+				val up = lbBotManager.ensureAvailability() && lbBotManager.supportsWishlist
+				if (!up) {
+					_state.value = WishlistUi(
+						loading = false,
+						supported = false,
+						tooOld = lbBotManager.lbAccess.value == LbAccess.TOO_OLD
+					)
+					continue
+				}
+				val key = lbBotManager.wishlistReadKey()
+				val read = lbBotManager.wishlistRead()
+				// Read for someone else (the account or the role moved while it was out): not shown, read again.
+				if (lbBotManager.wishlistReadKey() != key) {
+					again = true
+					continue
+				}
+				_state.update { held -> adopt(held.copy(loading = false, supported = true), read ?: held.read, key.first) }
+			} while (again)
+		}.also { loadJob = it }
+	}
+
+	/** [held] showing [read], placed for this visit (Ruling 18). */
+	private fun adopt(held: WishlistUi, read: LbWishlist?, reader: WishlistReader): WishlistUi {
+		if (read == null) return held.copy(reader = reader)
+		val sections = wishlistSections(read.wishlist.sortedByDescending { it.addedAt }, reader.admin, read.asksNeedApproval)
+		return held.copy(read = read, reader = reader, placement = placeWishlistRows(held.placement, sections))
+	}
+
+	/** Remove (an admin, or an older lb-bot) or withdraw (a non-admin's own row). */
+	fun remove(rgid: String, withdraw: Boolean = false) {
+		write(rgid, { lbBotManager.wishlistRemove(rgid) }) { held, answer ->
+			if (answer.wishlist?.none { it.rgid == rgid } == true) {
+				held.copy(gone = held.gone + (rgid to if (withdraw) WishlistGone.WITHDRAWN else WishlistGone.REMOVED))
+			} else held
+		}
+	}
+
+	/** An admin approves or declines an ask ([note]: a decline's, optional). */
+	fun decide(item: LbWishlistItem, decision: WishlistDecision, note: String = "") {
+		write(item.rgid, { lbBotManager.wishlistDecide(item.rgid, decision, note) }) { held, answer ->
+			if (answer.changed) held
+			else held.copy(notice = WishlistNotice.AlreadyDecided(item.title.ifBlank { item.rgid }))
+		}
+	}
+
+	fun toggleDeclined() {
+		_state.update { it.copy(declinedOpen = !it.declinedOpen) }
+	}
 
 	/**
-	 * Remove, and adopt the list lb-bot hands back.
-	 *
-	 * No re-read and no optimistic local edit: the write route answers with the whole
-	 * updated wishlist, so the authoritative list is already in hand. A failed remove
-	 * returns null and the current list is left exactly as it was — a row that did not
-	 * go must not vanish, or the next refresh brings it back and reads as a bug.
+	 * One write on [rgid], at most one at a time per row, through to its answer even if the page goes
+	 * (`NonCancellable`). Done: lb-bot's list is adopted, then [onDone]; refused: lb-bot's sentence, the list
+	 * unchanged; a write answered for another reader is dropped (a re-read for the new one is coming).
 	 */
-	fun remove(rgid: String) {
+	private fun write(
+		rgid: String,
+		send: suspend () -> WishlistWrite,
+		onDone: (WishlistUi, LbWishlistWriteAnswer) -> WishlistUi = { held, _ -> held }
+	) {
+		if (rgid in _state.value.busy) return
+		_state.update { it.copy(busy = it.busy + rgid, notice = null) }
 		viewModelScope.launch {
-			val write = lbBotManager.wishlistRemove(rgid) as? WishlistWrite.Done ?: return@launch
-			val updated = write.answer.wishlist ?: return@launch
-			_state.value = _state.value.copy(items = updated.sortedByDescending { it.addedAt })
+			withContext(NonCancellable) {
+				val key = lbBotManager.wishlistReadKey()
+				val write = send()
+				_state.update { held ->
+					val settled = held.copy(busy = held.busy - rgid)
+					when {
+						lbBotManager.wishlistReadKey() != key -> settled
+						write is WishlistWrite.Refused -> settled.copy(notice = WishlistNotice.Refused(write.message))
+						write is WishlistWrite.Done ->
+							onDone(adopt(settled, wishlistAfterWrite(held.read, write), key.first), write.answer)
+						else -> settled
+					}
+				}
+			}
 		}
 	}
 }

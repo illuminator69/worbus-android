@@ -2187,6 +2187,25 @@ true of invented *album art*, and not of an icon naming the kind.
   search when the edition is known, once per visit (saved with the entry), never over a running fill or search; the tap is
   the consent (P4's rule), every other way in leaves it off. Walked on the VM AVD against a scratch hub and a fake lb-bot
   (`RESULTS-library-tools-2026-10-21.md`); the live lb-bot answered the new routes 404 on 2026-10-21 (not deployed).
+- **The wishlist's asks (non-admin asks, 2026-11-15; PROTOCOL §15).** A non-admin's add is an ask lb-bot does
+  not download until an admin approves it; every rule of the page is pure in `domain/manager/WishlistSections.kt`
+  (`WishlistSectionsTest`, the same cases as lb-bot's `web/src/lib/wishlist.js` and the desktop's
+  `wishlist-copy.ts`), the wire shapes and writes in `WishlistAsks.kt` (`WishlistAsksTest`). An admin's page
+  (`WishlistSection`) is "Asked for" first (who asked and when, names bidi-isolated), "On the list", then the declined
+  rows folded behind Show; a non-admin's is one list, their own rows first, with their own line ("Asked. An admin of
+  this server decides.") and Withdraw on their own rows only (lb-bot answers anyone else `not_yours`). Approve,
+  Decline (a `FormDialog` with an optional note, at most 500 characters) and Find sources are in a row's long-press
+  sheet, and Remove or Withdraw too, so nothing is a swipe only; the swipe works only where `wishlistRowActions`
+  allows. No Approve or Decline on a hub without `POST /lb/wishlist/decide` (`supportsAsks`). Approval off, an ask
+  reads as a wanted row; a row with no `state` is an lb-bot from before asks and keeps today's Remove for everyone.
+  **Rows keep their places for the visit** (`placeWishlistRows`): one that arrives goes to the end of its section,
+  one this page took off says Removed or Withdrawn in its place, one gone elsewhere stays dimmed with no actions; a
+  pull is a new visit. **lb-bot's `wishlistChanged` notice** (a `library` frame naming nothing) bumps
+  `LbBotManager.wishlistRevision` and asks an admin's To fix counts, and nothing else (`libraryEventIsWishlistOnly`:
+  no library bump, no stale mark, no override re-read, `frameRereadsOverrideLists(type, event)`); the Wishlist page,
+  Source history's chip and the album page re-read on it. **The answer is who-shaped and never shared**: both readers
+  drop it when `wishlistReader` (admin, known, account) changes and drop a read that left for another
+  (`wishlistReadKey`, which also names the hub); nothing caches it.
 - **P5 round 3 (the owner's notes).** No Downloaded chip: downloads are the avatar menu's Downloads
   page only (as a chip it was one long song list with nothing to sort by). The chips' sort button is
   the plain icon (`nested = false`), lined up with the bar's Search and New; the avatar sits 8 dp in so
