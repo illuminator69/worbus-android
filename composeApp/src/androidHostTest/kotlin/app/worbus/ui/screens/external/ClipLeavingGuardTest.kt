@@ -152,6 +152,14 @@ class ClipLeavingGuardTest {
 		// The screen: clips for everyone (never behind downloading), ready once the lengths' read has settled.
 		val clipsArg = owned.substringAfter("clips = if (clipsOffered)").substringBefore("} else null")
 		assertTrue("downloads" !in clipsArg, "the box's clips are not gated by downloading")
+		// Residual R4: nor is the whole box: nothing between the list item and the GapBox call names downloading.
+		val gapItem = owned.substringAfter("item(key = \"gap\") {").substringBefore("GapBox(")
+		assertTrue("downloads" !in gapItem && "Fold(visible = gapStage != GapStage.Absent && lbBot.supportsGapFilling)" in gapItem, gapItem)
+		// Residual R1: Fill gaps grows with its label at a large font, as the ask does.
+		val header = box.substringAfter("private fun FoldContent(").substringBefore("\n}\n")
+		assertTrue("height(36.dp)" !in header && "heightIn(min = 36.dp)" in header, "Fill gaps is not clipped at 2.0x")
+		// Residual R2: the ask line's live node has bounds to be announced from, like the not-owned page's 1 dp node.
+		assertTrue("semantics { liveRegion = LiveRegionMode.Polite }.heightIn(min = 1.dp)" in box.substringAfter("private fun GapAskLine("))
 		assertTrue("ready = gapClipRows.ready" in clipsArg, "ready follows the tracklist read")
 		// Play clips waits for it too, and the source line folds in with it.
 		val fold = box.substringAfter("private fun FoldContent(").substringBefore("\n}\n")

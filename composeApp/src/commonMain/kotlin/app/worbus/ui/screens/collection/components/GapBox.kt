@@ -367,7 +367,7 @@ private fun FoldContent(
 				onClick = onFillGaps,
 				shape = ContinuousCapsule,
 				contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-				modifier = Modifier.height(36.dp)
+				modifier = Modifier.heightIn(min = 36.dp)
 			) {
 				Text(stringResource(Res.string.gap_banner_action), style = MaterialTheme.typography.labelLarge)
 			}
@@ -475,7 +475,7 @@ private fun GapAskLine(ask: GapBoxAsk) {
 		Row(verticalAlignment = Alignment.CenterVertically) {
 			// The live node is always there; what it says folds in and out inside it, so a line arriving late (the
 			// wishlist read, a decision) fades in and is a change TalkBack speaks.
-			Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
+			Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }.heightIn(min = 1.dp)) {
 				Fold(visible = lines.isNotEmpty()) {
 					Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
 						said.forEach { line ->
