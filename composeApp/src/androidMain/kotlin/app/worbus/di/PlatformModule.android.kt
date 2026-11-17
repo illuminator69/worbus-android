@@ -48,6 +48,8 @@ import app.worbus.domain.manager.StorageManager
 import app.worbus.domain.manager.androidSecretVault
 import app.worbus.exoplayer.AudioGainProcessor
 import app.worbus.shared.AppPresence
+import app.worbus.shared.AndroidClipPlayer
+import app.worbus.shared.ClipPlayer
 import app.worbus.shared.AndroidMediaPlayerViewModel
 import app.worbus.shared.MediaPlayerViewModel
 import java.io.File
@@ -179,6 +181,9 @@ actual val platformModule = module {
 		CastBridgeManager(androidApplication(), get(), get()).apply { start() }
 	}
 	single<CastBridgeStatus> { get<CastBridgeManager>() }
+
+	// Clips (stage B): one second ExoPlayer per album page, owned and released by its view model.
+	factory<ClipPlayer> { AndroidClipPlayer(androidApplication(), get()) }
 
 	// Eager: it counts started activities, so it has to exist before the first one starts.
 	// Read by the playback service to decide who the volume buttons belong to.

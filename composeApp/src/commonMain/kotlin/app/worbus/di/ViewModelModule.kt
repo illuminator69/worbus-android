@@ -119,7 +119,9 @@ val viewModelModule = module {
 			previewManager = get(),
 			mediaPlayer = get(),
 			fillActions = get(),
-			connectivityManager = get()
+			connectivityManager = get(),
+			hubManager = get(),
+			clipPlayer = get()
 		)
 	}
 

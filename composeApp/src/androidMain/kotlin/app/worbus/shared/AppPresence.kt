@@ -38,11 +38,20 @@ class AppPresence(app: Application) {
 	private val _volumeKeysGoRemote = MutableStateFlow(volumeKeysGoRemote(false, locked))
 	val volumeKeysGoRemote: StateFlow<Boolean> = _volumeKeysGoRemote.asStateFlow()
 
+	private val _locked = MutableStateFlow(locked)
+
+	/**
+	 * The screen is off or the phone is locked (screen off counts, as for the volume buttons). Clips,
+	 * stage B (ledger Ruling 16): a clip playing on an album page stops when this turns true.
+	 */
+	val screenLocked: StateFlow<Boolean> = _locked.asStateFlow()
+
 	/** Screen off counts: the keyguard may engage seconds later, and nothing is in front meanwhile. */
 	private fun readLocked(): Boolean =
 		power?.isInteractive == false || keyguard?.isKeyguardLocked == true
 
 	private fun publish() {
+		_locked.value = locked
 		val remote = volumeKeysGoRemote(startedActivities > 0, locked)
 		if (remote == _volumeKeysGoRemote.value) return
 		_volumeKeysGoRemote.value = remote

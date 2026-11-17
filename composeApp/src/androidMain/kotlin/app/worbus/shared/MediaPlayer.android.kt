@@ -2850,6 +2850,34 @@ class AndroidMediaPlayerViewModel(
 		}
 	}
 
+	// Clips (stage B): the local controller only, on the main thread (the album page's view model calls
+	// these from there). `showsRemote()` guards the swap: while another device plays, the session's
+	// player is RemoteSessionPlayer and a pause here would reach that device.
+	override fun clipLocalPlaying(): Boolean {
+		val c = controller ?: return false
+		return !showsRemote() && c.playWhenReady && c.currentMediaItem != null &&
+			(c.playbackState == Player.STATE_READY || c.playbackState == Player.STATE_BUFFERING)
+	}
+
+	override fun clipLocalPaused(): Boolean {
+		val c = controller ?: return false
+		return !showsRemote() && !c.playWhenReady && c.currentMediaItem != null
+	}
+
+	override fun clipPauseLocal() {
+		val c = controller ?: return
+		if (showsRemote()) return
+		Logger.i("Clips", "a clip pauses the local player")
+		c.pause()
+	}
+
+	override fun clipResumeLocal() {
+		val c = controller ?: return
+		if (showsRemote()) return
+		Logger.i("Clips", "the clip gives the local player back")
+		c.play()
+	}
+
 	override suspend fun awaitRemotePause() = onPlayerForHub { controller?.pause() }
 
 	override suspend fun awaitRemoteResume() = onPlayerForHub { controller?.play() }

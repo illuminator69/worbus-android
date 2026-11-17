@@ -494,6 +494,26 @@ abstract class MediaPlayerViewModel(
 	abstract fun playRadio(radio: DomainRadio)
 	abstract fun pause()
 	abstract fun resume()
+
+	// ------------------------------------------------------------------
+	// Clips (stage B): the album page's 30-second clip pauses and resumes THIS device's own player
+	// only. [pause] / [resume] route to the active device when another one plays (correction 2 of the
+	// clips plan), and a clip must never touch another device's playback. Android overrides these on
+	// the in-process controller; a platform without them never pauses for a clip.
+	// ------------------------------------------------------------------
+
+	/** The local player plays (or buffers to play) a queue item, and the controller shows the local player. */
+	open fun clipLocalPlaying(): Boolean = false
+
+	/** The local player is paused on a queue item. */
+	open fun clipLocalPaused(): Boolean = false
+
+	/** Pause the local player; nothing while it shows another device. */
+	open fun clipPauseLocal() {}
+
+	/** Play the local player again; nothing while it shows another device. */
+	open fun clipResumeLocal() {}
+
 	abstract fun seek(normalized: Float)
 	abstract fun next()
 	abstract fun previous()

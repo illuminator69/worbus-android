@@ -3,6 +3,24 @@
 package app.worbus.ui.screens.external
 
 import app.worbus.ui.components.common.rowPlaceholders
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import worbus.composeapp.generated.resources.clips_play_all
+import worbus.composeapp.generated.resources.clips_stop_all
+import worbus.composeapp.generated.resources.clips_source
+import app.worbus.ui.screens.external.components.ClipControl
+import app.worbus.ui.util.Fold
+import app.worbus.ui.util.rememberChangingConfigurations
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import kotlinx.coroutines.flow.StateFlow
+import worbus.composeapp.generated.resources.clip_could_not_check
+import worbus.composeapp.generated.resources.clip_failed
+import worbus.composeapp.generated.resources.clip_none
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
@@ -161,6 +179,7 @@ fun ExternalAlbumScreen(
 	var arrivalSearchAsked by rememberSaveable { mutableStateOf(false) }
 	// B-396 (review nit): another device's fill is read only while this page is started, not from the back stack.
 	val lifecycleOwner = LocalLifecycleOwner.current
+	val changingConfigurations = rememberChangingConfigurations()
 	LaunchedEffect(lifecycleOwner, viewModel) {
 		lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
 			viewModel.setStarted(true)
@@ -168,6 +187,10 @@ fun ExternalAlbumScreen(
 				awaitCancellation()
 			} finally {
 				viewModel.setStarted(false)
+				// Clips (stage B): leaving in any way (Back, another page on top, the app in the
+				// background) stops a clip, and the music comes back if the clip paused it. A rotation
+				// is not leaving: the view model and its clip outlive it (review finding 5).
+				if (!changingConfigurations()) viewModel.stopClips()
 			}
 		}
 	}
@@ -184,6 +207,8 @@ fun ExternalAlbumScreen(
 	val previewsAvailable by viewModel.previewsAvailable.collectAsStateWithLifecycle()
 	val previewBusy by viewModel.previewBusy.collectAsStateWithLifecycle()
 	val previewMissing by viewModel.previewMissing.collectAsStateWithLifecycle()
+	val clipsOffered by viewModel.clipsOffered.collectAsStateWithLifecycle()
+	val clipState by viewModel.clipState.collectAsStateWithLifecycle()
 	val lbBot = koinInject<LbBotManager>()
 	val scope = rememberCoroutineScope()
 	// The fills this device knows of; the box reads its own row out of them by release-group.
@@ -397,6 +422,16 @@ fun ExternalAlbumScreen(
 				// The tracklist's waiting rows (audit L1-05: a spinner, then a hard cut).
 				rowPlaceholders("tracks", height = 64.dp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
 			} else {
+				// Clips (stage B): Play clips heads the track list it plays (review finding 2: not in the
+				// capsule row, which stays as it was). It folds in when clips turn out to be offered.
+				item(key = "clips-header") {
+					Fold(visible = clipsOffered && tracks.isNotEmpty()) {
+						PlayClipsButton(
+							running = clipState.walkCount != null && clipState.active,
+							onClick = viewModel::playClips
+						)
+					}
+				}
 				// No `present` counting anywhere: presenceKnown is false here by definition,
 				// so every row is just the canonical tracklist.
 				itemsIndexed(tracks, key = { _, track -> "t:${track.position}:${track.title}" }) { index, track ->
@@ -407,8 +442,22 @@ fun ExternalAlbumScreen(
 						busy = previewBusy == track.position,
 						anyBusy = previewBusy != null,
 						missing = previewMissing == track.position,
-						onPreview = { viewModel.preview(track.position, track.title) }
+						onPreview = { viewModel.preview(track.position, track.title) },
+						// Clips (stage B): only where the full-length preview is not there (it wins).
+						clip = if (clipsOffered) clipState.takeIf { it.row == index }?.phase ?: ClipPhase.IDLE else null,
+						clipProgress = viewModel.clipProgress,
+						onClip = { viewModel.clip(index) }
 					)
+				}
+				if (clipsOffered && tracks.isNotEmpty()) {
+					item(key = "clips-source") {
+						Text(
+							stringResource(Res.string.clips_source),
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+							modifier = Modifier.fillMaxWidth().padding(horizontal = 31.dp, vertical = 10.dp)
+						)
+					}
 				}
 			}
 		}
@@ -566,23 +615,32 @@ private fun ExternalTrackRow(
 	busy: Boolean,
 	anyBusy: Boolean,
 	missing: Boolean,
-	onPreview: () -> Unit
+	onPreview: () -> Unit,
+	/** Clips (stage B): this row's clip phase where the rows offer clips, else null. */
+	clip: ClipPhase? = null,
+	clipProgress: StateFlow<Float>? = null,
+	onClip: () -> Unit = {}
 ) {
+	val colors = ListItemDefaults.segmentedColors(
+		containerColor = SongRowDefaults.containerColor(false),
+		contentColor = SongRowDefaults.contentColor(false),
+		disabledContainerColor = SongRowDefaults.containerColor(false),
+		disabledContentColor = SongRowDefaults.contentColor(false),
+		disabledLeadingContentColor = SongRowDefaults.supportingContentColor(false),
+		disabledSupportingContentColor = SongRowDefaults.supportingContentColor(false),
+		disabledTrailingContentColor = SongRowDefaults.supportingContentColor(false)
+	)
+	if (clip != null && clipProgress != null) {
+		ExternalClipRow(track, shapes, colors, clip, clipProgress, onClip)
+		return
+	}
 	SegmentedListItem(
 		modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.5.dp),
 		contentPadding = SongRowDefaults.ContentPadding,
 		onClick = onPreview,
 		enabled = previewsAvailable && !anyBusy,
 		shapes = shapes,
-		colors = ListItemDefaults.segmentedColors(
-			containerColor = SongRowDefaults.containerColor(false),
-			contentColor = SongRowDefaults.contentColor(false),
-			disabledContainerColor = SongRowDefaults.containerColor(false),
-			disabledContentColor = SongRowDefaults.contentColor(false),
-			disabledLeadingContentColor = SongRowDefaults.supportingContentColor(false),
-			disabledSupportingContentColor = SongRowDefaults.supportingContentColor(false),
-			disabledTrailingContentColor = SongRowDefaults.supportingContentColor(false)
-		),
+		colors = colors,
 		verticalAlignment = Alignment.CenterVertically,
 		leadingContent = {
 			Text(
@@ -619,6 +677,105 @@ private fun ExternalTrackRow(
 			}
 		} else null
 	)
+}
+
+/**
+ * A track row where the rows offer clips (design §4.2): the row itself is not a control, its trailing
+ * 48 dp node is ([ClipControl]). What a tap came to ("No clip of this track", "Couldn't check for a
+ * clip", "This clip couldn't be played") is said under the title, folded in and out so the rows below
+ * move rather than jump, and read out by a screen reader as it appears (a polite live region).
+ */
+@Composable
+private fun ExternalClipRow(
+	track: LbTrack,
+	shapes: ListItemShapes,
+	colors: androidx.compose.material3.ListItemColors,
+	phase: ClipPhase,
+	progress: StateFlow<Float>,
+	onClip: () -> Unit
+) {
+	val outcome = when (phase) {
+		ClipPhase.NONE -> Res.string.clip_none
+		ClipPhase.COULD_NOT_CHECK -> Res.string.clip_could_not_check
+		ClipPhase.FAILED -> Res.string.clip_failed
+		else -> null
+	}
+	// Kept while the line folds away, so it does not empty first.
+	var said by remember { mutableStateOf(outcome) }
+	if (outcome != null) said = outcome
+	// Review finding 1 (the asks lane's Ruling 24) and Ruling 20 R1: what TalkBack is told is one
+	// always-composed, polite live node holding the outcome alone, "" with none. It empties while a clip
+	// loads, so a retry that ends the same way is announced again, and an outcome clearing (another row,
+	// Play clips, a reset) says nothing. The row's title is its own text, read as any row's.
+	val outcomeText = outcome?.let { stringResource(it) }
+	SegmentedListItem(
+		modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.5.dp),
+		contentPadding = SongRowDefaults.ContentPadding,
+		shapes = shapes,
+		colors = colors,
+		verticalAlignment = Alignment.CenterVertically,
+		leadingContent = {
+			Text(
+				text = track.position.toString(),
+				modifier = Modifier.width(25.dp),
+				style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+				color = SongRowDefaults.supportingContentColor(false),
+				maxLines = 1,
+				textAlign = TextAlign.Center,
+				autoSize = TextAutoSize.StepBased(6.sp, 13.sp)
+			)
+		},
+		content = {
+			Column {
+				Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				Fold(visible = outcome != null) {
+					said?.let { line ->
+						// Silent: the live node below says it, once.
+						Text(stringResource(line), style = MaterialTheme.typography.bodySmall, modifier = Modifier.clearAndSetSemantics {})
+					}
+				}
+				// One dp tall so it has bounds to be announced from; nothing is drawn.
+				Box(
+					Modifier.fillMaxWidth().height(1.dp).semantics {
+						liveRegion = LiveRegionMode.Polite
+						contentDescription = outcomeText.orEmpty()
+					}
+				)
+			}
+		},
+		trailingContent = {
+			ClipControl(phase = phase, progress = progress, title = track.title, onClick = onClip)
+		}
+	)
+}
+
+/**
+ * Play clips / Stop clips, at the head of the track list (design §4.1): every row's clip in order,
+ * skipping rows with none and stopping on the first that could not be checked. Its label wraps rather
+ * than shrinks at a large font scale.
+ */
+@Composable
+private fun PlayClipsButton(running: Boolean, onClick: () -> Unit) {
+	Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+		OutlinedButton(
+			modifier = Modifier.heightIn(min = 44.dp),
+			onClick = onClick,
+			shape = ContinuousCapsule,
+			colors = ButtonDefaults.outlinedButtonColors(
+				containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.5f)
+			)
+		) {
+			if (running) {
+				Box(Modifier.padding(end = 8.dp).size(10.dp).background(LocalContentColor.current, RoundedCornerShape(2.dp)))
+			} else {
+				Icon(Icons.Filled.Play, null, modifier = Modifier.size(22.dp).padding(end = 4.dp))
+			}
+			Text(
+				stringResource(if (running) Res.string.clips_stop_all else Res.string.clips_play_all),
+				fontFamily = defaultFont(round = 100f)
+			)
+		}
+	}
 }
 
 /** The request box's place in the page's list: after the heading and its buttons. */
