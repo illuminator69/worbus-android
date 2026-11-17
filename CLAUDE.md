@@ -974,7 +974,7 @@ Rules, each with a reason:
   applied before that first frame: the order is fixed per visit, and a new visit orders by plays (B-499, B-500). A row
   title with no "See all" beside it takes the grid's whole line and stops at two lines (`headerTitleSpan`,
   `SECTION_TITLE_MAX_LINES`), and Discover's stack reason may wrap once (`SECTION_REASON_MAX_LINES`, B-506). From font
-  scale 1.3 on, the stack row's "Not in library" pill moves under its lines and the reason takes the lines it needs
+  scale 1.15 on (Android's first step above the default), the stack row's "Not in library" pill moves under its lines and the reason takes the lines it needs
   (`stackRowLayout`, B-517). lb-bot's `/lb/notify` `playlistsScanned` reaches this app as a `library` frame naming no
   album: `libraryFrameEffect` keeps it out of the library's re-reads (no watermark, no Room sweep, no artist bumps)
   and `LbBotManager.weeklyMissingChanged` makes Discover re-read the weekly row alone while started; the next read

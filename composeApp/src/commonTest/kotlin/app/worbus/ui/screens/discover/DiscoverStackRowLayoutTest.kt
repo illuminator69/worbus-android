@@ -13,11 +13,13 @@ class DiscoverStackRowLayoutTest {
 	@Test
 	fun atTheUsualSizesThePillStaysAtTheEnd() {
 		assertEquals(StackRowLayout(pillAtEnd = true, reasonMaxLines = 2), stackRowLayout(fontScale = 1.0f))
-		assertEquals(StackRowLayout(pillAtEnd = true, reasonMaxLines = 2), stackRowLayout(fontScale = 1.15f))
+		assertEquals(StackRowLayout(pillAtEnd = true, reasonMaxLines = 2), stackRowLayout(fontScale = 0.85f))
 	}
 
 	@Test
 	fun atALargeFontThePillMovesOffTheTextAndTheReasonIsWhole() {
+		// Android's first step above the default (1.15) already cut the sentence: every step above it moves the pill.
+		assertEquals(StackRowLayout(pillAtEnd = false, reasonMaxLines = Int.MAX_VALUE), stackRowLayout(fontScale = 1.15f))
 		assertEquals(StackRowLayout(pillAtEnd = false, reasonMaxLines = Int.MAX_VALUE), stackRowLayout(fontScale = 1.3f))
 		assertEquals(StackRowLayout(pillAtEnd = false, reasonMaxLines = Int.MAX_VALUE), stackRowLayout(fontScale = 2.0f))
 	}

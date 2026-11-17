@@ -15,8 +15,8 @@ import app.worbus.ui.screens.discover.viewmodels.DiscoverUi
 /** How one stack row is laid out at the user's font size (residual B-517). */
 data class StackRowLayout(val pillAtEnd: Boolean, val reasonMaxLines: Int)
 
-/** From this font scale on, the "Not in library" pill leaves the text's line (B-517). */
-private const val STACK_PILL_UNDER_FONT_SCALE = 1.3f
+/** From this font scale on (Android's first step above the default), the "Not in library" pill leaves the text's line (B-517). */
+private const val STACK_PILL_UNDER_FONT_SCALE = 1.15f
 
 /**
  * B-517: at the usual sizes the pill sits at the row's end and the reason takes two lines at most. From a large
