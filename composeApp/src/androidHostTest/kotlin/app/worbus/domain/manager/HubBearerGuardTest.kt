@@ -37,7 +37,7 @@ class HubBearerGuardTest {
 	fun everyBearerSiteReadsHubAuth() {
 		// The sites the brief lists, by file, and how many times each must read the accessor.
 		val sites = mapOf(
-			"LbBotManager.kt" to 5,
+			"LbBotManager.kt" to 6, // + clipAudio (clips, stage B)
 			"PreviewManager.kt" to 2,
 			"StationManager.kt" to 1,
 			"MoodManager.kt" to 3,

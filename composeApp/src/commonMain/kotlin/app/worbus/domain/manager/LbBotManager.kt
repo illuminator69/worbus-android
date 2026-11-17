@@ -2,6 +2,14 @@ package app.worbus.domain.manager
 
 import app.worbus.util.userAgent
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.io.readByteArray
+import io.ktor.utils.io.readRemaining
+import io.ktor.http.contentLength
+import io.ktor.http.HttpHeaders
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.request.prepareGet
 import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.UserAgent
@@ -1368,6 +1376,97 @@ class LbBotManager(
 	 */
 	fun advertisesRoute(route: String): Boolean =
 		_hubRoutes.value.isEmpty() || _hubRoutes.value.any { it == route }
+
+	// ----- clips (stage B): a 30-second clip of a track the library lacks ------------------- //
+
+	/**
+	 * The hub NAMES both clip routes ([clipRoutesAnnounced]): strict, unlike [advertisesRoute], since
+	 * clips are newer than every hub that does not advertise. A flow, so the album page's rows follow
+	 * an advert.
+	 */
+	val clipsAnnounced: StateFlow<Boolean> = combine(_hubRoutes, _hubSaysNoLbBot) { routes, off ->
+		clipRoutesAnnounced(routes, off)
+	}.stateIn(scope, SharingStarted.Eagerly, clipRoutesAnnounced(_hubRoutes.value, _hubSaysNoLbBot.value))
+
+	/** [clipsAnnounced] read now. */
+	val supportsClips: Boolean
+		get() = clipRoutesAnnounced(_hubRoutes.value, hubProxyOff)
+
+	private val _noClipsHere = MutableStateFlow(false)
+
+	/**
+	 * A clip find answered 404: an lb-bot without the route, so no clips on this server for the rest of
+	 * the session (stage A's contract), on every album page. In memory only.
+	 */
+	val noClipsHere: StateFlow<Boolean> = _noClipsHere.asStateFlow()
+
+	fun markNoClipsHere() {
+		if (_noClipsHere.value) return
+		Logger.i("LbBotManager", "a clip find answered 404: no clips on this server")
+		_noClipsHere.value = true
+	}
+
+	/**
+	 * `GET /lb/clip`: is there a clip of this track. [durationMs] is the track's MusicBrainz length, so
+	 * lb-bot can turn down a live or edited version; null sends none. A 404 is [LbError.RouteUnknown],
+	 * a 400 [LbError.Rejected], a 502 [LbError.Busy]: read by [clipFindOutcome].
+	 */
+	suspend fun clipFind(artist: String, title: String, album: String, durationMs: Long?): LbResult<LbClip> =
+		getJson(
+			"/lb/clip",
+			listOf("artist" to artist, "title" to title, "album" to album, "durationMs" to (durationMs?.toString() ?: "")),
+			timeoutMs = CLIP_TIMEOUT_MS
+		)
+
+	/**
+	 * `GET /lb/clip/audio`: the clip's bytes, read with the bearer and held in memory by the caller. Read
+	 * as a stream with a cap, so a body over [CLIP_MAX_BYTES] is cut, and one that ends short of its
+	 * Content-Length is told from a whole one ([clipBodyRead]): "This clip couldn't be played" rather
+	 * than a second of it. A non-2xx answer is [failureFor]'s, read by [clipOutcome].
+	 */
+	suspend fun clipAudio(id: String): LbResult<ClipAudio> {
+		val base = hubBase() ?: return LbResult.Failed(noRoute())
+		return try {
+			client.prepareGet(base + "/lb/clip/audio") {
+				header("Authorization", "Bearer ${hubAuth.bearer().orEmpty()}")
+				parameter("id", id)
+				timeout {
+					requestTimeoutMillis = CLIP_TIMEOUT_MS
+					socketTimeoutMillis = CLIP_TIMEOUT_MS
+				}
+			}.execute { response ->
+				val status = response.status.value
+				if (!response.status.isSuccess()) {
+					return@execute failureFor(status, "GET /lb/clip/audio", response.bodyAsText())
+				}
+				noteAccessAnswered(status)
+				val declared = response.contentLength()
+				val type = response.headers[HttpHeaders.ContentType].orEmpty()
+				if ((declared ?: 0) > CLIP_MAX_BYTES) return@execute clipAudioOf(ClipBody.TOO_LARGE, ByteArray(0), type)
+				var end = ClipBodyEnd.COMPLETE
+				val bytes = try {
+					response.bodyAsChannel().readRemaining(CLIP_MAX_BYTES + 1L).readByteArray()
+				} catch (e: Exception) {
+					// A request timeout can arrive as a cancellation of the call; only this coroutine's
+					// own cancellation (the page left, a later tap) goes on up.
+					if (e is CancellationException) currentCoroutineContext().ensureActive()
+					end = if (isTimeout(e)) ClipBodyEnd.STALLED else ClipBodyEnd.BROKE_OFF
+					ByteArray(0)
+				}
+				val body = clipBodyRead(declared, bytes.size.toLong(), end)
+				if (body != ClipBody.WHOLE) Logger.w("LbBotManager", "GET /lb/clip/audio body: $body")
+				clipAudioOf(body, bytes, type)
+			}
+		} catch (e: Exception) {
+			if (e is CancellationException) currentCoroutineContext().ensureActive()
+			Logger.e("LbBotManager", "GET /lb/clip/audio failed", e)
+			LbResult.Failed(LbError.Unreachable(e.message.orEmpty()))
+		}
+	}
+
+	/** A request or socket timeout anywhere in the cause chain (Ktor's and the engine's). */
+	private fun isTimeout(e: Throwable): Boolean =
+		generateSequence(e) { it.cause }.take(8).any { it::class.simpleName?.contains("Timeout") == true }
 
 	/** False only when the hub answered a route list that doesn't include gap filling. */
 	val supportsGapFilling: Boolean
@@ -5364,7 +5463,10 @@ data class LbTracklist(
 data class LbTrack(
 	val position: Int = 0,
 	val title: String = "",
-	val present: Boolean = false
+	val present: Boolean = false,
+	/** The track's length on MusicBrainz, in seconds; null when it gives none. A clip find sends it as
+	 *  `durationMs` ([durationMsOf]), so lb-bot can turn down a live or edited version. */
+	val duration: Double? = null
 )
 
 /**
