@@ -2839,7 +2839,7 @@ class LbBotManager(
 
 	/**
 	 * The listening history (Stats' tabs) in one body, stale-while-revalidate: the body last seen for this
-	 * period and zone paints first, offline too, and a request follows when it is older than
+	 * period (or calendar year: [window]) and zone paints first, offline too, and a request follows when it is older than
 	 * [CACHE_LISTENING_MS]. [tz] is the device's IANA zone — lb-bot's container runs in UTC, so
 	 * every day boundary in the answer (the heatmap, the streak, the hours) is the client's to name.
 	 *
@@ -2847,13 +2847,13 @@ class LbBotManager(
 	 * the "history" painted on the next open.
 	 */
 	fun listeningSummary(
-		period: ListeningPeriod,
+		window: ListeningWindow,
 		tz: String,
 		policy: LbCachePolicy = LbCachePolicy.NORMAL
 	): Flow<LbListeningSummary?> =
 		cachedGet<LbListeningSummary>(
 			"/lb/listening/summary",
-			listOf("period" to period.wire, "tz" to tz),
+			listOf("period" to window.wire, "tz" to tz),
 			CACHE_LISTENING_MS,
 			staleOnLibrary = true,        // `owned` / `ndAlbumId` / `ndArtistId` on the top lists
 			policy = policy
@@ -2865,13 +2865,13 @@ class LbBotManager(
 	 * nothing in this feature starts a download.
 	 */
 	suspend fun listeningUnowned(
-		period: ListeningPeriod,
+		window: ListeningWindow,
 		kind: String,
 		limit: Int = LISTENING_UNOWNED_LIMIT
 	): LbResult<LbListeningUnowned> =
 		getJson(
 			"/lb/listening/unowned",
-			listOf("period" to period.wire, "kind" to kind, "limit" to limit.toString())
+			listOf("period" to window.wire, "kind" to kind, "limit" to limit.toString())
 		)
 
 	/** One page of recent plays, newest first. [before] is the previous page's `nextBefore`. */

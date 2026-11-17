@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
 import app.worbus.data.database.dao.AlbumDao
 import app.worbus.data.database.dao.ArtistDao
 import app.worbus.data.database.mappers.toDomainModel
@@ -39,11 +41,14 @@ import app.worbus.domain.manager.keptHeatmap
 import app.worbus.domain.manager.LbRecentPlay
 import app.worbus.domain.manager.LbUnownedRow
 import app.worbus.domain.manager.ListeningListFailure
-import app.worbus.domain.manager.ListeningPeriod
 import app.worbus.domain.manager.ListeningPhase
 import app.worbus.domain.manager.ListeningSyncOutcome
+import app.worbus.domain.manager.ListeningWindow
 import app.worbus.domain.manager.formatListenedAt
 import app.worbus.domain.manager.importFinished
+import app.worbus.domain.manager.listeningWindows
+import app.worbus.domain.manager.windowAfterStatus
+import app.worbus.domain.manager.windowFetchable
 import app.worbus.domain.manager.listeningListFailure
 import app.worbus.domain.manager.listeningPhase
 import app.worbus.domain.manager.listeningStatusLine
@@ -59,8 +64,18 @@ data class ListeningUi(
 	/** The status is being read — the first open, a pull-to-refresh, a Retry. */
 	val loading: Boolean = true,
 	val phase: ListeningPhase = ListeningPhase.Loading,
-	val period: ListeningPeriod = ListeningPeriod.MONTH,
-	/** The summary for [period], or null: not read yet, or [summaryFailed]. Never another period's. */
+	/** The rolling period or calendar year the page is about. */
+	val window: ListeningWindow = ListeningWindow(),
+	/** What the period control offers: the rolling windows, then the status's years (`listeningWindows`). */
+	val windows: List<ListeningWindow> = listeningWindows(emptyList()),
+	/**
+	 * [window] is a year later than the device's current one (the status counts years in UTC): no
+	 * request is made for it, and the page says "No listens in 2027 yet" (`windowFetchable`).
+	 */
+	val yearNotYet: Boolean = false,
+	/** The year it is now in the device's zone, as of the last read: which empty-year sentence is true (`yearEmptyIsYet`). */
+	val currentYear: Int = 0,
+	/** The summary for [window], or null: not read yet, or [summaryFailed]. Never another window's. */
 	val summary: LbListeningSummary? = null,
 	/**
 	 * The heat map's days, kept apart from [summary]: it does not depend on the period, so a
@@ -189,6 +204,40 @@ class ListeningViewModel(
 	/** The device's IANA zone, read per request: lb-bot runs in UTC and cannot know it. */
 	private fun zone(): String = TimeZone.currentSystemDefault().id
 
+	/** The calendar year it is now in the device's zone: the latest year lb-bot will answer for. */
+	private fun currentYear(): Int =
+		Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).year
+
+	/**
+	 * Take the years a status lists as the period control's choices. A window no longer among
+	 * them falls back to the default, with the other window's numbers cleared. True when the
+	 * window changed, so the caller reads the page again for the new one.
+	 */
+	private fun adoptYears(read: LbListeningStatus): Boolean {
+		var changed = false
+		_state.update { ui ->
+			val windows = listeningWindows(read.years)
+			val window = windowAfterStatus(ui.window, windows)
+			val year = currentYear()
+			val notYet = !windowFetchable(window, year)
+			// The device's year turned over under a page left open on a year it was not in yet: the
+			// year is askable now, and its read has not been made.
+			changed = window != ui.window || (ui.yearNotYet && !notYet)
+			if (window == ui.window) ui.copy(windows = windows, yearNotYet = notYet, currentYear = year)
+			else ui.copy(
+				windows = windows, window = window, summary = null, summaryFailed = false,
+				unowned = emptyList(), yearNotYet = false, currentYear = year
+			)
+		}
+		return changed
+	}
+
+	/** Read the summary and the unowned list again, after the window changed under a status. */
+	private fun rereadContent(phase: ListeningPhase) {
+		loadJob?.cancel()
+		loadJob = viewModelScope.launch { readContent(phase, LbCachePolicy.NORMAL) }
+	}
+
 	/**
 	 * Read the status, then whatever it says there is to show. [policy] is the summary's:
 	 * [LbCachePolicy.REFRESH] for a pull-to-refresh or a Retry.
@@ -210,6 +259,7 @@ class ListeningViewModel(
 			stillWanted()
 			status = (result as? LbBotManager.LbResult.Ok)?.value ?: status
 			val phase = listeningPhase(result)
+			(result as? LbBotManager.LbResult.Ok)?.let { adoptYears(it.value) }
 			_state.update { it.copy(loading = false, phase = phase) }
 			readContent(phase, policy)
 		}
@@ -230,9 +280,13 @@ class ListeningViewModel(
 		if (previous !is ListeningPhase.Importing) return
 		val result = lbBotManager.listeningStatus()
 		stillWanted()
-		(result as? LbBotManager.LbResult.Ok)?.let { status = it.value }
+		val windowChanged = (result as? LbBotManager.LbResult.Ok)?.let {
+			status = it.value
+			adoptYears(it.value)
+		} ?: false
 		val next = phaseAfterPoll(previous, listeningPhase(result))
 		_state.update { it.copy(phase = next) }
+		if (windowChanged && !importFinished(previous, next)) rereadContent(next)
 		if (importFinished(previous, next)) {
 			// This replaces whatever [load] was doing — possibly a pull-to-refresh that has
 			// set `loading` and not yet heard back. The status it was waiting for is the one
@@ -273,6 +327,7 @@ class ListeningViewModel(
 			status = it.value
 			val phase = listeningPhase(result)
 			_state.update { ui -> ui.copy(phase = phase) }
+			if (adoptYears(it.value)) rereadContent(phase)
 		}
 		return result
 	}
@@ -340,11 +395,14 @@ class ListeningViewModel(
 		_historyMenu.value = null
 	}
 
-	fun setPeriod(period: ListeningPeriod) {
-		if (period == _state.value.period) return
-		// The other period's numbers must not sit under this period's chip, even for a moment.
+	fun setWindow(window: ListeningWindow) {
+		if (window == _state.value.window || window !in _state.value.windows) return
+		// The other window's numbers must not sit under this window's chip, even for a moment.
 		_state.update {
-			it.copy(period = period, summary = null, summaryFailed = false, unowned = emptyList())
+			it.copy(
+				window = window, summary = null, summaryFailed = false, unowned = emptyList(),
+				yearNotYet = !windowFetchable(window, currentYear()), currentYear = currentYear()
+			)
 		}
 		// The status has not answered yet (the first open, a refresh in flight): cancelling
 		// that read here would leave the page loading for good, so it starts over instead.
@@ -499,28 +557,40 @@ class ListeningViewModel(
 	 * never replaces a body; with no body at all it is [ListeningUi.summaryFailed].
 	 */
 	private suspend fun readSummary(policy: LbCachePolicy): LbListeningSummary? {
-		val period = _state.value.period
-		_state.update { it.copy(summaryLoading = true, summaryFailed = false) }
+		val window = _state.value.window
+		// A year the device is not in yet is not asked for: lb-bot would answer 400 (see
+		// `windowFetchable`). The chip stays and the page says so.
+		if (!windowFetchable(window, currentYear())) {
+			_state.update {
+				it.copy(summary = null, summaryLoading = false, summaryFailed = false, yearNotYet = true, currentYear = currentYear())
+			}
+			return null
+		}
+		_state.update { it.copy(summaryLoading = true, summaryFailed = false, yearNotYet = false, currentYear = currentYear()) }
 		var last: LbListeningSummary? = null
-		lbBotManager.listeningSummary(period, zone(), policy).collect { body ->
+		lbBotManager.listeningSummary(window, zone(), policy).collect { body ->
 			val summary = body?.takeIf { it.isAnswer } ?: return@collect
-			if (_state.value.period != period) return@collect
+			if (_state.value.window != window) return@collect
 			last = summary
 			_state.update { it.copy(summary = summary, heatmap = keptHeatmap(it.heatmap, summary)) }
 		}
-		if (_state.value.period == period) {
+		if (_state.value.window == window) {
 			_state.update { it.copy(summaryLoading = false, summaryFailed = it.summary == null) }
 		}
 		return last
 	}
 
 	private suspend fun readUnowned() {
-		val period = _state.value.period
+		val window = _state.value.window
 		val kind = _state.value.unownedKind
+		if (!windowFetchable(window, currentYear())) {
+			_state.update { it.copy(unowned = emptyList(), unownedLoading = false, unownedFailure = null) }
+			return
+		}
 		_state.update { it.copy(unownedLoading = true, unownedFailure = null) }
-		val result = lbBotManager.listeningUnowned(period, kind)
+		val result = lbBotManager.listeningUnowned(window, kind)
 		stillWanted()
-		if (_state.value.period != period || _state.value.unownedKind != kind) return
+		if (_state.value.window != window || _state.value.unownedKind != kind) return
 		when (result) {
 			is LbBotManager.LbResult.Ok ->
 				_state.update { it.copy(unowned = result.value.rows, unownedLoading = false) }

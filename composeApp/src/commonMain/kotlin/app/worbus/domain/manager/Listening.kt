@@ -37,7 +37,33 @@ enum class ListeningPeriod(val wire: String) {
 	}
 }
 
-/** `GET /lb/listening/status`. [total] is ListenBrainz's own count, null when it has not said. */
+/**
+ * What the listening page is about: a rolling [period], or one calendar [year] (discovery stage 1;
+ * lb-bot takes a four-digit year as `period`). A year wins over the period it carries.
+ */
+data class ListeningWindow(
+	val period: ListeningPeriod = ListeningPeriod.MONTH,
+	val year: Int? = null
+) {
+	/** What the routes are sent as `period`: the year's digits, else the rolling period's name. */
+	val wire: String get() = year?.toString() ?: period.wire
+
+	val isYear: Boolean get() = year != null
+}
+
+/**
+ * The choices the period control offers: the five rolling windows, then up to [max] calendar years
+ * of [years] (the status's list), newest first. An lb-bot that sends no `years` offers no year.
+ */
+internal fun listeningWindows(years: List<Int>, max: Int = 3): List<ListeningWindow> =
+	ListeningPeriod.entries.map { ListeningWindow(it) } +
+		years.distinct().sortedDescending().take(max.coerceAtLeast(0)).map { ListeningWindow(year = it) }
+
+/**
+ * `GET /lb/listening/status`. [total] is ListenBrainz's own count, null when it has not said.
+ * [years] is every calendar year (UTC) from the newest stored listen's down to the oldest's, newest
+ * first; empty when nothing is stored, and for an lb-bot that does not know years.
+ */
 @Serializable
 data class LbListeningStatus(
 	val state: String = "",
@@ -46,7 +72,8 @@ data class LbListeningStatus(
 	val oldest: Double? = null,
 	val newest: Double? = null,
 	val lastSyncAt: Double? = null,
-	val error: String = ""
+	val error: String = "",
+	val years: List<Int> = emptyList()
 )
 
 /**
@@ -70,7 +97,17 @@ data class LbListeningSummary(
 	val topAlbums: List<LbTopAlbum> = emptyList(),
 	val topTracks: List<LbTopTrack> = emptyList(),
 	val genres: List<LbGenrePlays> = emptyList(),
-	val genrePlays: Int = 0
+	val genrePlays: Int = 0,
+	/** A calendar year's answer only (null for a rolling period): the year, and whether the import has not reached its start. */
+	val year: Int? = null,
+	val partial: Boolean = false,
+	/** A year's plays per month, January first; replaces [daily]. */
+	val months: List<LbMonthCount> = emptyList(),
+	/** A year's plays per day, 1 January onward; replaces [heatmap]. */
+	val days: List<LbDayCount> = emptyList(),
+	val busiestDay: LbDayCount? = null,
+	/** Artists whose first listen ever falls in the year; null when [partial] or not a year's answer. */
+	val firstHeard: LbFirstHeard? = null
 ) {
 	/** Epoch seconds; 0 when lb-bot sent none, or sent it in a shape this build does not read. */
 	val generatedAtSeconds: Double
@@ -97,7 +134,24 @@ data class LbListeningTotals(
 @Serializable
 data class LbListeningStreak(
 	val current: Int = 0,
-	val longest: Int = 0
+	val longest: Int = 0,
+	/** A year's longest run: its first and last day (`yyyy-mm-dd`); null when the year has no listens. */
+	val from: String? = null,
+	val to: String? = null
+)
+
+/** One month of a year (`yyyy-mm`) and its plays. */
+@Serializable
+data class LbMonthCount(
+	val month: String = "",
+	val count: Int = 0
+)
+
+/** [count] artists were first heard in the year; [artists] is up to ten of them, most played first. */
+@Serializable
+data class LbFirstHeard(
+	val count: Int = 0,
+	val artists: List<LbTopArtist> = emptyList()
 )
 
 @Serializable
@@ -377,12 +431,23 @@ private fun dayOrNull(date: String): LocalDate? = try {
  * A history with no Monday in it (a few days old) has nothing to start on: it is one week, its
  * days in their own rows and the squares before them placeholders too.
  */
-internal fun heatmapGrid(days: List<LbDayCount>): ListeningHeatmap {
+internal fun heatmapGrid(days: List<LbDayCount>): ListeningHeatmap =
+	dayGrid(days, keep = HEATMAP_DAYS, startOnMonday = true)
+
+/**
+ * A calendar year's `days` as the same grid, **all of them and from the first day**: 1 January is
+ * drawn where its weekday puts it, the squares before it in that week as placeholders, so the
+ * year's first days are not cut off to start the grid on a Monday.
+ */
+internal fun yearHeatmapGrid(days: List<LbDayCount>): ListeningHeatmap =
+	dayGrid(days, keep = days.size, startOnMonday = false)
+
+private fun dayGrid(days: List<LbDayCount>, keep: Int, startOnMonday: Boolean): ListeningHeatmap {
 	val dated = days.mapNotNull { day -> dayOrNull(day.date)?.let { it to day } }
 		.sortedBy { it.first }
-		.takeLast(HEATMAP_DAYS)
+		.takeLast(keep)
 	if (dated.isEmpty()) return ListeningHeatmap(emptyList(), 0)
-	val monday = dated.indexOfFirst { it.first.dayOfWeek == DayOfWeek.MONDAY }
+	val monday = if (startOnMonday) dated.indexOfFirst { it.first.dayOfWeek == DayOfWeek.MONDAY } else -1
 	val drawn = if (monday >= 0) dated.drop(monday) else dated
 	// Rows are Monday (0) to Sunday (6): where the first drawn day sits in its week.
 	val lead = drawn.first().first.dayOfWeek.isoDayNumber - 1
@@ -537,7 +602,8 @@ enum class ListeningTab { OVERVIEW, ACTIVITY, HISTORY, NOT_IN_LIBRARY }
 
 /**
  * **The period picker is drawn where it changes something.** There is one period for the page;
- * its control is on Overview, on Not in library, and on Activity below the heat map. History has
+ * its control is on Overview, on Not in library, and on Activity, where it is the first thing for
+ * every window (the 112-day heat map is drawn under it, for a rolling window only). History has
  * none: recent plays are a list in time, not an aggregate over a period.
  */
 internal fun listeningTabShowsPeriod(tab: ListeningTab): Boolean = tab != ListeningTab.HISTORY
@@ -588,6 +654,19 @@ internal fun heatmapSpan(grid: ListeningHeatmap): HeatmapSpan? {
 	return HeatmapSpan(first.date, days.last().date, grid.weeks.size)
 }
 
+/**
+ * A year's `months` as exactly twelve non-negative bars, January first, whatever lb-bot sent: a
+ * month it left out is nothing played, and a row whose month is not `yyyy-01` to `yyyy-12` is dropped.
+ */
+internal fun monthBars(months: List<LbMonthCount>): List<Int> {
+	val bars = IntArray(12)
+	for (row in months) {
+		val month = row.month.substringAfter('-', "").toIntOrNull() ?: continue
+		if (month in 1..12) bars[month - 1] += row.count.coerceAtLeast(0)
+	}
+	return bars.toList()
+}
+
 /** `daily` — the period's plays per day — as bars, oldest day first, whatever order it came in. */
 internal fun dayBars(daily: List<LbDayCount>): List<Int> = daySeries(daily).map { it.count }
 
@@ -615,14 +694,58 @@ internal fun unownedCardArt(isArtist: Boolean, row: LbUnownedRow, artistArt: Map
 const val LISTENING_DAILY_MAX_DAYS = 90
 
 /**
- * Whether the plays-per-day chart shows less than the period picked: lb-bot sends at most the
+ * Whether the plays-per-day chart shows less than the window picked: lb-bot sends at most the
  * last [LISTENING_DAILY_MAX_DAYS] days, so a year or all time is charted over ninety days — and
- * the screen says so rather than letting ninety bars pass for a year.
+ * the screen says so rather than letting ninety bars pass for a year. **A calendar year has no
+ * daily chart at all** (it has months and its own days), so nothing in it is capped.
  */
-internal fun listeningDailyCapped(period: ListeningPeriod): Boolean = when (period) {
-	ListeningPeriod.YEAR, ListeningPeriod.ALL -> true
-	ListeningPeriod.WEEK, ListeningPeriod.MONTH, ListeningPeriod.QUARTER -> false
+internal fun listeningDailyCapped(window: ListeningWindow): Boolean = when {
+	window.isYear -> false
+	else -> when (window.period) {
+		ListeningPeriod.YEAR, ListeningPeriod.ALL -> true
+		ListeningPeriod.WEEK, ListeningPeriod.MONTH, ListeningPeriod.QUARTER -> false
+	}
 }
+
+/**
+ * Which empty-year sentence is true: "No listens in 2027 yet" while the year is still running (or has
+ * not begun here) — its local window can be empty on 1 January, west of UTC or before the first
+ * listen, and "No listens in 2027." would claim a whole year from a few minutes of it — and
+ * "No listens in 2024" only for a year that is over. [currentYear] is the device zone's.
+ */
+internal fun yearEmptyIsYet(year: Int, currentYear: Int): Boolean = year >= currentYear
+
+/**
+ * A `yyyy-mm-dd` day as (day of month, month 1 to 12), or null when it is not a day: the screen
+ * words it from resources ("4 Mar"), never as an ISO date at a tile's headline size.
+ */
+internal fun shortDayParts(date: String): Pair<Int, Int>? =
+	dayOrNull(date)?.let { it.day to it.month.ordinal + 1 }
+
+/**
+ * How many of a year's twelve months have a row: the running year sends months only up to the current
+ * one, and the chart draws the later ones as nothing rather than as months with no plays. Twelve
+ * when no row is readable, or for a past year.
+ */
+internal fun monthsShown(months: List<LbMonthCount>): Int =
+	months.mapNotNull { row -> row.month.substringAfter('-', "").toIntOrNull()?.takeIf { it in 1..12 } }
+		.maxOrNull() ?: 12
+
+/**
+ * The window after a status said which [offered] windows exist: the same one while it is still
+ * among them, else the default (a year an lb-bot no longer lists, or one that never knew years).
+ */
+internal fun windowAfterStatus(current: ListeningWindow, offered: List<ListeningWindow>): ListeningWindow =
+	if (current in offered) current else ListeningWindow()
+
+/**
+ * Whether a request for [window] may be sent. The choices come from the status's `years` (UTC), but
+ * lb-bot answers 400 to a year later than the running one in the request's zone, so near New Year
+ * the newest choice can be a year the device is not in yet: the chip stays, the page says "No
+ * listens in 2027 yet", and nothing is requested. [currentYear] is the device zone's.
+ */
+internal fun windowFetchable(window: ListeningWindow, currentYear: Int): Boolean =
+	window.year?.let { it <= currentYear } ?: true
 
 /** A ranking row's bar (a genre's, a top artist's): its plays against the list's most played, 0 to 1. */
 internal fun genreBarFraction(plays: Int, top: Int): Float =

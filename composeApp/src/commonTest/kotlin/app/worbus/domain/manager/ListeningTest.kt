@@ -5,6 +5,7 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -607,11 +608,90 @@ class ListeningTest {
 	fun aYearOrAllTimeIsChartedOverNinetyDaysAndSaysSo() {
 		// lb-bot sends at most the newest ninety days of a period's daily series.
 		assertEquals(90, LISTENING_DAILY_MAX_DAYS)
-		assertEquals(true, listeningDailyCapped(ListeningPeriod.YEAR))
-		assertEquals(true, listeningDailyCapped(ListeningPeriod.ALL))
-		assertEquals(false, listeningDailyCapped(ListeningPeriod.WEEK))
-		assertEquals(false, listeningDailyCapped(ListeningPeriod.MONTH))
-		assertEquals(false, listeningDailyCapped(ListeningPeriod.QUARTER))
+		assertEquals(true, listeningDailyCapped(ListeningWindow(ListeningPeriod.YEAR)))
+		assertEquals(true, listeningDailyCapped(ListeningWindow(ListeningPeriod.ALL)))
+		assertEquals(false, listeningDailyCapped(ListeningWindow(ListeningPeriod.WEEK)))
+		assertEquals(false, listeningDailyCapped(ListeningWindow(ListeningPeriod.MONTH)))
+		assertEquals(false, listeningDailyCapped(ListeningWindow(ListeningPeriod.QUARTER)))
+	}
+
+	@Test
+	fun aCalendarYearHasNoDailyChartSoNothingIsCapped() {
+		assertEquals(false, listeningDailyCapped(ListeningWindow(year = 2025)))
+		// Even one that still carries a period of all time: the year wins.
+		assertEquals(false, listeningDailyCapped(ListeningWindow(ListeningPeriod.ALL, year = 2025)))
+	}
+
+	@Test
+	fun aYearLaterThanTheDevicesCurrentYearIsNeverRequested() {
+		// The choices come from `years` (UTC); lb-bot answers 400 to a year after the running one in
+		// the request's zone. Around New Year the newest choice can be one the device is not in yet.
+		assertTrue(windowFetchable(ListeningWindow(year = 2026), currentYear = 2026))
+		assertTrue(windowFetchable(ListeningWindow(year = 2025), currentYear = 2026))
+		assertFalse(windowFetchable(ListeningWindow(year = 2027), currentYear = 2026))
+		assertTrue(windowFetchable(ListeningWindow(ListeningPeriod.ALL), currentYear = 1999))
+		assertTrue(windowFetchable(ListeningWindow(), currentYear = 2026))
+	}
+
+	@Test
+	fun everyDayOfAYearSitsInItsOwnWeekdayRowEvenTheFirstDaysOfTheRunningYear() {
+		// The running year on 4 January: 1-4 Jan 2026 are Thu, Fri, Sat, Sun. The grid starts on the
+		// Monday on or before 1 January (29 December), the days before it empty cells: one week.
+		val running = (1..4).map { LbDayCount("2026-01-0$it", it) }
+		val grid = yearHeatmapGrid(running)
+		assertEquals(1, grid.weeks.size)
+		assertEquals(listOf(null, null, null), grid.weeks[0].take(3))
+		for (week in grid.weeks) for ((row, cell) in week.withIndex()) {
+			if (cell != null) assertEquals(row + 1, LocalDate.parse(cell.date).dayOfWeek.ordinal + 1, cell.date)
+		}
+		// A whole past year, 1 January a Thursday and 31 December a Thursday.
+		val whole = List(365) { LbDayCount(LocalDate(2026, 1, 1).plus(it, DateTimeUnit.DAY).toString(), 1) }
+		for (week in yearHeatmapGrid(whole).weeks) for ((row, cell) in week.withIndex()) {
+			if (cell != null) assertEquals(row, LocalDate.parse(cell.date).dayOfWeek.ordinal, cell.date)
+		}
+		// A year that starts on a Monday needs no padding at all.
+		val monday = yearHeatmapGrid(List(7) { LbDayCount(LocalDate(2024, 1, 1).plus(it, DateTimeUnit.DAY).toString(), 1) })
+		assertEquals(1, monday.weeks.size)
+		assertTrue(monday.weeks.single().all { it != null })
+	}
+
+	@Test
+	fun anEmptyYearSaysYetWhileItIsStillRunningAndNotAfter() {
+		// The running year's local window can be empty on 1 January (west of UTC, or before the first
+		// listen): "No listens in 2027." would claim a whole year from thirty minutes of it.
+		assertTrue(yearEmptyIsYet(2026, currentYear = 2026))
+		assertTrue(yearEmptyIsYet(2027, currentYear = 2026))
+		assertFalse(yearEmptyIsYet(2025, currentYear = 2026))
+		assertFalse(yearEmptyIsYet(1970, currentYear = 2026))
+	}
+
+	@Test
+	fun aDayIsShownAsItsDayAndMonthNumbersAndNotAsAnIsoDate() {
+		assertEquals(4 to 3, shortDayParts("2026-03-04"))
+		assertEquals(31 to 12, shortDayParts("2026-12-31"))
+		assertNull(shortDayParts(""))
+		assertNull(shortDayParts("not a date"))
+		assertNull(shortDayParts("2026-13-40"))
+	}
+
+	@Test
+	fun theRunningYearsMonthChartStopsAtTheLastMonthSent() {
+		assertEquals(3, monthsShown(listOf(LbMonthCount("2026-01", 1), LbMonthCount("2026-03", 0), LbMonthCount("2026-02", 4))))
+		assertEquals(1, monthsShown(listOf(LbMonthCount("2027-01", 0))))
+		// A past year sends all twelve; a body with none, or only malformed ones, draws the twelve.
+		assertEquals(12, monthsShown(List(12) { LbMonthCount("2025-" + (it + 1).toString().padStart(2, '0'), 0) }))
+		assertEquals(12, monthsShown(emptyList()))
+		assertEquals(12, monthsShown(listOf(LbMonthCount("nonsense", 3))))
+	}
+
+	@Test
+	fun aWindowNoLongerOfferedFallsBackToTheDefault() {
+		val offered = listeningWindows(listOf(2026, 2025))
+		assertEquals(ListeningWindow(year = 2025), windowAfterStatus(ListeningWindow(year = 2025), offered))
+		assertEquals(ListeningWindow(ListeningPeriod.QUARTER), windowAfterStatus(ListeningWindow(ListeningPeriod.QUARTER), offered))
+		// A year the status no longer lists (an lb-bot without years, or one that dropped it).
+		assertEquals(ListeningWindow(), windowAfterStatus(ListeningWindow(year = 2023), offered))
+		assertEquals(ListeningWindow(), windowAfterStatus(ListeningWindow(year = 2025), listeningWindows(emptyList())))
 	}
 
 	@Test
@@ -825,5 +905,134 @@ class ListeningTest {
 		assertFalse(go(searching = true))
 		assertFalse(go(filling = true), "never over a running fill")
 		assertFalse(go(supported = false))
+	}
+
+	// --- a calendar year as a window (discovery stage 1) ---------------------------------------
+
+	private val yearBody = """
+		{"period":"2026","year":2026,"tz":"Europe/Berlin","generatedAt":1763100000.0,"partial":false,
+		 "totals":{"plays":3,"seconds":600.0,"secondsKnownFor":3,"artists":2,"albums":2},
+		 "months":[{"month":"2026-01","count":3}],
+		 "days":[{"date":"2026-01-01","count":2},{"date":"2026-01-02","count":1}],
+		 "hours":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+		 "streak":{"longest":2,"from":"2026-01-01","to":"2026-01-02"},
+		 "busiestDay":{"date":"2026-01-01","count":2},
+		 "firstHeard":{"count":1,"artists":[{"name":"Newcomer","mbid":"m-1","plays":2,"ndArtistId":"ar-9"}]},
+		 "topArtists":[],"topAlbums":[],"topTracks":[],"genres":[],"genrePlays":0}
+	""".trimIndent()
+
+	@Test
+	fun aYearsSummaryDecodesWithItsMonthsDaysRunAndFirstHeard() {
+		val s = wire.decodeFromString<LbListeningSummary>(yearBody)
+		assertTrue(s.isAnswer)
+		assertEquals(2026, s.year)
+		assertFalse(s.partial)
+		assertEquals(listOf(LbMonthCount("2026-01", 3)), s.months)
+		assertEquals(2, s.days.size)
+		assertEquals(LbDayCount("2026-01-01", 2), s.busiestDay)
+		assertEquals(2, s.streak.longest)
+		assertEquals("2026-01-01", s.streak.from)
+		assertEquals("2026-01-02", s.streak.to)
+		assertEquals(0, s.streak.current)
+		assertEquals(1, s.firstHeard?.count)
+		assertEquals("Newcomer", s.firstHeard?.artists?.single()?.name)
+		assertTrue(s.heatmap.isEmpty() && s.daily.isEmpty())
+	}
+
+	@Test
+	fun aPartialYearsNullFirstHeardAndNullRunDatesDecode() {
+		val s = wire.decodeFromString<LbListeningSummary>(
+			"""{"period":"2025","year":2025,"partial":true,"firstHeard":null,"busiestDay":null,
+			   "streak":{"longest":0,"from":null,"to":null}}"""
+		)
+		assertTrue(s.partial)
+		assertNull(s.firstHeard)
+		assertNull(s.busiestDay)
+		assertNull(s.streak.from)
+		assertNull(s.streak.to)
+	}
+
+	@Test
+	fun aRollingSummaryWithNoYearFieldsDecodesToTheDefaults() {
+		val s = wire.decodeFromString<LbListeningSummary>(
+			"""{"period":"30d","tz":"UTC","streak":{"current":3,"longest":9},"totals":{"plays":5}}"""
+		)
+		assertNull(s.year)
+		assertFalse(s.partial)
+		assertTrue(s.months.isEmpty() && s.days.isEmpty())
+		assertNull(s.busiestDay)
+		assertNull(s.firstHeard)
+		assertEquals(LbListeningStreak(current = 3, longest = 9), s.streak)
+	}
+
+	@Test
+	fun aStatusWithoutYearsDecodesToAnEmptyList() {
+		assertEquals(emptyList(), wire.decodeFromString<LbListeningStatus>("""{"state":"ready","count":4}""").years)
+		assertEquals(
+			listOf(2026, 2025, 2024),
+			wire.decodeFromString<LbListeningStatus>("""{"state":"ready","years":[2026,2025,2024]}""").years
+		)
+	}
+
+	@Test
+	fun theWindowsAreTheFiveRollingOnesThenUpToThreeYearsNewestFirst() {
+		val rolling = ListeningPeriod.entries.map { ListeningWindow(it) }
+		assertEquals(rolling, listeningWindows(emptyList()))
+		assertEquals(rolling + ListeningWindow(year = 2026), listeningWindows(listOf(2026)))
+		assertEquals(
+			rolling + listOf(ListeningWindow(year = 2026), ListeningWindow(year = 2025), ListeningWindow(year = 2024)),
+			listeningWindows(listOf(2026, 2025, 2024, 2023))
+		)
+		// Newest first whatever order the list came in, and a repeat is one choice.
+		assertEquals(
+			rolling + listOf(ListeningWindow(year = 2026), ListeningWindow(year = 2025)),
+			listeningWindows(listOf(2025, 2026, 2025), max = 2)
+		)
+	}
+
+	@Test
+	fun aWindowIsSentAsItsYearOrItsRollingPeriod() {
+		assertEquals("2026", ListeningWindow(year = 2026).wire)
+		assertTrue(ListeningWindow(year = 2026).isYear)
+		assertEquals("30d", ListeningWindow().wire)
+		assertEquals("365d", ListeningWindow(ListeningPeriod.YEAR).wire)
+		assertFalse(ListeningWindow(ListeningPeriod.ALL).isYear)
+	}
+
+	@Test
+	fun twelveBarsOfMonthsFromWhateverMonthsCame() {
+		val months = listOf(LbMonthCount("2026-03", 5), LbMonthCount("2026-01", 2), LbMonthCount("2026-02", -4))
+		// Always the year's twelve, January first; a month not sent is nothing played; never negative.
+		assertEquals(listOf(2, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0), monthBars(months))
+		assertEquals(List(12) { 0 }, monthBars(emptyList()))
+		assertEquals(List(12) { 0 }, monthBars(listOf(LbMonthCount("nonsense", 9), LbMonthCount("2026-13", 9))))
+	}
+
+	@Test
+	fun aYearsGridShowsEveryDayFromJanuaryFirstWithPlaceholdersBeforeIt() {
+		// 2026-01-01 is a Thursday: the first week has three placeholders, then the first day.
+		val days = List(365) { LbDayCount(LocalDate(2026, 1, 1).plus(it, DateTimeUnit.DAY).toString(), it % 3) }
+		val grid = yearHeatmapGrid(days)
+		assertEquals(53, grid.weeks.size)
+		assertEquals(listOf(null, null, null), grid.weeks.first().take(3))
+		assertEquals("2026-01-01", grid.weeks.first()[3]?.date)
+		assertEquals("2026-12-31", grid.weeks.last().filterNotNull().last().date)
+		assertEquals(365, grid.weeks.flatten().filterNotNull().size)
+		assertTrue(grid.weeks.all { it.size == 7 })
+	}
+
+	@Test
+	fun aYearsGridOnTheFirstOfJanuaryIsOneWeekOfOneDay() {
+		val grid = yearHeatmapGrid(listOf(LbDayCount("2027-01-01", 0)))
+		assertEquals(1, grid.weeks.size)
+		assertEquals(1, grid.weeks.single().filterNotNull().size)
+		assertTrue(yearHeatmapGrid(emptyList()).weeks.isEmpty())
+	}
+
+	@Test
+	fun aYearsSummaryDoesNotBlankTheHeatMapOnScreen() {
+		val days = consecutiveDays(LocalDate(2026, 10, 3), n = 14)
+		val year = wire.decodeFromString<LbListeningSummary>(yearBody)
+		assertEquals(days, keptHeatmap(days, year))
 	}
 }

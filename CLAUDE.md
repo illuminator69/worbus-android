@@ -1067,8 +1067,20 @@ Rules, each with a reason:
   - **The page is four tabs** (I-026; `ListeningTab`, the same four as Worbus for desktop's): Overview
     (tiles, rankings, genres), Activity (heat map, plays per day, plays by hour), History
     (recent plays) and Not in library. One period for the page; its picker is drawn where it
-    changes something (`listeningTabShowsPeriod`: not on History, and on Activity **below** the
-    heat map). **The heat map does not follow the picker**: lb-bot sends the same sixteen weeks
+    changes something (`listeningTabShowsPeriod`: not on History; on Activity it is the **first** item for every
+    window, so nothing moves when an answer lands). **A calendar year is a window too**
+    (`ListeningWindow(period, year)`, `wire` is the year's digits; the control offers the five
+    rolling ones, "12 months" being the rolling 365 days, then up to three years from the status's
+    `years`, `listeningWindows`; a year no longer offered falls back to 30 days,
+    `windowAfterStatus`). A year's answer has `months`, `days`, `busiestDay`, `firstHeard` and
+    `streak.from/to` instead of `daily`, `heatmap` and `streak.current`: Activity draws its
+    `yearHeatmapGrid` (every day, the leading week padded from the Monday on or before 1 January)
+    and `monthBars` (months not yet reached are not drawn, `monthsShown`) in place of the 112-day
+    map and the daily chart; Overview swaps the two streak tiles for the longest run and the
+    busiest day and adds a "First heard in" row. **A year later than the device's current one is
+    never requested** (`windowFetchable`; lb-bot answers 400): the chip stays and the page says
+    "No listens in 2027 yet"; an empty running year says "yet" too (`yearEmptyIsYet`).
+    **The heat map does not follow the picker**: lb-bot sends the same sixteen weeks
     with every period's summary, and the caption names the range drawn (`heatmapSpan`). **Its
     grid is whole calendar weeks, Monday first** (`heatmapGrid`): it starts on the first Monday
     inside the data — up to six leading days are not drawn; a span that began on a Sunday used
@@ -1076,12 +1088,12 @@ Rules, each with a reason:
     placeholders (null cells, drawn faintly), so it is always a clean rectangle. Days are
     placed by date, not by list position. **It is drawn from its own state**
     (`ListeningUi.heatmap`, `keptHeatmap`), not from the summary: a period change clears the
-    summary, and the map — with the picker under it — must not blink out. A square has a
+    summary, and the map — under the picker — must not blink out. A year does not draw it. A square has a
     largest size (`heatmapCellSize`), so a history of a week or two is a small grid at the
     start of the row. The plays-per-day chart is calendar days with no gaps (`daySeries`) and
     has its own axis of dates (`dayAxisLabels`), never the hours chart's. The plays-per-day chart is capped by lb-bot at the
-    newest ninety days of a period, and says so for a year or all time
-    (`listeningDailyCapped`). Albums and tracks are horizontally scrollable rows of cards, full
+    newest ninety days of a period, and says so for the rolling 365 days or all time
+    (`listeningDailyCapped`; a calendar year has no daily chart). Albums and tracks are horizontally scrollable rows of cards, full
     width; artists are Stats' ranking rows (I-039); **genres are a ranking read down the screen**
     (rank, name, bar, plays — `genreBarFraction`), not a sideways row. **A History row's long
     press opens the app's own menu** — `SongSheet` for the song when it can be told apart,

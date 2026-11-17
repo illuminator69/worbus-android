@@ -47,3 +47,6 @@ CLAUDE.md	`AutoplayLook.chipTap`; Feishin's	history: who did what, or an old bug
 CLAUDE.md	the behaviour has already drifted (Feishin's auto-DJ	history: who did what, or an old bug or review, named as it was then
 CLAUDE.md	they could only arrive from Feishin.	history: who did what, or an old bug or review, named as it was then
 CLAUDE.md	because Feishin wrote the genre's	history: who did what, or an old bug or review, named as it was then
+composeApp/src/androidHostTest/kotlin/app/worbus/data/database/DownloadMigrationChainTest.kt	upstream Navic's `downloads.db`	history: what the old database was, named as it was then
+composeApp/src/androidHostTest/kotlin/app/worbus/data/database/DownloadMigrationChainTest.kt	history of the old Navic app ID	history: the old app ID's migrations, named as they were then
+composeApp/src/commonTest/kotlin/app/worbus/domain/manager/SameArtistTest.kt	B-313 (Navic half)	history: who did what, or an old bug or review, named as it was then

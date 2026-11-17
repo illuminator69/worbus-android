@@ -124,6 +124,20 @@ import worbus.composeapp.generated.resources.listening_period_7d
 import worbus.composeapp.generated.resources.listening_period_90d
 import worbus.composeapp.generated.resources.listening_period_all
 import worbus.composeapp.generated.resources.listening_plays
+import worbus.composeapp.generated.resources.listening_month_short
+import worbus.composeapp.generated.resources.listening_short_date
+import worbus.composeapp.generated.resources.listening_busiest_caption
+import worbus.composeapp.generated.resources.listening_period_year_description
+import worbus.composeapp.generated.resources.listening_first_heard
+import worbus.composeapp.generated.resources.listening_first_heard_count
+import worbus.composeapp.generated.resources.listening_busiest_day
+import worbus.composeapp.generated.resources.listening_longest_run
+import worbus.composeapp.generated.resources.listening_run_dates
+import worbus.composeapp.generated.resources.listening_plays_by_month
+import worbus.composeapp.generated.resources.listening_year_days_title
+import worbus.composeapp.generated.resources.listening_year_partial
+import worbus.composeapp.generated.resources.listening_year_empty
+import worbus.composeapp.generated.resources.listening_year_empty_yet
 import worbus.composeapp.generated.resources.listening_recent_empty
 import worbus.composeapp.generated.resources.listening_recent_more
 import worbus.composeapp.generated.resources.listening_recent_title
@@ -153,6 +167,7 @@ import worbus.composeapp.generated.resources.listening_unreachable
 import worbus.composeapp.generated.resources.listening_unreachable_cached
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import app.worbus.di.LocalNavStack
@@ -185,6 +200,12 @@ import app.worbus.domain.manager.albumTarget
 import app.worbus.domain.manager.artistTarget
 import app.worbus.domain.manager.formatListenedAt
 import app.worbus.domain.manager.heatmapGrid
+import app.worbus.domain.manager.monthBars
+import app.worbus.domain.manager.monthsShown
+import app.worbus.domain.manager.shortDayParts
+import app.worbus.domain.manager.yearEmptyIsYet
+import app.worbus.domain.manager.yearHeatmapGrid
+import app.worbus.domain.manager.LbTopArtist
 import app.worbus.domain.manager.listeningStatusLineShown
 import app.worbus.domain.manager.listeningSyncOffered
 import app.worbus.domain.manager.listeningTabsShown
@@ -368,10 +389,12 @@ fun ListeningStats(
 					// map, which it does not change (`listeningTabShowsPeriod`).
 					val periods: @Composable () -> Unit = {
 						PageChips(
-							options = ListeningPeriod.entries,
-							selected = state.period,
-							label = { stringResource(listeningPeriodLabel(it)) },
-							onSelect = { viewModel.setPeriod(it) },
+							options = state.windows,
+							selected = state.window,
+							label = { it.year?.toString() ?: stringResource(listeningPeriodLabel(it.period)) },
+							onSelect = { viewModel.setWindow(it) },
+							// A year is a bare number: TalkBack says what it is a number of.
+							description = { w -> w.year?.let { stringResource(Res.string.listening_period_year_description, it) } },
 							contentPadding = PaddingValues(bottom = 8.dp)
 						)
 					}
@@ -400,6 +423,13 @@ fun ListeningStats(
 							item(key = "s:periods") { periods() }
 							if (phase == ListeningPhase.Unreachable) {
 								item(key = "s:unowned-off") { Caption(stringResource(Res.string.listening_needs_lbbot)) }
+							} else if (state.yearNotYet) {
+								item(key = "s:unowned-not-yet") {
+									Caption(
+										stringResource(Res.string.listening_year_empty_yet, state.window.year ?: 0),
+										Modifier.padding(vertical = 16.dp)
+									)
+								}
 							} else {
 								notInLibraryItems(
 									state,
@@ -590,6 +620,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.summaryMissing(
 	if (state.summary != null) return false
 	item(key = "s:summary-empty") {
 		when {
+			// A year the device is not in yet: nothing was asked for, so nothing failed.
+			state.yearNotYet -> Caption(
+				stringResource(Res.string.listening_year_empty_yet, state.window.year ?: 0),
+				Modifier.padding(vertical = 16.dp)
+			)
 			// Nothing cached and nothing came back. Said as a failure, with a way to try
 			// again — an empty history is a summary of zeros and looks nothing like this.
 			state.summaryFailed -> FailedLine(
@@ -617,9 +652,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.overviewItems(
 	if (summaryMissing(state, onRetry)) return
 	val summary = state.summary ?: return
 
+	yearPartialLine(summary, dim)
 	item(key = "s:tiles") { PeriodBound(dim) { StatTiles(summary, starredSongs) } }
 	if (summary.totals.plays == 0) {
-		item(key = "s:no-plays") { PeriodBound(dim) { Caption(stringResource(Res.string.listening_no_plays)) } }
+		item(key = "s:no-plays") {
+			PeriodBound(dim) {
+				Caption(
+					summary.year?.let { yearEmptyText(it, state.currentYear) }
+						?: stringResource(Res.string.listening_no_plays)
+				)
+			}
+		}
 	}
 
 	// Top artists as Stats ranks them (`TopArtistItem`): the plays over the name and a bar to the
@@ -627,30 +670,26 @@ private fun androidx.compose.foundation.lazy.LazyListScope.overviewItems(
 	// albums and tracks are its carousels, as Stats draws its top albums and songs.
 	if (summary.topArtists.isNotEmpty()) {
 		item(key = "s:top-artists") { PeriodBound(dim) { SectionTitle(stringResource(Res.string.listening_top_artists)) } }
-		val top = summary.topArtists.maxOf { it.plays }
-		itemsIndexed(summary.topArtists, key = { index, _ -> "s:top-artist:$index" }) { _, artist ->
-			val preferenceManager = koinInject<PreferenceManager>()
-			val art = libraryArtistArt(artist.ndArtistId, state.artistArt)
-			RankingItem(
-				name = artist.name,
-				overline = pluralStringResource(Res.plurals.listening_plays, artist.plays, artist.plays),
-				ratio = genreBarFraction(artist.plays, top),
-				barCoverArtId = (art as? LbArt.Library)?.coverArtId,
-				onClick = clickFor(
-					artistTarget(artist.ndArtistId, artist.mbid, artist.name, state.knownArtistIds),
-					open
-				),
-				modifier = animatedItem().graphicsLayer { alpha = dim() }.fullBleed(),
-				leading = {
-					LbArtImage(
-						art,
-						Modifier.size(56.dp),
-						contentDescription = artist.name,
-						shape = preferenceManager.artistImageShape.decreasedShape
+		artistRows("s:top-artist", summary.topArtists, state, open, dim)
+	}
+	// Artists whose first listen ever fell in this year (a calendar year's answer only; absent
+	// when lb-bot could not know it, `firstHeard` null).
+	val firstHeard = summary.firstHeard
+	if (summary.year != null && firstHeard != null && firstHeard.artists.isNotEmpty()) {
+		item(key = "s:first-heard") {
+			PeriodBound(dim) {
+				Column {
+					SectionTitle(stringResource(Res.string.listening_first_heard, summary.year))
+					Caption(
+						pluralStringResource(
+							Res.plurals.listening_first_heard_count, firstHeard.count, firstHeard.count, summary.year
+						),
+						Modifier.padding(bottom = 8.dp)
 					)
 				}
-			)
+			}
 		}
+		artistRows("s:first-heard-artist", firstHeard.artists, state, open, dim)
 	}
 	if (summary.topAlbums.isNotEmpty()) {
 		item(key = "s:top-albums") {
@@ -729,6 +768,63 @@ private fun androidx.compose.foundation.lazy.LazyListScope.overviewItems(
 	}
 }
 
+/** Artists as Stats ranks them (`TopArtistItem`): the plays over the name and a bar to the list's top, in the artist's picture colours where the library has one. */
+private fun androidx.compose.foundation.lazy.LazyListScope.artistRows(
+	keyPrefix: String,
+	artists: List<LbTopArtist>,
+	state: ListeningUi,
+	open: (ListeningTarget) -> Unit,
+	dim: () -> Float
+) {
+	val top = artists.maxOfOrNull { it.plays } ?: 0
+	itemsIndexed(artists, key = { index, _ -> "$keyPrefix:$index" }) { _, artist ->
+		val preferenceManager = koinInject<PreferenceManager>()
+		val art = libraryArtistArt(artist.ndArtistId, state.artistArt)
+		RankingItem(
+			name = artist.name,
+			overline = pluralStringResource(Res.plurals.listening_plays, artist.plays, artist.plays),
+			ratio = genreBarFraction(artist.plays, top),
+			barCoverArtId = (art as? LbArt.Library)?.coverArtId,
+			onClick = clickFor(
+				artistTarget(artist.ndArtistId, artist.mbid, artist.name, state.knownArtistIds),
+				open
+			),
+			modifier = animatedItem().graphicsLayer { alpha = dim() }.fullBleed(),
+			leading = {
+				LbArtImage(
+					art,
+					Modifier.size(56.dp),
+					contentDescription = artist.name,
+					shape = preferenceManager.artistImageShape.decreasedShape
+				)
+			}
+		)
+	}
+}
+
+/** A year the import has not reached the start of: said once, above its numbers. */
+private fun androidx.compose.foundation.lazy.LazyListScope.yearPartialLine(summary: LbListeningSummary, dim: () -> Float) {
+	val year = summary.year ?: return
+	if (!summary.partial) return
+	item(key = "s:year-partial") {
+		PeriodBound(dim) { Caption(stringResource(Res.string.listening_year_partial, year), Modifier.padding(bottom = 8.dp)) }
+	}
+}
+
+/** The sentence for a year with no listens: "yet" while the year is still running (`yearEmptyIsYet`). */
+@Composable
+private fun yearEmptyText(year: Int, currentYear: Int): String =
+	if (yearEmptyIsYet(year, currentYear)) stringResource(Res.string.listening_year_empty_yet, year)
+	else stringResource(Res.string.listening_year_empty, year)
+
+/** A day as "4 Mar", from the resources' month names; the text itself when it is not a day. */
+@Composable
+private fun shortDay(date: String): String {
+	val parts = shortDayParts(date) ?: return date
+	val month = stringArrayResource(Res.array.listening_month_short).getOrNull(parts.second - 1) ?: return date
+	return stringResource(Res.string.listening_short_date, parts.first, month)
+}
+
 /**
  * One genre of the ranking, drawn as Stats draws a top artist (`RankingItem`): the plays over the
  * name, and a bar to the busiest genre's scale. Its rank stands where the artist's picture would,
@@ -764,17 +860,19 @@ private fun androidx.compose.foundation.lazy.LazyListScope.activityItems(
 	dim: () -> Float
 ) {
 	val summary = state.summary
-	if (state.heatmap.isNotEmpty()) {
-		// First, and ABOVE the picker: lb-bot sends the same days with every period's summary,
-		// so the picker does not change it — and its caption says which days those are. Drawn
-		// from its own state, not from the summary: a period change clears the summary, and
-		// the map must stay where it is with the picker under it (`keptHeatmap`).
+	// The picker is FIRST for every window, rolling or a year, so nothing moves when a new answer
+	// lands or the window changes (`ui-ux.md` §10).
+	item(key = "s:periods") { periods() }
+	// Under it, a rolling window's 112-day map. It gives way in a calendar year, whose own map
+	// replaces it (design §3.2, REPLACING). It never follows the picker: lb-bot sends the same days
+	// with every period's summary, and its caption says which days those are. Drawn from its own
+	// state, not from the summary: a window change clears the summary, and the map must not blink
+	// out (`keptHeatmap`).
+	if (!state.window.isYear && state.heatmap.isNotEmpty()) {
 		item(key = "s:heatmap") {
 			val grid = remember(state.heatmap) { heatmapGrid(state.heatmap) }
 			Column {
 				SectionTitle(stringResource(Res.string.listening_heatmap_title))
-				// The range actually drawn, and that it is always this one: lb-bot sends the
-				// last sixteen weeks of days whatever the period is.
 				heatmapSpan(grid)?.let { span ->
 					Caption(
 						pluralStringResource(
@@ -788,16 +886,51 @@ private fun androidx.compose.foundation.lazy.LazyListScope.activityItems(
 			}
 		}
 	}
-	item(key = "s:periods") { periods() }
 	if (summaryMissing(state, onRetry)) return
 	if (summary == null) return
+	yearPartialLine(summary, dim)
+	if (summary.year != null) {
+		// A calendar year: every one of its days, its twelve months where the daily chart was, and
+		// the hours.
+		item(key = "s:year-days") {
+			PeriodBound(dim) {
+				Column {
+					SectionTitle(stringResource(Res.string.listening_year_days_title, summary.year))
+					if (summary.totals.plays == 0) {
+						Caption(yearEmptyText(summary.year, state.currentYear), Modifier.padding(bottom = 16.dp))
+					} else {
+						val grid = remember(summary.days) { yearHeatmapGrid(summary.days) }
+						Heatmap(grid)
+					}
+				}
+			}
+		}
+		item(key = "s:months") {
+			PeriodBound(dim) {
+				Column {
+					SectionTitle(stringResource(Res.string.listening_plays_by_month))
+					MonthChart(
+						remember(summary.months) { monthBars(summary.months) },
+						shown = remember(summary.months) { monthsShown(summary.months) }
+					)
+				}
+			}
+		}
+		item(key = "s:hours") {
+			PeriodBound(dim) { Column {
+				SectionTitle(stringResource(Res.string.listening_hours_title))
+				HoursChart(remember(summary.hours) { hourBars(summary.hours) })
+			} }
+		}
+		return
+	}
 	item(key = "s:daily") {
 		PeriodBound(dim) { Column {
 			SectionTitle(stringResource(Res.string.listening_daily_title))
 			val series = remember(summary.daily) { daySeries(summary.daily) }
 			// lb-bot charts at most the newest ninety days of a period: a year is not drawn
 			// as ninety bars without saying so.
-			if (listeningDailyCapped(state.period)) {
+			if (listeningDailyCapped(state.window)) {
 				Caption(
 					stringResource(Res.string.listening_daily_capped, LISTENING_DAILY_MAX_DAYS),
 					Modifier.padding(bottom = 8.dp)
@@ -883,7 +1016,32 @@ private fun StatTiles(summary: LbListeningSummary, starredSongs: Int) {
 				color = scheme.tertiaryContainer, contentColor = scheme.onTertiaryContainer
 			)
 		}
-		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+		if (summary.year != null) {
+			// A calendar year has no "current" streak: its longest run, with its dates, and the
+			// busiest day take the two streak tiles' places.
+			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				StatTile(
+					label = stringResource(Res.string.listening_longest_run),
+					value = pluralStringResource(Res.plurals.listening_days, summary.streak.longest, summary.streak.longest),
+					icon = Icons.Outlined.Sparkle, shape = MaterialShapes.Flower,
+					color = scheme.secondaryContainer, contentColor = scheme.onSecondaryContainer
+				)
+				StatTile(
+					label = stringResource(Res.string.listening_busiest_day),
+					value = summary.busiestDay?.date?.let { shortDay(it) } ?: "–",
+					icon = Icons.Outlined.History, shape = MaterialShapes.Sunny,
+					color = scheme.tertiaryContainer, contentColor = scheme.onTertiaryContainer
+				)
+			}
+			val from = summary.streak.from
+			val to = summary.streak.to
+			if (from != null && to != null) {
+				Caption(stringResource(Res.string.listening_run_dates, shortDay(from), shortDay(to)))
+			}
+			summary.busiestDay?.let {
+				Caption(pluralStringResource(Res.plurals.listening_busiest_caption, it.count, shortDay(it.date), it.count))
+			}
+		} else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 			StatTile(
 				label = stringResource(Res.string.listening_stat_streak),
 				value = pluralStringResource(Res.plurals.listening_days, summary.streak.current, summary.streak.current),
@@ -978,7 +1136,7 @@ private fun Heatmap(grid: ListeningHeatmap) {
 
 /** Bars to one scale: the tallest is the busiest slot, a slot with no plays keeps a hairline. */
 @Composable
-private fun Bars(bars: List<Int>) {
+private fun Bars(bars: List<Int>, shown: Int = bars.size) {
 	val on = MaterialTheme.colorScheme.primary
 	val off = MaterialTheme.colorScheme.surfaceContainerHighest
 	val max = bars.maxOrNull() ?: 0
@@ -988,6 +1146,8 @@ private fun Bars(bars: List<Int>) {
 		val width = ((size.width - gap * (bars.size - 1)) / bars.size).coerceAtLeast(1f)
 		val floor = 2.dp.toPx()
 		bars.forEachIndexed { slot, plays ->
+			// A slot not reached yet (the running year's later months) is nothing, not a month with no plays.
+			if (slot >= shown) return@forEachIndexed
 			val height = if (max > 0 && plays > 0) (size.height * plays / max).coerceAtLeast(floor) else floor
 			drawRoundRect(
 				color = if (plays > 0) on else off,
@@ -1008,6 +1168,25 @@ private fun HoursChart(bars: List<Int>) {
 		horizontalArrangement = Arrangement.SpaceBetween
 	) {
 		listOf("00", "06", "12", "18", "23").forEach { Caption(it) }
+	}
+}
+
+/** A year's plays per month, January first: twelve bars to one scale, the month's number under each. */
+@Composable
+private fun MonthChart(bars: List<Int>, shown: Int) {
+	Bars(bars, shown)
+	Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp)) {
+		repeat(12) { month ->
+			Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+				Text(
+					(month + 1).toString(),
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					maxLines = 1,
+					softWrap = false
+				)
+			}
+		}
 	}
 }
 
