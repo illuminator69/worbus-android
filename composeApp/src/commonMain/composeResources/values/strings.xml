@@ -1140,6 +1140,12 @@
 		<item quantity="one">%1$d import</item>
 		<item quantity="other">%1$d imports</item>
 	</plurals>
+	<plurals name="attention_to_fix_asks">
+		<item quantity="one">%1$d album asked for</item>
+		<item quantity="other">%1$d albums asked for</item>
+	</plurals>
+	<string name="attention_section_asks">Albums asked for</string>
+	<string name="attention_asks_line">Waiting for an admin to approve or decline. Open the wishlist.</string>
 	<plurals name="attention_to_fix_folders">
 		<item quantity="one">%1$d downloaded folder to file</item>
 		<item quantity="other">%1$d downloaded folders to file</item>
@@ -1499,6 +1505,41 @@
 	<string name="request_downloads_off">This server isn't set up to get albums.</string>
 	<!-- B-408: a non-admin on a server that can get albums -->
 	<string name="request_admin_only">Only an admin of this server can get albums.</string>
+	<!-- Non-admin asks (2026-11-15): the contract's copy, verbatim in both apps and lb-bot's page. -->
+	<string name="action_ask_for_album">Ask for this album</string>
+	<string name="wishlist_label_asked">Asked</string>
+	<string name="wishlist_label_declined">Declined</string>
+	<string name="wishlist_sentence_asked">Asked. An admin of this server decides.</string>
+	<string name="wishlist_sentence_wanted">On the list. The server is looking for it.</string>
+	<string name="wishlist_sentence_admin_waiting">Waiting for an admin to approve or decline.</string>
+	<string name="action_withdraw">Withdraw</string>
+	<string name="wishlist_write_try_again">Couldn't change the wishlist just now. Try again.</string>
+	<string name="wishlist_section_asked">Asked for</string>
+	<string name="wishlist_section_list">On the list</string>
+	<string name="action_approve">Approve</string>
+	<string name="action_decline">Decline</string>
+	<string name="wishlist_declined_show">Show</string>
+	<string name="wishlist_declined_hide">Hide</string>
+	<string name="wishlist_asked_by">Asked by %1$s, %2$s</string>
+	<plurals name="wishlist_asked_by_others">
+		<item quantity="one">Asked by %1$s and %2$d other, %3$s</item>
+		<item quantity="other">Asked by %1$s and %2$d others, %3$s</item>
+	</plurals>
+	<string name="wishlist_declined_by">Declined by %1$s, %2$s</string>
+	<string name="wishlist_declined_by_no_time">Declined by %1$s</string>
+	<string name="wishlist_ago_just_now">just now</string>
+	<string name="wishlist_decline_title">Decline %1$s?</string>
+	<string name="wishlist_decline_body">Whoever asked sees that it was declined, and your note if you write one.</string>
+	<string name="wishlist_decline_note_label">A note for whoever asked (optional)</string>
+	<string name="wishlist_decided_already">%1$s was already decided.</string>
+	<string name="wishlist_gone_removed">Removed</string>
+	<string name="wishlist_gone_withdrawn">Withdrawn</string>
+	<string name="wishlist_row_actions">Wishlist actions</string>
+	<string name="wishlist_label_listed">On the wishlist</string>
+	<string name="wishlist_read_failed">Couldn't read the wishlist.</string>
+	<string name="wishlist_stale_state">No longer on the list</string>
+	<string name="wishlist_declined_show_label">Show declined albums</string>
+	<string name="wishlist_declined_hide_label">Hide declined albums</string>
 	<string name="wishlist_saved_off">Saved for when your server can get albums</string>
 	<string name="info_wishlist_empty_hint_off">Add an album from its page and it waits here. Worbus looks for it once your server is set up to get albums.</string>
 	<string name="home_index_title">Indexing your library</string>

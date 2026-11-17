@@ -26,5 +26,25 @@ class AdminOnlyRequestGuardTest {
 	fun theAlbumPageAsksIt() {
 		val page = sourceFile("src/commonMain/kotlin/app/worbus/ui/screens/external/ExternalAlbumScreen.kt").readText()
 		assertTrue("support = requestSupport(lbBot.isConfigured, downloadsAccess, lbBot.supportsSourcePicker)" in page)
+		// Non-admin asks: once the wishlist control has a sentence ("Asked. An admin of this server decides."),
+		// that one line says it and the box's admin-only line is not drawn beside it.
+		assertTrue(
+			"support = requestSupport(lbBot.isConfigured, downloadsAccess, lbBot.supportsSourcePicker)\n\t\t\t\t\t\t.besideWishlist(wishlistUi)" in page
+		)
+		// The control is read only once the server has said who the user is.
+		assertTrue("state.request.wishlist?.takeIf { roles.known }" in page)
+	}
+
+	@Test
+	fun aRefusedWriteGoesThroughThePagesReducer() {
+		// Review finding 1 of lane D: the view model writes a write's answer only through albumWishlistAfter,
+		// so a refused ask never paints the control "asked" (WishlistControlTest holds the reducer).
+		val vm = sourceFile("src/commonMain/kotlin/app/worbus/ui/screens/external/viewmodels/ExternalAlbumViewModel.kt").readText()
+		assertTrue("updateRequest { it.copy(wishlist = albumWishlistAfter(it.wishlist ?: held, write)) }" in vm)
+		// Three writes and no other: the write's reducer, the read, and (A3) the drop on a reader change.
+		assertEquals(3, Regex("""copy\(wishlist = """).findAll(vm).count(), "the write's reducer, the read and the drop, nothing else")
+		assertTrue("updateRequest { it.copy(wishlist = null) }" in vm)
+		// Fix round 1 (finding 4): an answered read clears the last refusal.
+		assertTrue("updateRequest { it.copy(wishlist = AlbumWishlist(read)) }" in vm)
 	}
 }

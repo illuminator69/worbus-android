@@ -29,6 +29,7 @@ import app.worbus.di.LocalNavStack
 import app.worbus.di.LocalPlatformContext
 import app.worbus.di.isLandscape
 import app.worbus.domain.manager.LbBotManager
+import app.worbus.domain.manager.DownloadsAccess
 import app.worbus.domain.manager.LbDownloads
 import app.worbus.domain.manager.SourceHistorySection
 import app.worbus.domain.manager.PreferenceManager
@@ -56,6 +57,7 @@ fun WishlistScreen() {
 	val state by viewModel.state.collectAsStateWithLifecycle()
 	val lbBot = koinInject<LbBotManager>()
 	val downloads by lbBot.downloads.collectAsState()
+	val downloadsAccess by lbBot.downloadsAccess.collectAsState()
 	val backStack = LocalNavStack.current
 	val preferenceManager = koinInject<PreferenceManager>()
 	val platformContext = LocalPlatformContext.current
@@ -78,7 +80,8 @@ fun WishlistScreen() {
 			onRefresh = {
 				scope.launch {
 					refreshing = true
-					viewModel.load().join()
+					// A pull is a new visit: the rows are placed afresh (Ruling 18).
+					viewModel.load(newVisit = true).join()
 					refreshing = false
 				}
 			},
@@ -94,8 +97,17 @@ fun WishlistScreen() {
 					onOpen = { item ->
 						backStack.add(Screen.ExternalAlbum(rgid = item.rgid, artistName = item.artist, title = item.title))
 					},
-					onRemove = { viewModel.remove(it.rgid) },
-					downloadsOn = downloads.isOn
+					onRemove = { item, withdraw -> viewModel.remove(item.rgid, withdraw) },
+					downloadsOn = downloads.isOn,
+					serverDownloadsOn = downloadsAccess != DownloadsAccess.SERVER_OFF,
+					canDecide = lbBot.supportsAsks,
+					onDecide = viewModel::decide,
+					onFindSources = { item ->
+						// The tap is the consent for the one source search (P4's rule); on an ask it counts as approval.
+						backStack.add(Screen.ExternalAlbum(rgid = item.rgid, artistName = item.artist, title = item.title, findSources = true))
+					},
+					onToggleDeclined = viewModel::toggleDeclined,
+					onRetry = { viewModel.load() }
 				)
 			}
 		}

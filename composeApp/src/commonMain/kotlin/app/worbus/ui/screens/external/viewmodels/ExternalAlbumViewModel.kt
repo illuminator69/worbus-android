@@ -47,6 +47,9 @@ import app.worbus.domain.manager.LbGapSource
 import app.worbus.domain.manager.LbMeta
 import app.worbus.domain.manager.LbOk
 import app.worbus.domain.manager.LbResolvedEdition
+import app.worbus.ui.screens.external.AlbumWishlist
+import app.worbus.ui.screens.external.WishlistAction
+import app.worbus.ui.screens.external.albumWishlistAfter
 import app.worbus.domain.manager.allFilesNote
 import app.worbus.domain.manager.LbIndexSync
 import app.worbus.domain.manager.LbMirroredRelease
@@ -112,8 +115,11 @@ data class RequestUi(
 	/** The version (a different tracklist) and the edition (the same tracklist on other media). */
 	val variantIndex: Int = 0,
 	val editionMbid: String = "",
-	/** Whether this release-group is on lb-bot's wishlist; null when unknown or unsupported. */
-	val wishlisted: Boolean? = null,
+	/**
+	 * lb-bot's wishlist as this page last read or wrote it (non-admin asks: the row's state, the switch, the
+	 * last refusal), null when not read yet or unsupported. The control is `wishlistControl` of its entry.
+	 */
+	val wishlist: AlbumWishlist? = null,
 	/** Statistics' Find sources asked for a search on arrival that has not started yet. */
 	val arrivalWanted: Boolean = false,
 	/** B-396: a fill of this release-group another device started, as lb-bot reports it ([fillElsewhere]). */
@@ -860,7 +866,8 @@ class ExternalAlbumViewModel(
 					FillButton.CANCEL -> read(fillActions.cancel(entry.key))
 					FillButton.ALLOW_MP3 -> read(fillActions.allowMp3AndRetry(entry))
 					FillButton.WISHLIST -> {
-						if (fillActions.addToWishlist(entry)) updateRequest { it.copy(wishlisted = true) }
+						// The fill row's Add to wishlist (an admin's no-source failure): the page's control follows the read.
+						if (fillActions.addToWishlist(entry)) loadWishlisted()
 						else refused = true
 					}
 					FillButton.DISMISS -> fillActions.dismiss(entry.key)
@@ -871,29 +878,71 @@ class ExternalAlbumViewModel(
 		}
 	}
 
-	/** Whether this release-group is on the wishlist: one read when the page opens, if the hub carries it. */
+	/**
+	 * Where this release-group stands on the wishlist (non-admin asks: its state, whose it is, the switch), read
+	 * when the page opens, if the hub carries it. A read that fails keeps what the page holds.
+	 */
 	private fun loadWishlisted() {
 		if (!lbBotManager.isConfigured || !lbBotManager.supportsWishlist) return
+		wishlistAsked = true
+		val asked = ++wishlistReadSeq
 		viewModelScope.launch {
-			val listed = lbBotManager.wishlist().any { it.rgid == rgid }
-			updateRequest { it.copy(wishlisted = listed) }
+			val key = lbBotManager.wishlistReadKey()
+			val read = lbBotManager.wishlistRead() ?: return@launch
+			// Review finding 12: of two reads, the one asked last wins, whichever lands last.
+			if (asked != wishlistReadSeq) return@launch
+			// Read for someone else (the account or the role moved while it was out): the reader change re-reads.
+			if (lbBotManager.wishlistReadKey() != key) return@launch
+			// Review finding 4: an answered read clears the last refusal (it was about the list before it).
+			updateRequest { it.copy(wishlist = AlbumWishlist(read)) }
+		}
+	}
+
+	/** The newest wishlist read asked (review finding 12). Main thread only, like [loadWishlisted]. */
+	private var wishlistReadSeq = 0
+
+	/** The page has asked for the wishlist once (it does when the album resolves); from then on it follows it. */
+	@Volatile
+	private var wishlistAsked = false
+
+	init {
+		// Non-admin asks (plan correction 7): the page used to read the wishlist once, so an ask decided or
+		// withdrawn on another device never reached it. It follows lb-bot's `wishlistChanged` notice (and a
+		// landing), and drops what it holds when the account or the role changes (the answer is who-shaped).
+		viewModelScope.launch {
+			lbBotManager.wishlistRevision.drop(1).collect { if (wishlistAsked) loadWishlisted() }
+		}
+		viewModelScope.launch {
+			lbBotManager.wishlistReader.drop(1).distinctUntilChanged().collect {
+				updateRequest { it.copy(wishlist = null) }
+				if (wishlistAsked) loadWishlisted()
+			}
 		}
 	}
 
 	private var wishlistBusy = false
 
-	/** Add to or take off lb-bot's wishlist (per release-group; there is no artist wishlist). */
-	fun toggleWishlist() {
-		val listed = _state.value.request.wishlisted ?: return
+	/**
+	 * The wishlist control's action (non-admin asks, `wishlistControl`): add, ask, remove (an admin, or an
+	 * older lb-bot) or withdraw (a non-admin's own row). The page keeps what lb-bot answered
+	 * ([albumWishlistAfter]): a refusal (`asks_limit`) changes nothing but the sentence it brings, so the
+	 * control never shows "asked" for an ask that was refused.
+	 */
+	fun wishlistAct(action: WishlistAction) {
+		val held = _state.value.request.wishlist ?: return
 		if (wishlistBusy) return
 		wishlistBusy = true
 		val artist = _state.value.detail?.artist.orEmpty().ifBlank { _state.value.mirrorArtist.ifBlank { artistName } }
 		val album = releaseTitle()
 		viewModelScope.launch {
 			withContext(NonCancellable) {
-				val list = if (listed) lbBotManager.wishlistRemove(rgid) else lbBotManager.wishlistAdd(rgid, artist, album)
-				// Null is a write that failed: the button stays as it was.
-				if (list != null) updateRequest { it.copy(wishlisted = list.any { item -> item.rgid == rgid }) }
+				val key = lbBotManager.wishlistReadKey()
+				val write = when (action) {
+					WishlistAction.ADD, WishlistAction.ASK -> lbBotManager.wishlistAdd(rgid, artist, album)
+					WishlistAction.REMOVE, WishlistAction.WITHDRAW -> lbBotManager.wishlistRemove(rgid)
+				}
+				// Review finding 3: an answer for another account or role is not this page's (the reader change re-reads).
+				if (lbBotManager.wishlistReadKey() == key) updateRequest { it.copy(wishlist = albumWishlistAfter(it.wishlist ?: held, write)) }
 				wishlistBusy = false
 			}
 		}

@@ -54,7 +54,7 @@ class FillActions(private val lbBot: LbBotManager) {
 	 * release in two lists saying opposite things about whether it is still wanted.
 	 */
 	suspend fun addToWishlist(entry: LbFillEntry): Boolean {
-		if (lbBot.wishlistAdd(entry.rgid, entry.artist, entry.album) == null) return false
+		if (lbBot.wishlistAdd(entry.rgid, entry.artist, entry.album) !is WishlistWrite.Done) return false
 		lbBot.dismiss(entry.key)
 		return true
 	}

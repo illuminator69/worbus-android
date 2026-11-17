@@ -426,6 +426,32 @@ class LbBotManager(
 		else sourceHistoryBadge(ledger, null, null, dismissed)
 	}.stateIn(scope, SharingStarted.Eagerly, 0)
 
+	/**
+	 * Non-admin asks: bumped by lb-bot's `wishlistChanged` notice (a `library` frame naming nothing, plan
+	 * correction 2) and by a `fill` frame of kind `wishlist` (a landing). The wishlist's readers re-read on it.
+	 */
+	private val _wishlistRevision = MutableStateFlow(0L)
+	val wishlistRevision: StateFlow<Long> = _wishlistRevision.asStateFlow()
+
+	/** The signed-in account's name, from the hub's `welcome.user` / `user` frame ("" for none). */
+	private val _account = MutableStateFlow("")
+
+	/** Set by [HubManager] with the roles. */
+	fun applyAccount(name: String) {
+		_account.value = name
+	}
+
+	/**
+	 * Who reads the wishlist (non-admin asks): lb-bot shapes the answer by it, so a reader holding one drops it
+	 * when this changes, and never shows one account's wishlist to another (Ruling 10's app half).
+	 */
+	val wishlistReader: StateFlow<WishlistReader> = combine(_roles, _account) { roles, account ->
+		WishlistReader(roles.admin, roles.known, account)
+	}.stateIn(scope, SharingStarted.Eagerly, WishlistReader(_roles.value.admin, _roles.value.known, _account.value))
+
+	/** [wishlistReader] now, with the hub it reads through: a read whose key moved while it was out is dropped. */
+	fun wishlistReadKey(): Pair<WishlistReader, String> = wishlistReader.value to routeSignature
+
 	/** Whether the hub carries the attention route: an older one is "older", not "nothing to fix". */
 	val supportsAttention: Boolean
 		get() = advertisesRoute("GET /lb/attention")
@@ -3103,29 +3129,52 @@ class LbBotManager(
 	 * periodic re-search, measured in hours. A landing arrives through the existing
 	 * `library` frame, exactly like any other fill.
 	 */
-	suspend fun wishlist(): List<LbWishlistItem> =
-		getJson<LbWishlist>("/lb/wishlist", emptyList()).valueOrNull()?.wishlist.orEmpty()
+	suspend fun wishlist(): List<LbWishlistItem> = wishlistRead()?.wishlist.orEmpty()
+
+	/**
+	 * Non-admin asks: the whole envelope (its switch and numbers with the rows), or null when it could not be
+	 * read. Never cached here or shared between accounts: the answer depends on who asks (Ruling 10), and a
+	 * reader drops it when the account or the role changes ([wishlistReader]).
+	 */
+	suspend fun wishlistRead(): LbWishlist? = getJson<LbWishlist>("/lb/wishlist", emptyList()).valueOrNull()
 
 	/**
 	 * Add, and take the updated list straight off the answer.
 	 *
-	 * Both write routes echo the whole wishlist back, so a caller that re-read it
-	 * would be spending a second round trip on something it was already handed. Null
-	 * means the write failed and the caller should leave its list alone — which is
-	 * not the same as an empty list, and is why this is nullable rather than an
-	 * empty default.
+	 * Every write route echoes the wishlist back, so a caller that re-read it would be spending a
+	 * second round trip on something it was already handed ([wishlistAfterWrite]). A refusal is
+	 * [WishlistWrite.Refused] in lb-bot's words (non-admin asks: 409 `asks_limit`, 403 `not_yours`),
+	 * and the caller leaves its list alone.
 	 */
-	suspend fun wishlistAdd(rgid: String, artist: String, title: String): List<LbWishlistItem>? =
-		postJson<_, LbWishlist>("/lb/wishlist", LbWishlistAddRequest(rgid, artist, title))
-			.valueOrNull()?.wishlist
+	suspend fun wishlistAdd(rgid: String, artist: String, title: String): WishlistWrite =
+		wishlistWriteOf(postJson<_, LbWishlistWriteAnswer>("/lb/wishlist", LbWishlistAddRequest(rgid, artist, title)))
 
 	/** [wishlistAdd]'s whole answer, for a caller that tells a new add from one already listed (`added`). */
 	suspend fun wishlistAddAnswer(rgid: String, artist: String, title: String): LbWishlist? =
 		postJson<_, LbWishlist>("/lb/wishlist", LbWishlistAddRequest(rgid, artist, title)).valueOrNull()
 
-	suspend fun wishlistRemove(rgid: String): List<LbWishlistItem>? =
-		postJson<_, LbWishlist>("/lb/wishlist/remove", LbWishlistRemoveRequest(rgid))
-			.valueOrNull()?.wishlist
+	/** An admin removes the row; a non-admin withdraws their own ask (lb-bot answers anyone else `not_yours`). */
+	suspend fun wishlistRemove(rgid: String): WishlistWrite =
+		wishlistWriteOf(postJson<_, LbWishlistWriteAnswer>("/lb/wishlist/remove", LbWishlistRemoveRequest(rgid)))
+
+	/**
+	 * Non-admin asks: an admin approves or declines an ask (`POST /lb/wishlist/decide`, PROTOCOL §15). A 404
+	 * with lb-bot's `not_found` is the row gone, not a hub without the route, so its code is kept.
+	 */
+	suspend fun wishlistDecide(rgid: String, decision: WishlistDecision, note: String = ""): WishlistWrite =
+		wishlistWriteOf(
+			postJson<_, LbWishlistWriteAnswer>(
+				"/lb/wishlist/decide",
+				wishlistDecideRequest(rgid, decision, note),
+				failure = { status, path, raw ->
+					wishlistDecideFailureOf(status, raw)?.let { LbResult.Failed(it) } ?: failureFor(status, path, raw)
+				}
+			)
+		)
+
+	/** Non-admin asks: the hub proxies the decide route, so an admin may Approve and Decline here. */
+	val supportsAsks: Boolean
+		get() = advertisesRoute(ROUTE_WISHLIST_DECIDE)
 
 	/** As [supportsGapFilling], for the wishlist surfaces. */
 	val supportsWishlist: Boolean
@@ -3803,7 +3852,10 @@ class LbBotManager(
 					if (GapFrameAction.REREAD in actions) rereadGapOnFrame(key)
 				}
 				// A wishlist row landed; the wishlist screen re-reads on the revision.
-				"wishlist" -> _libraryRevision.value += 1
+				"wishlist" -> {
+					_libraryRevision.value += 1
+					_wishlistRevision.value += 1
+				}
 			}
 		}
 	}
@@ -3832,6 +3884,13 @@ class LbBotManager(
 	 * so the next read is right regardless.
 	 */
 	fun onLibraryChanged(event: LbLibraryEvent = LbLibraryEvent()) {
+		// Non-admin asks: lb-bot's wishlist notice is not a library change. It re-reads the wishlist and an
+		// admin's To fix counts (the asks), and nothing else: no library bump, no stale mark, no sync.
+		if (libraryEventIsWishlistOnly(event)) {
+			_wishlistRevision.value += 1
+			requestAttentionRefresh(force = true)
+			return
+		}
 		// Residual B-516: a playlist scan names no album; it re-reads the weekly row and nothing of the library.
 		val effect = libraryFrameEffect(event.event)
 		if (effect.weeklyRow) {
@@ -5449,7 +5508,16 @@ data class LbWishlist(
 	val cooldownSeconds: Double = 0.0,
 	val ok: Boolean = false,
 	/** On an add's answer: false when the album was already on the list (discovery stage 2); absent on an older lb-bot. */
-	val added: Boolean? = null
+	val added: Boolean? = null,
+	/**
+	 * Non-admin asks: lb-bot's switch, whether a non-admin's add waits for an admin. **Absent reads false**
+	 * (Ruling 14): an lb-bot from before asks keeps today's wording; a current one always sends it.
+	 */
+	val asksNeedApproval: Boolean = false,
+	/** How many asks one person may have waiting ([WishlistWrite.Refused.isAsksLimit] past it). */
+	val asksWaitingMax: Int = 20,
+	/** The caller's own `asked` rows; for an admin, every `asked` row. */
+	val asksWaiting: Int = 0
 )
 
 /** One release on the wishlist, plus whatever lb-bot knows about looking for it. */
@@ -5463,9 +5531,33 @@ data class LbWishlistItem(
 	val lastTriedAt: Double = 0.0,
 	val attempts: Int = 0,
 	/** Why the last attempt failed, in lb-bot's own words. Blank before the first. */
-	val lastReason: String = ""
+	val lastReason: String = "",
+	/**
+	 * Non-admin asks: `wanted`, `asked` or `declined`, as lb-bot sent it; read through [asksState]. Kept raw
+	 * (default "") because **no state at all is an lb-bot from before asks** ([fromBeforeAsks], Ruling 17).
+	 */
+	val state: String = "",
+	/** The caller asked for this row or added it. */
+	val mine: Boolean = false,
+	/** The caller's own ask time, 0 when not [mine]. */
+	val askedAt: Double = 0.0,
+	/** An admin's decline note, "" unless declined; a non-admin sees it only on their own row. */
+	val note: String = "",
+	/** Who asked, oldest first: an admin's answer only. */
+	val askers: List<LbWishlistAsker> = emptyList(),
+	/** Who added the row: an admin's answer only. */
+	val addedBy: String = "",
+	/** Who decided: an admin's answer only. */
+	val decidedBy: String = "",
+	val decidedAt: Double = 0.0
 ) {
 	val coverUrl: String get() = LbBotManager.caaCoverUrl(rgid)
+
+	/** The row's state; a missing or unknown one is [WishlistState.WANTED]. */
+	val asksState: WishlistState get() = wishlistStateOf(state)
+
+	/** Ruling 17: an lb-bot from before asks sends no state; such a row gets today's behaviour. */
+	val fromBeforeAsks: Boolean get() = state.isBlank()
 }
 
 @Serializable

@@ -2248,6 +2248,34 @@ true of invented *album art*, and not of an icon naming the kind.
   search when the edition is known, once per visit (saved with the entry), never over a running fill or search; the tap is
   the consent (P4's rule), every other way in leaves it off. Walked on the VM AVD against a scratch hub and a fake lb-bot
   (`RESULTS-library-tools-2026-10-21.md`); the live lb-bot answered the new routes 404 on 2026-10-21 (not deployed).
+- **The wishlist's asks (non-admin asks, 2026-11-15; PROTOCOL §15).** A non-admin's add is an ask lb-bot does
+  not download until an admin approves it; every rule of the page is pure in `domain/manager/WishlistSections.kt`
+  (`WishlistSectionsTest`, the same cases as lb-bot's `web/src/lib/wishlist.js` and the desktop's
+  `wishlist-copy.ts`), the wire shapes and writes in `WishlistAsks.kt` (`WishlistAsksTest`). An admin's page
+  (`WishlistSection`) is "Asked for" first (who asked and when, names bidi-isolated), "On the list", then the declined
+  rows folded behind Show; a non-admin's is one list, their own rows first, with their own line ("Asked. An admin of
+  this server decides.") and Withdraw on their own rows only (lb-bot answers anyone else `not_yours`). Approve,
+  Decline (a `FormDialog` with an optional note, at most 500 characters) and Find sources are in a row's long-press
+  sheet, and Remove or Withdraw too, so nothing is a swipe only; the swipe works only where `wishlistRowActions`
+  allows. No Approve or Decline on a hub without `POST /lb/wishlist/decide` (`supportsAsks`). Approval off, an ask
+  reads as a wanted row; a row with no `state` is an lb-bot from before asks and keeps today's Remove for everyone.
+  **Rows keep their places for the visit** (`placeWishlistRows`): one that arrives goes to the end of its section,
+  one this page took off says Removed or Withdrawn in its place, one gone elsewhere stays dimmed with no actions (and
+  says "No longer on the list" to TalkBack); a pull is a new visit, but the rows stay on screen until lb-bot answers
+  and are placed afresh then (`adoptWishlistRead`, `WishlistPageStateTest`). A first read that gets no answer says
+  "Couldn't read the wishlist." with Retry, never "Nothing on the wishlist". **A write that gets no answer** (no
+  network, the hub's 502 / 504, a bare 404 from a hub without the route) is said as "Couldn't change the wishlist just
+  now. Try again." on both surfaces (`wishlistWriteOf`); only a refusal about who asks stays silent. A refusal is an
+  inline line with a polite live region (it stays readable beside the control, where a snackbar would go), and an
+  answered read or write clears it. Decide's 404 `not_found` is lb-bot's (`wishlistDecideFailureOf`). **lb-bot's `wishlistChanged` notice** (a `library` frame naming nothing) bumps
+  `LbBotManager.wishlistRevision` and asks an admin's To fix counts, and nothing else (`libraryEventIsWishlistOnly`:
+  no library bump, no stale mark, no override re-read, `frameRereadsOverrideLists(type, event)`); the Wishlist page,
+  Source history's chip and the album page re-read on it. **The answer is who-shaped and never shared**: both readers
+  drop it when `wishlistReader` (admin, known, account) changes and drop a read or a write that left for another
+  (`wishlistReadKey`, which also names the hub); nothing caches it. On the album page the read asked last wins.
+  **To fix counts the asks** (Task A4, as the desktop): `libraryToFixCount` is imports + asks (`counts.asks`, absent
+  is 0) + folders while downloading is on, the asks in either mode; the headline names them ("6 to fix: 1 import,
+  3 albums asked for, 2 downloaded folders to file", `toFixParts`) and an "Albums asked for" row opens the wishlist.
 - **P5 round 3 (the owner's notes).** No Downloaded chip: downloads are the avatar menu's Downloads
   page only (as a chip it was one long song list with nothing to sort by). The chips' sort button is
   the plain icon (`nested = false`), lined up with the bar's Search and New; the avatar sits 8 dp in so
@@ -2571,6 +2599,19 @@ true of invented *album art*, and not of an icon naming the kind.
     really re-sends; lb-bot's `reason` verbatim; no "N left", no "files kept". Allow MP3 only in recovery, where
     `mp3WouldHelp` is the evidence. The buttons go through `FillActions`, the Downloads page's handlers.
   - **The album About** is `/lb/meta/album`, under the box; nothing from lb-bot is no row and no gap.
+  - **Non-admin asks (2026-11-15): the wishlist capsule says where the album stands for this user**
+    (`ui/screens/external/WishlistControl.kt`, `wishlistControl`, pure, the desktop's cases; `WishlistControlTest`).
+    A non-admin's add is "Ask for this album" while lb-bot's `asksNeedApproval` is on (absent reads false: an older
+    lb-bot keeps today's words); their own ask reads "Asked" with "Asked. An admin of this server decides." and
+    Withdraw under it, a decline "Declined" with the admin's note, a wanted row "On the list. The server is looking
+    for it." (with downloading off, the server's mode, "Saved for when your server can get albums"). They can withdraw
+    only their own row; the capsule acts only to add, ask or remove. An admin's capsule says Asked or Declined for
+    those rows and still removes; admins decide on the wishlist page. With approval off an `asked` row reads
+    `wanted` (lb-bot sweeps it as one); a row with no `state` is an lb-bot from before asks and keeps today's Remove
+    for everyone. Once the control has a sentence, the request box's admin-only line is not drawn beside it
+    (`besideWishlist`). **A write's answer goes through `albumWishlistAfter` only**: a refusal (409 `asks_limit`,
+    403 `not_yours`) keeps the list as it was and shows lb-bot's sentence under the control, so a refused ask never
+    paints "Asked". Nothing is drawn until the server has said who the user is (`roles.known`).
   - **An unowned artist is scanned on arrival, once per visit** (a flag in `ExternalArtistViewModel`, never retried
     by itself; "Try again" scans once), and the page says which of scanning, scan failed, no releases or releases it
     is (`artistPageState`). It wears the playing song's colours (`Washed`, `WashedBrowsingScreens`); no portrait.

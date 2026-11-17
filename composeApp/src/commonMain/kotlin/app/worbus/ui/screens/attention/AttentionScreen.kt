@@ -69,6 +69,9 @@ import worbus.composeapp.generated.resources.attention_to_fix
 import worbus.composeapp.generated.resources.attention_to_fix_summary
 import worbus.composeapp.generated.resources.attention_to_fix_imports
 import worbus.composeapp.generated.resources.attention_to_fix_folders
+import worbus.composeapp.generated.resources.attention_to_fix_asks
+import worbus.composeapp.generated.resources.attention_section_asks
+import worbus.composeapp.generated.resources.attention_asks_line
 import worbus.composeapp.generated.resources.attention_unidentified_folder
 import worbus.composeapp.generated.resources.title_needs_attention
 import org.jetbrains.compose.resources.pluralStringResource
@@ -120,6 +123,8 @@ import app.worbus.ui.util.withoutTop
 import app.worbus.ui.components.sheets.lbUnavailableRes
 import app.worbus.ui.components.sheets.rememberLbTooOld
 import app.worbus.ui.util.animatedItem
+import app.worbus.ui.navigation.Screen
+import app.worbus.di.LocalNavStack
 
 /**
  * The **To fix** section of Library Matches (B-406, the owner's ruling of 2026-11-13). It was the page
@@ -142,7 +147,9 @@ class ToFixUi(
 	val activeAddress: String?,
 	val onOpenUri: (String) -> Unit,
 	/** Read lb-bot's to-fix again (on a pull). */
-	val refresh: () -> Job
+	val refresh: () -> Job,
+	/** Non-admin asks: the asks row opens the wishlist, where an admin decides them. */
+	val onOpenWishlist: () -> Unit = {}
 )
 
 /**
@@ -157,6 +164,7 @@ fun rememberToFixUi(): ToFixUi {
 	val activeAddress by viewModel.activeAddress.collectAsStateWithLifecycle()
 	val uriHandler = LocalUriHandler.current
 	var open by rememberSaveable { mutableStateOf(setOf<String>()) }
+	val backStack = LocalNavStack.current
 
 	LaunchedEffect(Unit) { viewModel.refresh() }
 
@@ -167,7 +175,8 @@ fun rememberToFixUi(): ToFixUi {
 		webUrl = webUrl,
 		activeAddress = activeAddress,
 		onOpenUri = { uri -> runCatching { uriHandler.openUri(uri) } },
-		refresh = { viewModel.refresh() }
+		refresh = { viewModel.refresh() },
+		onOpenWishlist = { backStack.add(Screen.Wishlist) }
 	)
 }
 
@@ -196,12 +205,14 @@ fun toFixHeadlineNothingShown(page: AttentionPage.Rows): Boolean =
  * ("41 to fix: 16 imports, 25 downloaded folders to file"): lb-bot's imports, and the folders counted (the
  * number less the imports, so the parts always add up to it). A part that is 0 is not said.
  */
-data class ToFixParts(val total: Int, val imports: Int, val folders: Int)
+data class ToFixParts(val total: Int, val imports: Int, val folders: Int, val asks: Int = 0)
 
+/** Non-admin asks: the asks are a part of their own ("3 albums asked for"), between the imports and the folders. */
 fun toFixParts(page: AttentionPage.Rows): ToFixParts? {
 	val total = toFixTotal(page) ?: return null
 	val imports = page.imports.coerceIn(0, total)
-	return ToFixParts(total, imports, total - imports)
+	val asks = page.asks.coerceIn(0, total - imports)
+	return ToFixParts(total, imports, total - imports - asks, asks)
 }
 
 /** The section's rows, as items of the holding page's list. */
@@ -267,6 +278,28 @@ fun LazyListScope.toFixItems(ui: ToFixUi) {
 					)
 				}
 			}
+			// Non-admin asks: the asks waiting for an admin, one row that opens the wishlist (they are decided there).
+			if (p.asks > 0) {
+				item(key = "fix:asks-header") {
+					GroupHeader(stringResource(Res.string.attention_section_asks), count = p.asks, modifier = animatedItem())
+				}
+				item(key = "fix:asks") {
+					SegmentedListItem(
+						onClick = ui.onOpenWishlist,
+						modifier = Modifier.padding(bottom = SegmentedListItemDefaults.SegmentedGap).then(animatedItem()),
+						shapes = segmentedShapes(0, 1),
+						colors = fillRowColors(),
+						contentPadding = SongRowDefaults.ContentPadding,
+						leadingContent = {
+							Box(Modifier.size(LibraryRowDefaults.ArtSize), contentAlignment = Alignment.Center) {
+								Icon(Icons.Outlined.Album, contentDescription = null)
+							}
+						},
+						supportingContent = { Text(stringResource(Res.string.attention_asks_line)) },
+						content = { Text(pluralStringResource(Res.plurals.attention_to_fix_asks, p.asks, p.asks)) }
+					)
+				}
+			}
 			if (ui.webUrl.isNotBlank()) {
 				item(key = "fix:open-lb") {
 					TextButton(
@@ -300,6 +333,7 @@ private fun AttentionHead(page: AttentionPage.Rows, modifier: Modifier = Modifie
 				count,
 				listOfNotNull(
 					parts.imports.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.attention_to_fix_imports, it, it) },
+					parts.asks.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.attention_to_fix_asks, it, it) },
 					parts.folders.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.attention_to_fix_folders, it, it) }
 				).joinToString(", ")
 			)

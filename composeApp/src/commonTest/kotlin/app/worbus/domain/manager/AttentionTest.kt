@@ -135,6 +135,48 @@ class AttentionTest {
 		assertEquals(61 + 4 + 2, toFixCount(counts) + counts.picks + ledger.size)
 	}
 
+	/*
+	 * Non-admin asks (2026-11-15), Task A4: the asks waiting for an admin (`counts.asks`, an admin's read) are to fix
+	 * too, in either downloads mode (an admin decides an ask whether or not the server downloads), as the desktop's
+	 * `libraryToFixCount`; To fix says so in its headline and in a row that opens the wishlist.
+	 */
+	@Test
+	fun toFixCountsTheAsks() {
+		val counts = AttentionCounts(folders = 2, imports = 1, asks = 3)
+		assertEquals(6, libraryToFixCount(counts))
+		assertEquals(4, libraryToFixCount(counts, downloadsOn = false), "downloading off: the asks still count")
+		val answer = ok().copy(counts = counts, folders = emptyList())
+		val page = attentionPage(AttentionRead.Ok(answer), answer, 1L, null) as AttentionPage.Rows
+		assertEquals(3, page.asks)
+		assertEquals(6, toFixTotal(page))
+		assertEquals(6, attentionBadge(read(answer)))
+		assertEquals(app.worbus.ui.screens.attention.ToFixParts(total = 6, imports = 1, folders = 2, asks = 3),
+			app.worbus.ui.screens.attention.toFixParts(page))
+		// The "Downloaded, to file" group's number is its own: imports and folders, not the asks.
+		assertEquals(3, toFixSectionCount(page))
+	}
+
+	@Test
+	fun onlyAsksIsNotNothingToFix() {
+		val answer = ok().copy(counts = AttentionCounts(asks = 2), folders = emptyList())
+		val page = attentionPage(AttentionRead.Ok(answer), answer, 1L, null) as AttentionPage.Rows
+		assertEquals(2, toFixTotal(page))
+		assertFalse(attentionEmptyShown(page), "two asks wait: not \"nothing to fix\"")
+		assertFalse(toFixHeadlineNothingShown(page))
+		assertEquals(2, toFixNumber(page, badge = 0))
+	}
+
+	@Test
+	fun anOldLbBotCountsNoAsks() {
+		val old = (attentionRead(200, """{"version":1,"counts":{"imports":1,"folders":2},"albums":[],"folders":[]}""") as AttentionRead.Ok).attention
+		assertEquals(0, old.counts?.asks)
+		assertEquals(3, libraryToFixCount(old.counts!!))
+		for (bad in listOf("-1", "\"3\"", "1.5", "null")) {
+			val read = (attentionRead(200, """{"version":1,"counts":{"asks":$bad}}""") as AttentionRead.Ok).attention
+			assertEquals(0, read.counts?.asks, "asks $bad reads 0")
+		}
+	}
+
 	@Test
 	fun withoutAnAnswerTheToFixChipHasNoNumber() {
 		val ledger = listOf(entry("x"), entry("y"))

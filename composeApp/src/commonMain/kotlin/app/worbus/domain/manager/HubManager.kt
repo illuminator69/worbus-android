@@ -411,6 +411,8 @@ class HubManager(
 	private fun updateRoles() {
 		val next = hubRolesOf(_user.value, hubAuth.signedIn)
 		_roles.value = next
+		// Non-admin asks: the wishlist answer depends on who asks; its readers drop it when the account changes.
+		lbBotManager.applyAccount(_user.value?.name.orEmpty())
 		lbBotManager.applyRoles(next)
 	}
 
@@ -1919,7 +1921,8 @@ class HubManager(
 		// (`frameRereadsOverrideLists`: `index` and `library`). A few seconds out and once per
 		// burst, since a bulk build sends a frame every couple of seconds and each read is an
 		// upstream one; the hub flushes its own copy of the body on both frames.
-		if (frameRereadsOverrideLists(frameType)) lbBotManager.requestArtistOverridesRefreshSoon()
+		val libraryEvent = (msg["event"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+		if (frameRereadsOverrideLists(frameType, libraryEvent)) lbBotManager.requestArtistOverridesRefreshSoon()
 		when (frameType) {
 			"welcome" -> {
 				// PROTOCOL §5.2: the one point where both sides forget the directive numbers.
