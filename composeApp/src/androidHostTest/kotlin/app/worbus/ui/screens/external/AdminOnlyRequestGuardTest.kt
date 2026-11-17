@@ -36,6 +36,20 @@ class AdminOnlyRequestGuardTest {
 	}
 
 	@Test
+	fun theAdminOnlySentenceIsGone() {
+		// Gaps and clips (2026-11-17), the owner: "The 'Only an admin...' text on an unowned album page should be
+		// removed (Ask for this album already shows the admin approval warning)." The stage still tells a non-admin
+		// from a server that cannot (and "In your library" stays); the box draws nothing for it, not an empty card.
+		val box = sourceFile("src/commonMain/kotlin/app/worbus/ui/screens/external/components/RequestBox.kt").readText()
+		assertTrue("request_admin_only" !in box, "the box says no admin-only sentence")
+		assertTrue("if (stage == RequestStage.Absent || stage == RequestStage.AdminOnly) return" in box, "and draws no card for it")
+		val strings = sourceFile("src/commonMain/composeResources/values/strings.xml").readText()
+		assertTrue("name=\"request_admin_only\"" !in strings, "the string resource went with it")
+		// "This server isn't set up to get albums." stays for a server with downloads off.
+		assertTrue("RequestStage.DownloadsOff -> Text(" in box && "Res.string.request_downloads_off" in box)
+	}
+
+	@Test
 	fun aRefusedWriteGoesThroughThePagesReducer() {
 		// Review finding 1 of lane D: the view model writes a write's answer only through albumWishlistAfter,
 		// so a refused ask never paints the control "asked" (WishlistControlTest holds the reducer).

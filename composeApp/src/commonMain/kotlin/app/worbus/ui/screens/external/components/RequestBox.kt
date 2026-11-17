@@ -71,7 +71,6 @@ import worbus.composeapp.generated.resources.label_version
 import worbus.composeapp.generated.resources.lbbot_fill_cancelled
 import worbus.composeapp.generated.resources.request_cancel
 import worbus.composeapp.generated.resources.request_downloads_off
-import worbus.composeapp.generated.resources.request_admin_only
 import worbus.composeapp.generated.resources.request_leave_any_time
 import worbus.composeapp.generated.resources.request_refused
 import worbus.composeapp.generated.resources.request_retry_from
@@ -195,7 +194,9 @@ fun RequestBox(
 			elsewhere = request.elsewhere
 		)
 	)
-	if (stage == RequestStage.Absent) return
+	// Gaps and clips (2026-11-17), the owner: no "Only an admin of this server can get albums." on this page; the
+	// wishlist control beside it already says an admin decides. So a non-admin's box is no box at all.
+	if (stage == RequestStage.Absent || stage == RequestStage.AdminOnly) return
 	// A request on its way keeps the cards it was made from on screen, disabled: swapping them
 	// for one line and back moved the page out from under the finger that tapped (seen on the
 	// AVD: the list jumped to the top on "Request this album").
@@ -290,14 +291,10 @@ private fun StageContent(
 			color = MaterialTheme.colorScheme.onSurfaceVariant
 		)
 
-		// B-408: the server can get albums, and only its admins may: lb-bot answers anyone else 403
-		// `admin_only` for a download and for the source list. Said plainly, nothing to press; the
-		// page's Add to wishlist is still there.
-		RequestStage.AdminOnly -> Text(
-			stringResource(Res.string.request_admin_only),
-			style = MaterialTheme.typography.bodyMedium,
-			color = MaterialTheme.colorScheme.onSurfaceVariant
-		)
+		// B-408: the server can get albums, and only its admins may (lb-bot answers anyone else 403
+		// `admin_only`). Since 2026-11-17 nothing is said: the box is not drawn (above), and the page's
+		// "Ask for this album" is the way.
+		RequestStage.AdminOnly -> Unit
 
 		is RequestStage.Idle -> {
 			if (stage.cancelledBefore) {

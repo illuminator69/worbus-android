@@ -55,7 +55,6 @@ class WishlistCopyTest {
 			"action_approve" to "Approve",
 			"action_decline" to "Decline",
 			"wishlist_label_listed" to "On the wishlist",
-			"request_admin_only" to "Only an admin of this server can get albums.",
 			"wishlist_saved_off" to "Saved for when your server can get albums"
 		)
 		contract.forEach { (key, text) -> assertTrue(strings[key] == text, "$key is \"${strings[key]}\", not \"$text\"") }

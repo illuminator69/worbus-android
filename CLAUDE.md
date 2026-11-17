@@ -2622,8 +2622,9 @@ true of invented *album art*, and not of an icon naming the kind.
     only their own row; the capsule acts only to add, ask or remove. An admin's capsule says Asked or Declined for
     those rows and still removes; admins decide on the wishlist page. With approval off an `asked` row reads
     `wanted` (lb-bot sweeps it as one); a row with no `state` is an lb-bot from before asks and keeps today's Remove
-    for everyone. Once the control has a sentence, the request box's admin-only line is not drawn beside it
-    (`besideWishlist`). **A write's answer goes through `albumWishlistAfter` only**: a refusal (409 `asks_limit`,
+    for everyone. The request box has no admin-only line at all since 2026-11-17 (the owner: "Ask for this album
+    already shows the admin approval warning"): for `RequestStage.AdminOnly` the box is not drawn, and
+    `request_admin_only` is gone; "This server isn't set up to get albums." stays (`AdminOnlyRequestGuardTest`). **A write's answer goes through `albumWishlistAfter` only**: a refusal (409 `asks_limit`,
     403 `not_yours`) keeps the list as it was and shows lb-bot's sentence under the control, so a refused ask never
     paints "Asked". Nothing is drawn until the server has said who the user is (`roles.known`).
   - **An unowned artist is scanned on arrival, once per visit** (a flag in `ExternalArtistViewModel`, never retried
