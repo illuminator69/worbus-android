@@ -42,6 +42,7 @@ import app.worbus.shared.MediaPlayerViewModel
 import app.worbus.ui.screens.clips.AlbumClips
 import app.worbus.ui.screens.clips.ClipRows
 import app.worbus.ui.screens.collection.GapTracklistRead
+import app.worbus.ui.screens.collection.gapAskRefusalAfterReread
 import app.worbus.ui.screens.collection.gapClipRows
 import app.worbus.ui.screens.external.ClipState
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -186,6 +187,10 @@ class CollectionDetailViewModel(
 					refreshCollection(false)
 					// Gaps and clips: a track that landed leaves the box's missing list (and its clip stops).
 					gapGroupId?.let { launch { lbBotManager.refreshGap(it) } }
+				} else if (bump.event == EVENT_LOCAL_SYNCED && bump.ndAlbumIds.isEmpty()) {
+					// Fix round 1 (finding 7): lb-bot's landing that names no album (as likely a gap fill), so a
+					// non-admin, who has no gap watch, sees landed rows leave during the visit. Throttled.
+					rereadGapThrottled()
 				}
 			}
 		}
@@ -365,6 +370,28 @@ class CollectionDetailViewModel(
 	/** The asker's own Withdraw. */
 	fun withdrawGapAsk() = gapAskWrite { rgid -> lbBotManager.wishlistRemove(rgid) }
 
+	private var gapRereadJob: Job? = null
+	private var gapRereadPending = false
+
+	/**
+	 * Fix round 1 (finding 7): the gap again, at most once every [GAP_REREAD_MIN_MS]; an event inside that time is
+	 * read at its end, so the last landing of a burst is never missed.
+	 */
+	private fun rereadGapThrottled() {
+		if (gapGroupId == null) return
+		if (gapRereadJob?.isActive == true) {
+			gapRereadPending = true
+			return
+		}
+		gapRereadJob = viewModelScope.launch {
+			do {
+				gapRereadPending = false
+				gapGroupId?.let { lbBotManager.refreshGap(it) }
+				delay(GAP_REREAD_MIN_MS)
+			} while (gapRereadPending)
+		}
+	}
+
 	private fun gapAskWrite(send: suspend (String) -> WishlistWrite) {
 		val rgid = gapRgid.ifBlank { return }
 		val held = gapWishlist.value ?: return
@@ -376,9 +403,15 @@ class CollectionDetailViewModel(
 				val write = send(rgid)
 				if (wishlistRefusalRereadsGap(write)) {
 					// lb-bot says the album is not what the box thought (its gaps filled meanwhile, or held in part):
-					// the gap and the wishlist again, and no refusal line: the box then shows what is so.
+					// the gap and the wishlist again. The box then shows what is so, and says nothing, unless the gap
+					// read back still lists tracks to fetch (fix round 1, finding 4): then "try again".
 					gapGroupId?.let { lbBotManager.refreshGap(it) }
-					loadGapWishlist()
+					val refusal = gapAskRefusalAfterReread(write, gapGroupId?.let { lbBotManager.gaps.value[it] })
+					val asked = ++gapWishlistSeq
+					val read = if (lbBotManager.isConfigured && lbBotManager.supportsWishlist) lbBotManager.wishlistRead() else null
+					if (asked == gapWishlistSeq && lbBotManager.wishlistReadKey() == key) {
+						gapWishlist.value = AlbumWishlist(read ?: gapWishlist.value?.read ?: held.read, refusal)
+					}
 				} else if (lbBotManager.wishlistReadKey() == key) {
 					gapWishlist.update { albumWishlistAfter(it ?: held, write) }
 				}
@@ -1026,6 +1059,9 @@ data class AlbumGap(
 	/** The release group the mirror files the album under: a gaps ask's key when the gap answer has none. */
 	val rgid: String = ""
 )
+
+/** Fix round 1 (finding 7): the least time between two gap reads a library event naming no album asks for. */
+private const val GAP_REREAD_MIN_MS = 15_000L
 
 /** How long a fetch lb-bot accepted holds the box on its steps before lb-bot's status must show it. */
 private const val GAP_COMMIT_RELEASE_MS = 30_000L

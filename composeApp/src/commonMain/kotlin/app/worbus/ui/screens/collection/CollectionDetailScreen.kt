@@ -600,11 +600,12 @@ fun CollectionDetailScreen(
 							onCancel = viewModel::cancelGap,
 							onRecheck = viewModel::recheckGap,
 							onDismiss = viewModel::dismissGapFill,
-							// Clips (stage B) on the missing tracks, for everyone, not gated by downloading; offered once
-							// the lengths' read has settled, so no clip goes without its length while it is on the way.
-							clips = if (clipsOffered && gapClipRows.ready) {
+							// Clips (stage B) on the missing tracks, for everyone, never gated by downloading. The controls
+							// fade in once the lengths' read has settled, so no clip goes without its length on the way.
+							clips = if (clipsOffered) {
 								GapBoxClips(
 									state = clipState,
+									ready = gapClipRows.ready,
 									progress = viewModel.clipProgress,
 									keys = gapClipRows.keys,
 									onClip = viewModel::clip,

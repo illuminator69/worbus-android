@@ -112,11 +112,15 @@ class WishlistCopyTest {
 		)
 		assertTrue("askLineText(it)" in row.substringAfter("Res.string.wishlist_label_missing_tracks"), "the state words are still said after it")
 		val box = sourceFile("src/commonMain/kotlin/app/worbus/ui/screens/collection/components/GapBox.kt").readText()
-		// The ask sits where Fill gaps sits; its line is always composed, a polite live region (Ruling 24).
+		// Fix round 1, finding 1: the ask has a line of its own under the title, so the title keeps the header row at
+		// any font scale; its line is always composed, a polite live region (Ruling 24), and what arrives fades in.
 		val fold = box.substringAfter("private fun FoldContent(").substringBefore("\n}\n")
-		assertTrue("Res.string.action_ask_fill_gaps" in fold, "Ask to fill the gaps in the line, beside the title")
+		assertTrue("Res.string.action_ask_fill_gaps" !in fold, "no ask in the header row")
 		val line = box.substringAfter("private fun GapAskLine(").substringBefore("\n}\n")
+		assertTrue("Res.string.action_ask_fill_gaps" in line, "Ask to fill the gaps on the line under the title")
+		assertTrue("Fold(visible = ask.state.askOffered)" in line, "the ask folds in")
 		assertTrue("liveRegion = LiveRegionMode.Polite" in line, "the ask's line is a live region")
+		assertTrue(Regex("""liveRegion = LiveRegionMode\.Polite[\s\S]*Fold\(visible = lines\.isNotEmpty\(\)\)""").containsMatchIn(line), "its words fold in inside the live node")
 		assertTrue("Res.string.action_withdraw" in line, "Withdraw beside it")
 		assertTrue("GapAskLine(" in fold, "the line is composed with the box's line, folded or open")
 		val vm = sourceFile("src/commonMain/kotlin/app/worbus/ui/screens/collection/viewmodels/CollectionDetailViewModel.kt").readText()
@@ -127,6 +131,18 @@ class WishlistCopyTest {
 		assertTrue("HUB_FEATURE_WISHLIST_KIND" in vm || "hubPassesWishlistKind(" in vm, "the ask waits for the hub's wishlistKind")
 		val external = sourceFile("src/commonMain/kotlin/app/worbus/ui/screens/external/viewmodels/ExternalAlbumViewModel.kt").readText()
 		assertTrue("wishlistRefusalRereadsGap(write)" in external, "an album add lb-bot refuses as owned_in_part re-reads the page's gap")
+		// Finding 6 (Ruling 9): lb-bot's sentence is kept in the page's live line BEFORE the page follows the mirror.
+		val act = external.substringAfter("fun wishlistAct(")
+		assertTrue(act.indexOf("albumWishlistAfter(it.wishlist ?: held, write)") in 0 until act.indexOf("rereadGap()"))
+		assertTrue("refused" in sourceFile("src/commonMain/kotlin/app/worbus/ui/screens/external/ExternalAlbumScreen.kt").readText()
+			.substringAfter("private fun WishlistLine("))
+		// Finding 4: a no_gaps whose re-read still shows gaps says "try again".
+		assertTrue("gapAskRefusalAfterReread(write" in vm)
+		// Ruling 8: no Find sources on a gaps row (the pure gate, WishlistSectionsTest).
+		// Finding 11: the request box keeps no dead admin-only branch, and the comment no longer quotes the sentence.
+		val box2 = sourceFile("src/commonMain/kotlin/app/worbus/ui/screens/external/components/RequestBox.kt").readText()
+		assertTrue(!Regex("""(?m)^\s*RequestStage\.AdminOnly ->""").containsMatchIn(box2), "no AdminOnly branch of its own")
+		assertTrue("Only an admin" !in sourceFile("src/commonMain/kotlin/app/worbus/ui/screens/external/WishlistControl.kt").readText())
 	}
 }
 

@@ -121,10 +121,10 @@ fun albumWishlistAfter(previous: AlbumWishlist, write: WishlistWrite): AlbumWish
 }
 
 /**
- * The request box's support beside the wishlist control. A non-admin's box only says why there is nothing to
- * request ("Only an admin of this server can get albums.", or the server cannot); once the control has a
- * sentence of its own ("Asked. An admin of this server decides."), that one line says it, as the desktop's
- * album page does, so the box is not drawn.
+ * The request box's support beside the wishlist control. A server that cannot get albums says so in the box
+ * ("This server isn't set up to get albums."); once the control has a sentence of its own ("Asked. An admin of
+ * this server decides."), that one line says it, as the desktop's album page does, so the box is not drawn. (A
+ * non-admin's box on a server that can is not drawn at all since 2026-11-17: the request box returns early.)
  */
 fun Support.besideWishlist(control: WishlistControl?): Support =
 	if (control?.sentence != null && (this == Support.ADMIN_ONLY || this == Support.DOWNLOADS_OFF)) Support.ABSENT

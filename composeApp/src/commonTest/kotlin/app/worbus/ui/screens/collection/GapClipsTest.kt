@@ -140,11 +140,14 @@ class GapClipsTest {
 		assertEquals(playing, nextClipState(playing, ClipEvent.RowsMoved(before, before)).state)
 		val idle = ClipState()
 		assertEquals(idle, nextClipState(idle, ClipEvent.RowsMoved(before, listOf("a"))).state)
-		// An answer for the row still lands where it was asked (the token is the row's, kept).
+		// An answer for a loading row that moved still lands: the token is the row's, kept, and the row follows.
 		val loading = ClipState(phase = ClipPhase.LOADING, row = 1, token = 4)
 		val moved = nextClipState(loading, ClipEvent.RowsMoved(before, listOf("b", "c"))).state
-		assertEquals(ClipPhase.LOADING, nextClipState(moved, ClipEvent.Answer(5, ClipOutcome.PLAY, false)).state.phase)
 		assertEquals(4, moved.token)
+		val answered = nextClipState(moved, ClipEvent.Answer(4, ClipOutcome.PLAY, true))
+		assertEquals(4, answered.play, "the clip fetched for the row plays")
+		assertTrue(answered.pauseMain)
+		assertEquals(0, answered.state.row, "on the row where its track now stands")
 	}
 
 	// ---- the rows' room -------------------------------------------------------------------------------- //

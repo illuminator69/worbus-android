@@ -272,7 +272,8 @@ private fun StageContent(
 	onOpenAlbum: (String) -> Unit
 ) {
 	when (stage) {
-		RequestStage.Absent -> Unit
+		// Neither is drawn: the box returns before them (a non-admin's box, B-408 and 2026-11-17).
+		RequestStage.Absent, RequestStage.AdminOnly -> Unit
 
 		// This hub does not proxy the source picker. A client ships independently of the hub and
 		// the hub is a long-running process, so "my client is newer than the hub" is a permanent
@@ -291,10 +292,6 @@ private fun StageContent(
 			color = MaterialTheme.colorScheme.onSurfaceVariant
 		)
 
-		// B-408: the server can get albums, and only its admins may (lb-bot answers anyone else 403
-		// `admin_only`). Since 2026-11-17 nothing is said: the box is not drawn (above), and the page's
-		// "Ask for this album" is the way.
-		RequestStage.AdminOnly -> Unit
 
 		is RequestStage.Idle -> {
 			if (stage.cancelledBefore) {

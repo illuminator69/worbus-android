@@ -6,6 +6,7 @@ import app.worbus.domain.manager.LbGapSource
 import app.worbus.domain.manager.LbGapTask
 import app.worbus.domain.manager.LbGapTrack
 import app.worbus.domain.manager.LbWishlistItem
+import app.worbus.domain.manager.WishlistWrite
 import app.worbus.ui.screens.external.StepStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -412,12 +413,36 @@ class GapStageTest {
 	fun theBoxStaysAsTodayWhereAnAskCannotBeMade() {
 		assertNull(ask(admin = true), "an admin's box is unchanged: Fill gaps")
 		assertNull(ask(roleKnown = false), "nothing until the server says who the user is")
+		// Fix round 1, finding 5: for a known non-admin the line is always there, empty while there is nothing
+		// to say, so what arrives late fades into a line that is already composed.
 		// Ruling 3: an older hub strips `kind` and the ask would become a whole-album download.
-		assertNull(ask(kindSupported = false), "no ask through a hub without wishlistKind")
-		assertNull(ask(rgid = ""), "no release group to ask for")
-		assertNull(ask(wishlistRead = false), "nothing until the wishlist has been read")
+		assertEquals(GapAsk(), ask(kindSupported = false), "no NEW ask through a hub without wishlistKind")
+		assertEquals(GapAsk(), ask(rgid = ""), "no release group to ask for")
+		assertEquals(GapAsk(), ask(wishlistRead = false), "nothing until the wishlist has been read")
 		// A server that cannot download: an admin has no Fill gaps either.
-		assertNull(ask(downloadsOn = false))
+		assertEquals(GapAsk(), ask(downloadsOn = false))
 	}
+
+	@Test
+	fun anAskAlreadyMadeStaysWithoutTheFeatureAndOverAReconnect() {
+		// Fix round 1, finding 2 (Ruling 9): only a NEW ask needs wishlistKind; the line and Withdraw of one already
+		// made stay, and a hub link that drops (hubPassesWishlistKind is false while disconnected) does not blink it.
+		assertEquals(GapAsk(sentence = GapAskSentence.ASKED, withdraw = true), ask(gapsRow("asked"), kindSupported = false))
+		assertEquals(GapAsk(declined = true, note = "n", withdraw = true), ask(gapsRow("declined", note = "n"), kindSupported = false))
+	}
+
+	@Test
+	fun aNoGapsWhoseReReadStillShowsGapsSaysTryAgain() {
+		// Fix round 1, finding 4: lb-bot said no_gaps, yet the gap read again still lists tracks to fetch: say so.
+		val noGaps = WishlistWrite.Refused(409, "no_gaps", "This album has no missing tracks.")
+		assertEquals(WishlistWrite.Refused(0, "", ""), gapAskRefusalAfterReread(noGaps, gap()))
+		// The re-read agrees: the gaps were filled meanwhile; the box shows that and says nothing.
+		val whole = gap(tracks = listOf(track(1, "present"), track(2, "present")))
+		assertNull(gapAskRefusalAfterReread(noGaps, whole))
+		assertNull(gapAskRefusalAfterReread(noGaps, null), "no gap read back: the box folds away")
+		// owned_in_part is an album add's: the box never sends one, and says nothing for it.
+		assertNull(gapAskRefusalAfterReread(WishlistWrite.Refused(409, "owned_in_part", "x"), gap()))
+	}
+
 }
 

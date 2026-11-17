@@ -137,4 +137,35 @@ class ClipLeavingGuardTest {
 		assertEquals("clipRowsKey(it.tracklist?.tracks.orEmpty())", reset!!.groupValues[1])
 		assertTrue("keys.distinctUntilChanged().drop(1).collect { controller.reset() }" in albumClips.substringAfter("fun resetOn("))
 	}
+
+	// ---- Fix round 1 of gaps and clips (finding 3): the box's rows and gates are wired, not only declared ---- //
+
+	@Test
+	fun theMissingRowsUseTheirLayoutAndTheClipGatesHold() {
+		val box = text("src/commonMain/kotlin/app/worbus/ui/screens/collection/components/GapBox.kt")
+		val rows = box.substringAfter("private fun MissingTracks(").substringBefore("\n}\n")
+		assertTrue("heightIn(min = GapRowLayout.MinHeight)" in rows, "the row's minimum height")
+		assertTrue("padding(vertical = GapRowLayout.VerticalPadding)" in rows, "the title's padding")
+		assertTrue("maxLines = GapRowLayout.TITLE_MAX_LINES" in rows, "two lines for a title")
+		// Finding 5: the control's place is kept while the lengths come, and the control fades in once they have.
+		assertTrue(Regex("""AnimatedVisibility\(\s*visible = clips\.ready""").containsMatchIn(rows), "the control fades in once ready")
+		// The screen: clips for everyone (never behind downloading), ready once the lengths' read has settled.
+		val clipsArg = owned.substringAfter("clips = if (clipsOffered)").substringBefore("} else null")
+		assertTrue("downloads" !in clipsArg, "the box's clips are not gated by downloading")
+		assertTrue("ready = gapClipRows.ready" in clipsArg, "ready follows the tracklist read")
+		// Play clips waits for it too, and the source line folds in with it.
+		val fold = box.substringAfter("private fun FoldContent(").substringBefore("\n}\n")
+		assertTrue("Fold(visible = clips != null && clips.ready && tracks.missing.isNotEmpty())" in fold)
+		assertEquals(2, Regex("""Fold\(visible = clips != null && clips\.ready && tracks\.missing\.isNotEmpty\(\)\)""").findAll(fold).count(),
+			"Play clips and the source line both fold in")
+	}
+
+	@Test
+	fun aLibraryEventNamingNoAlbumReReadsTheGapThrottled() {
+		// Finding 7: an lb-bot landing that names no album still takes landed rows out of a non-admin's box.
+		val vm = text("src/commonMain/kotlin/app/worbus/ui/screens/collection/viewmodels/CollectionDetailViewModel.kt")
+		val bumps = vm.substringAfter("lbBotManager.libraryBumps.collect { bump ->").substringBefore("\n\t\t}\n")
+		assertTrue("bump.ndAlbumIds.isEmpty()" in bumps && "rereadGapThrottled()" in bumps, bumps)
+		assertTrue("GAP_REREAD_MIN_MS" in vm.substringAfter("private fun rereadGapThrottled()"))
+	}
 }

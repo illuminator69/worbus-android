@@ -220,5 +220,20 @@ class WishlistSectionsTest {
 		val wanted = gaps.copy(state = "wanted", mine = true)
 		assertTrue(wishlistRowSaysMissingTracks(wishlistSections(listOf(wanted), admin = false, asksNeedApproval = true).list.single()))
 	}
-}
 
+	@Test
+	fun aGapsRowOffersNoFindSources() {
+		// Ruling 8: a gaps ask is filled through the gap fill; Find sources would search for the whole album.
+		val gaps = LbWishlistItem(rgid = "rg-g", state = "asked", kind = WISHLIST_KIND_GAPS)
+		assertEquals(
+			listOf(WishlistRowAction.APPROVE, WishlistRowAction.DECLINE, WishlistRowAction.REMOVE),
+			wishlistRowActions(gaps, admin = true, canDownload = true, canDecide = true, asksNeedApproval = true)
+		)
+		assertEquals(
+			listOf(WishlistRowAction.REMOVE),
+			wishlistRowActions(gaps.copy(state = "wanted"), admin = true, canDownload = true, canDecide = true, asksNeedApproval = true)
+		)
+		// An album row keeps it.
+		assertTrue(WishlistRowAction.FIND in wishlistRowActions(gaps.copy(kind = WISHLIST_KIND_ALBUM), true, true, true, true))
+	}
+}

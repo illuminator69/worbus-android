@@ -371,18 +371,6 @@ private fun FoldContent(
 			) {
 				Text(stringResource(Res.string.gap_banner_action), style = MaterialTheme.typography.labelLarge)
 			}
-		} else if (ask?.state?.askOffered == true) {
-			// Gaps and clips: a non-admin's ask sits where an admin's Fill gaps sits. Its label may wrap at a
-			// large font, so the capsule grows rather than clipping it.
-			Button(
-				onClick = ask.onAsk,
-				enabled = !ask.working,
-				shape = ContinuousCapsule,
-				contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-				modifier = Modifier.heightIn(min = 36.dp)
-			) {
-				Text(stringResource(Res.string.action_ask_fill_gaps), style = MaterialTheme.typography.labelLarge)
-			}
 		}
 		Icon(
 			Icons.Outlined.KeyboardArrowDown,
@@ -390,14 +378,15 @@ private fun FoldContent(
 			modifier = Modifier.padding(start = 6.dp).size(24.dp).rotate(turn)
 		)
 	}
-	// Where a non-admin's ask stands, under the line, folded or open: always composed (Ruling 24).
+	// A non-admin's ask and where it stands, on a line of its own under the title (fix round 1, finding 1: in the
+	// header row the capsule left the title no width at a large font), folded or open: always composed (Ruling 24).
 	if (ask != null) GapAskLine(ask)
 	Fold(visible = open && tracks != null) {
 		if (tracks != null) {
 			Column {
 				HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 				// Clips (stage B): Play clips heads the missing tracks it plays, for everyone, downloads or not.
-				Fold(visible = clips != null && tracks.missing.isNotEmpty()) {
+				Fold(visible = clips != null && clips.ready && tracks.missing.isNotEmpty()) {
 					PlayClipsButton(
 						running = clips?.state?.let { it.walkCount != null && it.active } == true,
 						onClick = { clips?.onPlayAll?.invoke() },
@@ -405,7 +394,8 @@ private fun FoldContent(
 					)
 				}
 				MissingTracks(tracks.missing, clips)
-				if (clips != null && tracks.missing.isNotEmpty()) {
+				// Where the clips come from, folded in with Play clips (fix round 1, finding 5).
+				Fold(visible = clips != null && clips.ready && tracks.missing.isNotEmpty()) {
 					Text(
 						stringResource(Res.string.clips_source),
 						style = MaterialTheme.typography.bodySmall,
@@ -466,25 +456,37 @@ private fun GapAskLine(ask: GapBoxAsk) {
 	}?.let { stringResource(it) }
 	val declined = if (ask.state.declined) stringResource(Res.string.wishlist_label_declined) else null
 	val lines = listOfNotNull(refused, sentence, declined, ask.state.note.ifBlank { null })
-	val withdraw = ask.state.withdraw
-	Row(
-		Modifier
-			.fillMaxWidth()
-			.padding(start = 48.dp, end = 10.dp)
-			.then(if (lines.isEmpty() && !withdraw) Modifier else Modifier.padding(bottom = 8.dp))
-			.animateContentSize(),
-		verticalAlignment = Alignment.CenterVertically
-	) {
-		Column(
-			Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-			verticalArrangement = Arrangement.spacedBy(2.dp)
-		) {
-			lines.forEach { line ->
-				Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+	// Kept while the words fold away, so they do not empty first.
+	var said by remember { mutableStateOf(lines) }
+	if (lines.isNotEmpty()) said = lines
+	Column(Modifier.fillMaxWidth().padding(start = 48.dp, end = 10.dp)) {
+		// "Ask to fill the gaps": the title above keeps its row; the capsule grows rather than clips at a large font.
+		Fold(visible = ask.state.askOffered) {
+			Button(
+				onClick = ask.onAsk,
+				enabled = !ask.working,
+				shape = ContinuousCapsule,
+				contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+				modifier = Modifier.padding(bottom = 10.dp).heightIn(min = 36.dp)
+			) {
+				Text(stringResource(Res.string.action_ask_fill_gaps), style = MaterialTheme.typography.labelLarge)
 			}
 		}
-		if (withdraw) {
-			TextButton(onClick = ask.onWithdraw, enabled = !ask.working) { Text(stringResource(Res.string.action_withdraw)) }
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			// The live node is always there; what it says folds in and out inside it, so a line arriving late (the
+			// wishlist read, a decision) fades in and is a change TalkBack speaks.
+			Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
+				Fold(visible = lines.isNotEmpty()) {
+					Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+						said.forEach { line ->
+							Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+						}
+					}
+				}
+			}
+			Fold(visible = ask.state.withdraw) {
+				TextButton(onClick = ask.onWithdraw, enabled = !ask.working) { Text(stringResource(Res.string.action_withdraw)) }
+			}
 		}
 	}
 }
@@ -492,6 +494,11 @@ private fun GapAskLine(ask: GapBoxAsk) {
 /** Clips on the gaps box's missing tracks (gaps and clips, 2026-11-17); null where clips are not offered. */
 class GapBoxClips(
 	val state: ClipState,
+	/**
+	 * The lengths' read has settled (`ClipRows.ready`): until then each row keeps its control's place, empty, and
+	 * Play clips waits, so no clip goes without its length; then they fade in (fix round 1, finding 5).
+	 */
+	val ready: Boolean,
 	val progress: StateFlow<Float>,
 	/** The rows the clips play ([gapClipKey]), in their order: a row is its index here. */
 	val keys: List<String>,
@@ -504,6 +511,7 @@ private fun MissingTracks(tracks: List<LbGapTrack>, clips: GapBoxClips?) {
 	// B-071: a multi-disc gap numbers its rows "2-1", because the positions alone repeat.
 	val showDisc = gapShowsDisc(tracks)
 	val numberWidth = if (showDisc) 40.dp else 28.dp
+	val motion = rememberFoldMotion()
 	// The clip control's 48 dp node carries its own room at the end.
 	Column(Modifier.padding(start = 16.dp, end = if (clips != null) 4.dp else 16.dp, top = 4.dp, bottom = 4.dp)) {
 		tracks.forEach { track ->
@@ -540,11 +548,19 @@ private fun MissingTracks(tracks: List<LbGapTrack>, clips: GapBoxClips?) {
 					modifier = Modifier.padding(start = 8.dp)
 				)
 				if (clips != null && phase != null) {
-					if (row != null) {
-						ClipControl(phase = phase, progress = clips.progress, title = track.title, onClick = { clips.onClip(row) })
-					} else {
-						// A row the clips have not caught up with yet (a frame, between a poll and its rows).
-						Spacer(Modifier.size(48.dp))
+					// The control's place is kept from the start, so a title does not re-wrap when it arrives; a row the
+					// clips have not caught up with yet (a frame, between a poll and its rows) keeps it empty.
+					Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+						// The plain one, not the row's scoped overload (this Box sits in the row).
+						androidx.compose.animation.AnimatedVisibility(
+							visible = clips.ready && row != null,
+							enter = fadeIn(motion.effects()),
+							exit = fadeOut(motion.effects())
+						) {
+							row?.let { r ->
+								ClipControl(phase = phase, progress = clips.progress, title = track.title, onClick = { clips.onClip(r) })
+							}
+						}
 					}
 				}
 			}

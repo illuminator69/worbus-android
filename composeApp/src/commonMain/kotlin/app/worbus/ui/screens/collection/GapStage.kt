@@ -8,6 +8,8 @@ import app.worbus.domain.manager.LbGapSource
 import app.worbus.domain.manager.LbGapTrack
 import app.worbus.domain.manager.LbWishlistItem
 import app.worbus.domain.manager.WishlistState
+import app.worbus.domain.manager.WishlistWrite
+import app.worbus.domain.manager.WISHLIST_NO_GAPS
 import app.worbus.domain.manager.wishlistShownState
 import app.worbus.domain.manager.gapReason
 import app.worbus.ui.screens.external.RequestStep
@@ -359,15 +361,19 @@ data class GapAskInput(
 )
 
 /**
- * The gaps box's ask for a non-admin (the desktop's D2 states), or null where the box stays as it is today: an
- * admin (Fill gaps), the user not yet known, a hub that would strip the ask's `kind`, no release group, the
- * wishlist not read. A row for the whole album is not the box's: asking turns it into a gaps row (lb-bot).
+ * The gaps box's ask for a non-admin (the desktop's D2 states); null for an admin (Fill gaps) or before the server
+ * says who the user is. An empty [GapAsk] (nothing offered, nothing said) where no new ask can be made: a hub that
+ * would strip the ask's `kind`, no release group, the wishlist not read, a server that cannot download. A row for
+ * the whole album is not the box's: asking turns it into a gaps row (lb-bot).
  */
 fun gapAsk(input: GapAskInput): GapAsk? {
-	if (input.admin || !input.roleKnown || !input.kindSupported || input.rgid.isBlank() || !input.wishlistRead) return null
+	if (input.admin || !input.roleKnown) return null
+	// Fix round 1 (finding 5): from here on the line is always there, empty while there is nothing to say.
+	if (input.rgid.isBlank() || !input.wishlistRead) return GapAsk()
 	val row = input.row?.takeIf { it.isGaps && it.rgid == input.rgid }
-	// Asked where an admin would have Fill gaps: a server that cannot download offers neither.
-	if (row == null) return if (input.serverDownloadsOn) GapAsk(askOffered = true) else null
+	// Asked where an admin would have Fill gaps: a server that cannot download offers neither. Only a NEW ask needs
+	// the hub's wishlistKind (Ruling 3; fix round 1, finding 2): one already made keeps its line over a reconnect.
+	if (row == null) return if (input.serverDownloadsOn && input.kindSupported) GapAsk(askOffered = true) else GapAsk()
 	val own = row.mine
 	return when (wishlistShownState(row, input.asksNeedApproval)) {
 		WishlistState.ASKED -> GapAsk(sentence = GapAskSentence.ASKED, withdraw = own)
@@ -377,4 +383,14 @@ fun gapAsk(input: GapAskInput): GapAsk? {
 		)
 		WishlistState.DECLINED -> GapAsk(declined = true, note = if (own) row.note else "", withdraw = own)
 	}
+}
+
+/**
+ * Fix round 1 (finding 4): after a refused gaps ask whose gap was read again ([after]), the refusal the box says.
+ * lb-bot's `no_gaps` while the re-read still lists tracks to fetch is the two disagreeing: "Couldn't change the
+ * wishlist just now. Try again." (an empty refusal). Otherwise nothing: the box shows what is so.
+ */
+fun gapAskRefusalAfterReread(write: WishlistWrite, after: LbGap?): WishlistWrite.Refused? {
+	val noGaps = write is WishlistWrite.Refused && write.code == WISHLIST_NO_GAPS
+	return if (noGaps && after != null && gapTracksToFetch(after).isNotEmpty()) WishlistWrite.Refused(0, "", "") else null
 }

@@ -58,7 +58,8 @@ fun wishlistRowActions(
 	canDecide: Boolean,
 	asksNeedApproval: Boolean
 ): List<WishlistRowAction> {
-	val find = if (admin && canDownload) listOf(WishlistRowAction.FIND) else emptyList()
+	// Ruling 8 (gaps and clips): a gaps row is filled through the gap fill; Find sources would fetch the whole album.
+	val find = if (admin && canDownload && !row.isGaps) listOf(WishlistRowAction.FIND) else emptyList()
 	if (row.fromBeforeAsks) return find + WishlistRowAction.REMOVE
 	if (!admin) return if (row.mine) listOf(WishlistRowAction.WITHDRAW) else emptyList()
 	val decide = if (canDecide) listOf(WishlistRowAction.APPROVE, WishlistRowAction.DECLINE) else emptyList()
