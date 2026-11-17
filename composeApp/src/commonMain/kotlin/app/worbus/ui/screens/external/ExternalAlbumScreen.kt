@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import kotlinx.coroutines.flow.StateFlow
 import worbus.composeapp.generated.resources.clip_could_not_check
@@ -702,11 +703,11 @@ private fun ExternalClipRow(
 	// Kept while the line folds away, so it does not empty first.
 	var said by remember { mutableStateOf(outcome) }
 	if (outcome != null) said = outcome
-	// Review finding 1 (the asks lane's Ruling 24): what TalkBack hears is one always-composed, polite
-	// live region, the row's title and, after a tap, what came of it. It changes while a clip loads (back
-	// to the title alone), so a retry that ends the same way is announced again. The visible line folds.
+	// Review finding 1 (the asks lane's Ruling 24) and Ruling 20 R1: what TalkBack is told is one
+	// always-composed, polite live node holding the outcome alone, "" with none. It empties while a clip
+	// loads, so a retry that ends the same way is announced again, and an outcome clearing (another row,
+	// Play clips, a reset) says nothing. The row's title is its own text, read as any row's.
 	val outcomeText = outcome?.let { stringResource(it) }
-	val live = if (outcomeText != null) "${track.title}: $outcomeText" else track.title
 	SegmentedListItem(
 		modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.5.dp),
 		contentPadding = SongRowDefaults.ContentPadding,
@@ -725,18 +726,21 @@ private fun ExternalClipRow(
 			)
 		},
 		content = {
-			Column(
-				Modifier.clearAndSetSemantics {
-					contentDescription = live
-					liveRegion = LiveRegionMode.Polite
-				}
-			) {
+			Column {
 				Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
 				Fold(visible = outcome != null) {
 					said?.let { line ->
-						Text(stringResource(line), style = MaterialTheme.typography.bodySmall)
+						// Silent: the live node below says it, once.
+						Text(stringResource(line), style = MaterialTheme.typography.bodySmall, modifier = Modifier.clearAndSetSemantics {})
 					}
 				}
+				// One dp tall so it has bounds to be announced from; nothing is drawn.
+				Box(
+					Modifier.fillMaxWidth().height(1.dp).semantics {
+						liveRegion = LiveRegionMode.Polite
+						contentDescription = outcomeText.orEmpty()
+					}
+				)
 			}
 		},
 		trailingContent = {

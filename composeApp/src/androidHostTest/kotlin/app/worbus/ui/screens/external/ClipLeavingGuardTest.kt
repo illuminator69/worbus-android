@@ -2,6 +2,7 @@ package app.worbus.ui.screens.external
 
 import app.worbus.sourceFile
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /*
@@ -65,14 +66,27 @@ class ClipLeavingGuardTest {
 
 	@Test
 	fun theOutcomeLineIsAnAlwaysComposedLiveRegion() {
-		// Review finding 1 (the asks lane's Ruling 24): a live region that appears is not announced.
+		// Review finding 1 (the asks lane's Ruling 24), and Ruling 20 R1: TalkBack hears one always-composed,
+		// polite live node holding the outcome alone, "" with none, so an outcome clearing (another row, Play
+		// clips, a reset) says nothing; the row's own text stays readable as it was.
 		val row = screen.substringAfter("private fun ExternalClipRow(").substringBefore("/** The request box's place")
-		val live = row.indexOf("liveRegion = LiveRegionMode.Polite")
 		val fold = row.indexOf("Fold(")
-		assertTrue(live >= 0 && fold >= 0, "the row has a live region and a fold")
-		assertTrue("clearAndSetSemantics" in row, "the visible line is not read twice")
-		// The live region is not inside the fold's content.
-		val foldBody = row.substring(fold)
-		assertTrue("liveRegion" !in foldBody.substringBefore("trailingContent"), "the live region sits outside the Fold")
+		assertTrue(fold >= 0, "the visible line folds")
+		val live = Regex("""semantics \{\s*liveRegion = LiveRegionMode\.Polite\s*contentDescription = outcomeText\.orEmpty\(\)""").find(row)
+		assertTrue(live != null, "a live node holds the outcome alone, or \"\"")
+		assertTrue(live!!.range.first > fold && "liveRegion" !in row.substring(fold, live.range.first), "the live node sits after the Fold, not in it")
+		assertTrue("\${track.title}: " !in row, "the title is not in the live text")
+		assertTrue(Regex("""Text\(track\.title""").containsMatchIn(row), "the title is the row's own text")
+		// The visible outcome line is not read a second time beside the live node.
+		assertTrue("clearAndSetSemantics {}" in row.substring(fold), "the folded line is silent")
+	}
+
+	@Test
+	fun theViewModelResetsOnPositionAndTitleOnly() {
+		// Ruling 20 R2: a revalidated tracklist that only gains durations must not stop a playing clip.
+		val vm = text("src/commonMain/kotlin/app/worbus/ui/screens/external/viewmodels/ExternalAlbumViewModel.kt")
+		val reset = Regex("""_state\.map \{ (.+?) \}\.distinctUntilChanged\(\)\.drop\(1\)\.collect \{ clips\.reset\(\) \}""").find(vm)
+		assertTrue(reset != null, "the reset collector is there")
+		assertEquals("clipRowsKey(it.tracklist?.tracks.orEmpty())", reset!!.groupValues[1])
 	}
 }

@@ -1443,6 +1443,11 @@ class LbBotManager(
 				val declared = response.contentLength()
 				val type = response.headers[HttpHeaders.ContentType].orEmpty()
 				if ((declared ?: 0) > CLIP_MAX_BYTES) return@execute clipAudioOf(ClipBody.TOO_LARGE, ByteArray(0), type)
+				// Ruling 20 R3: not audio at all; refused before the body is read (clipAudioOf says why).
+				if (!clipTypeIsAudio(type)) {
+					Logger.w("LbBotManager", "GET /lb/clip/audio answered 2xx with $type")
+					return@execute clipAudioOf(ClipBody.WHOLE, ByteArray(0), type)
+				}
 				var end = ClipBodyEnd.COMPLETE
 				val bytes = try {
 					response.bodyAsChannel().readRemaining(CLIP_MAX_BYTES + 1L).readByteArray()

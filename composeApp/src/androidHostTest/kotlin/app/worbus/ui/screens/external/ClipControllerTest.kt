@@ -1,6 +1,8 @@
 package app.worbus.ui.screens.external
 
 import app.worbus.domain.manager.ClipAudio
+import app.worbus.domain.manager.ClipBody
+import app.worbus.domain.manager.clipAudioOf
 import app.worbus.domain.manager.LbBotManager.LbError
 import app.worbus.domain.manager.LbBotManager.LbResult
 import app.worbus.domain.manager.LbClip
@@ -277,6 +279,20 @@ class ClipControllerTest {
 		assertEquals(ClipPhase.COULD_NOT_CHECK, controller.state.value.phase)
 		assertEquals(0, main.pauses)
 		assertEquals(0, main.resumes)
+	}
+
+	@Test
+	fun anAnswerThatIsNotAudioSaysSoWithTheMusicUntouched() {
+		// Ruling 20 R3: refused at the fetch, so there is no pause, no focus asked and no start deadline.
+		controller.tap(2)
+		source.found("C", "dz:3")
+		source.audios.getOrPut("dz:3") { CompletableDeferred() }
+			.complete(clipAudioOf(ClipBody.WHOLE, ByteArray(100) { 1 }, "application/json"))
+		assertEquals(ClipPhase.FAILED, controller.state.value.phase)
+		assertEquals(2, controller.state.value.row)
+		assertEquals(0, main.pauses)
+		assertEquals(0, player.focusAsks)
+		assertTrue(player.played.isEmpty())
 	}
 
 	@Test

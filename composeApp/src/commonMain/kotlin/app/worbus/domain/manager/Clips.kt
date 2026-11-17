@@ -129,9 +129,21 @@ fun clipBodyRead(declaredLength: Long?, received: Long, end: ClipBodyEnd): ClipB
 	}
 }
 
+/**
+ * Whether a 2xx clip answer's `Content-Type` can be a clip: an `audio/` type, or none at all (lb-bot always says
+ * `audio/mpeg`; a proxy that drops the header is not a reason to refuse). JSON or an HTML error page served
+ * with a 200 is not a clip (Ruling 20 R3): it is refused at the fetch, before the main player is paused.
+ */
+fun clipTypeIsAudio(contentType: String): Boolean {
+	val type = contentType.substringBefore(';').trim().lowercase()
+	return type.isEmpty() || type.startsWith("audio/")
+}
+
 /** [clipBodyRead]'s verdict as the audio route's answer. [contentType] is the response's header. */
 fun clipAudioOf(body: ClipBody, bytes: ByteArray, contentType: String): LbResult<ClipAudio> = when (body) {
-	ClipBody.WHOLE -> LbResult.Ok(ClipAudio(bytes, contentType.substringBefore(';').trim().ifBlank { "audio/mpeg" }))
+	ClipBody.WHOLE ->
+		if (!clipTypeIsAudio(contentType)) LbResult.Failed(clipUnplayable("not audio: ${contentType.substringBefore(';').trim()}"))
+		else LbResult.Ok(ClipAudio(bytes, contentType.substringBefore(';').trim().ifBlank { "audio/mpeg" }))
 	ClipBody.TOO_LARGE -> LbResult.Failed(clipUnplayable("too large"))
 	ClipBody.TRUNCATED -> LbResult.Failed(clipUnplayable("cut short"))
 	ClipBody.STALLED -> LbResult.Failed(LbError.Unreachable("clip body stalled"))

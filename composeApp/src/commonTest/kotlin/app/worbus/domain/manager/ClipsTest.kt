@@ -167,4 +167,16 @@ class ClipsTest {
 		assertFalse(clipTooShort(loadedMs = null, findSeconds = 30.0))
 		assertFalse(clipTooShort(loadedMs = 1_000, findSeconds = 0.0))
 	}
+
+	@Test
+	fun a2xxThatIsNotAudioCannotBePlayed() {
+		// Ruling 20 R3: the hub's JSON (or an HTML error page) served with a 200 is not a clip: it fails at the
+		// fetch, so the main player is never paused for it and the row does not wait for the start deadline.
+		for (type in listOf("application/json", "text/html; charset=utf-8", "application/octet-stream")) {
+			assertEquals(ClipOutcome.FAILED, clipOutcome(found, clipAudioOf(ClipBody.WHOLE, ByteArray(3) { 1 }, type)), type)
+		}
+		for (type in listOf("audio/mpeg", "audio/mpeg; charset=binary", "AUDIO/MPEG", "")) {
+			assertEquals(ClipOutcome.PLAY, clipOutcome(found, clipAudioOf(ClipBody.WHOLE, ByteArray(3) { 1 }, type)), "'$type'")
+		}
+	}
 }
