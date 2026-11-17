@@ -44,6 +44,7 @@ class AdminOnlyRequestGuardTest {
 		// Three writes and no other: the write's reducer, the read, and (A3) the drop on a reader change.
 		assertEquals(3, Regex("""copy\(wishlist = """).findAll(vm).count(), "the write's reducer, the read and the drop, nothing else")
 		assertTrue("updateRequest { it.copy(wishlist = null) }" in vm)
-		assertTrue("updateRequest { it.copy(wishlist = AlbumWishlist(read, it.wishlist?.refusal)) }" in vm)
+		// Fix round 1 (finding 4): an answered read clears the last refusal.
+		assertTrue("updateRequest { it.copy(wishlist = AlbumWishlist(read)) }" in vm)
 	}
 }

@@ -59,14 +59,13 @@ sealed interface WishlistWrite {
 	 * `wishlist_decide_failed` (503), `not_found` (404 on decide), `bad_decision`, `wishlist_add_failed`, or the
 	 * hub's `{"busy": true}` 503 with no code. Shown in lb-bot's words; nothing is written to the list.
 	 */
-	data class Refused(val status: Int, val code: String, val message: String) : WishlistWrite {
-		val isAsksLimit: Boolean get() = code == "asks_limit"
+	data class Refused(val status: Int, val code: String, val message: String) : WishlistWrite
 
-		/** Nothing changed and the same tap may work in a moment: lb-bot's fault on decide, or the hub's busy. */
-		val tryAgain: Boolean get() = code == "wishlist_decide_failed" || (status == 503 && code.isBlank())
-	}
-
-	/** No answer, a hub without the route, or a refusal about who asks (its gate goes, [LbRefusal]). */
+	/**
+	 * A refusal about who asks (its gate goes, silently: [LbRefusal]) or no hub at all. Everything else that got no
+	 * answer (no network, the hub's 502 / 504, a bare 404 from a hub without the route) is a [Refused] with no words,
+	 * said as "Couldn't change the wishlist just now. Try again." (fix round 1, review finding 2).
+	 */
 	data class Failed(val error: LbBotManager.LbError) : WishlistWrite
 }
 
@@ -77,7 +76,8 @@ fun wishlistWriteOf(result: LbBotManager.LbResult<LbWishlistWriteAnswer>): Wishl
 		else WishlistWrite.Refused(200, "", result.value.error)
 	is LbBotManager.LbResult.Failed -> when (val e = result.error) {
 		is LbBotManager.LbError.Rejected -> WishlistWrite.Refused(e.status, e.code, e.message)
-		else -> WishlistWrite.Failed(e)
+		is LbBotManager.LbError.AccessRefused, LbBotManager.LbError.NotConfigured -> WishlistWrite.Failed(e)
+		else -> WishlistWrite.Refused(0, "", "")
 	}
 }
 
@@ -102,6 +102,17 @@ fun wishlistAfterWrite(previous: LbWishlist?, write: WishlistWrite): LbWishlist?
 }
 
 enum class WishlistDecision(val wire: String) { APPROVE("approve"), DECLINE("decline") }
+
+/**
+ * Decide's own reading of a 404: with lb-bot's `not_found` the row is gone (another admin removed it), lb-bot's
+ * refusal in its words; null for every other answer, which goes the general way (a bare 404 is a hub without the
+ * route). The general reading turns every 404 into `RouteUnknown`, which said nothing (review finding 9).
+ */
+fun wishlistDecideFailureOf(status: Int, raw: String): LbBotManager.LbError.Rejected? {
+	if (status != 404) return null
+	val rejected = lbFailureOf(400, raw) as? LbBotManager.LbError.Rejected ?: return null
+	return if (rejected.code == "not_found") rejected.copy(status = 404) else null
+}
 
 /** At most this many characters of a decline note (lb-bot cuts there too). */
 const val WISHLIST_NOTE_MAX = 500

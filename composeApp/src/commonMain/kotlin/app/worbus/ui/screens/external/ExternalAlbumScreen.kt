@@ -54,6 +54,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
@@ -84,6 +90,7 @@ import worbus.composeapp.generated.resources.request_on_wishlist
 import worbus.composeapp.generated.resources.title_wishlist
 import worbus.composeapp.generated.resources.action_ask_for_album
 import worbus.composeapp.generated.resources.action_withdraw
+import worbus.composeapp.generated.resources.wishlist_label_listed
 import worbus.composeapp.generated.resources.wishlist_label_asked
 import worbus.composeapp.generated.resources.wishlist_label_declined
 import worbus.composeapp.generated.resources.wishlist_saved_off
@@ -540,7 +547,9 @@ private fun ExternalAlbumButtons(
 ) {
 	if (onViewArtist == null && control == null) return
 	Column(modifier = Modifier.padding(horizontal = 31.dp, vertical = 10.dp)) {
+		// Review finding 11: the capsules grow with the font (one height for both), never shrink their words.
 		Row(
+			modifier = Modifier.height(IntrinsicSize.Min),
 			verticalAlignment = Alignment.CenterVertically,
 			horizontalArrangement = Arrangement.spacedBy(8.dp)
 		) {
@@ -549,7 +558,7 @@ private fun ExternalAlbumButtons(
 			)
 			onViewArtist?.let { open ->
 				OutlinedButton(
-					modifier = Modifier.weight(1f).height(44.dp),
+					modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp),
 					onClick = open,
 					shape = ContinuousCapsule,
 					colors = glassColors
@@ -565,7 +574,7 @@ private fun ExternalAlbumButtons(
 			control?.let { c ->
 				val listed = c.label != WishlistLabel.ADD && c.label != WishlistLabel.ASK
 				OutlinedButton(
-					modifier = Modifier.weight(1f).height(44.dp),
+					modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp),
 					onClick = { c.action?.takeIf { c.capsuleActs }?.let(onWishlist) },
 					// A state with nothing to do on a tap is shown, not offered (Withdraw is its own button).
 					enabled = c.capsuleActs,
@@ -579,8 +588,8 @@ private fun ExternalAlbumButtons(
 					)
 					Text(
 						stringResource(wishlistLabelRes(c.label)),
-						maxLines = 1,
-						autoSize = TextAutoSize.StepBased(minFontSize = 1.sp, maxFontSize = 15.sp),
+						maxLines = 2,
+						textAlign = TextAlign.Center,
 						fontFamily = defaultFont(round = 100f)
 					)
 				}
@@ -601,7 +610,11 @@ private fun WishlistLine(control: WishlistControl, refusal: WishlistWrite.Refuse
 		modifier = Modifier.fillMaxWidth().padding(top = 6.dp).animateContentSize(),
 		verticalAlignment = Alignment.CenterVertically
 	) {
-		Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+		// Review finding 4: a refusal is said to TalkBack as it appears (the line stays readable beside the control).
+		Column(
+			Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+			verticalArrangement = Arrangement.spacedBy(2.dp)
+		) {
 			listOfNotNull(refused, sentence, control.note.ifBlank { null }).forEach { line ->
 				Text(
 					line,
@@ -622,6 +635,7 @@ private fun wishlistLabelRes(label: WishlistLabel): StringResource = when (label
 	WishlistLabel.ADD -> Res.string.title_wishlist
 	WishlistLabel.ASK -> Res.string.action_ask_for_album
 	WishlistLabel.ON_WISHLIST -> Res.string.request_on_wishlist
+	WishlistLabel.LISTED -> Res.string.wishlist_label_listed
 	WishlistLabel.ASKED -> Res.string.wishlist_label_asked
 	WishlistLabel.DECLINED -> Res.string.wishlist_label_declined
 }

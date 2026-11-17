@@ -53,11 +53,36 @@ data class WishlistUi(
 	/** Rows with a write in flight: their actions wait. */
 	val busy: Set<String> = emptySet(),
 	/** The admin's folded "Declined" section is open. */
-	val declinedOpen: Boolean = false
+	val declinedOpen: Boolean = false,
+	/** The rows, newest first: sorted once, when [read] is adopted ([adoptWishlistRead]). */
+	val items: List<LbWishlistItem> = emptyList(),
+	/** The last read got no answer: with nothing placed yet the page says so, with a Retry (review finding 5). */
+	val readFailed: Boolean = false
 ) {
-	/** The rows, newest first. */
-	val items: List<LbWishlistItem> get() = read?.wishlist.orEmpty().sortedByDescending { it.addedAt }
 	val asksNeedApproval: Boolean get() = read?.asksNeedApproval == true
+}
+
+/**
+ * The page after one read of lb-bot's list for [reader] (fix round 1). [read] null is a read that got no answer:
+ * whatever is shown stays, placed as it was, and [WishlistUi.readFailed] says so. An answer is placed for the visit
+ * (Ruling 18; [newVisit], a pull, places it afresh and forgets what this page took off), its rows sorted once, and
+ * the last refusal goes: it was about the list before this answer.
+ */
+internal fun adoptWishlistRead(held: WishlistUi, read: LbWishlist?, reader: WishlistReader, newVisit: Boolean): WishlistUi {
+	if (read == null) return held.copy(loading = false, readFailed = true, reader = held.reader ?: reader)
+	val items = read.wishlist.sortedByDescending { it.addedAt }
+	val sections = wishlistSections(items, reader.admin, read.asksNeedApproval)
+	return held.copy(
+		loading = false,
+		supported = true,
+		readFailed = false,
+		read = read,
+		items = items,
+		reader = reader,
+		placement = placeWishlistRows(if (newVisit) null else held.placement, sections),
+		gone = if (newVisit) emptyMap() else held.gone,
+		notice = null
+	)
 }
 
 /**
@@ -101,7 +126,8 @@ class WishlistViewModel(
 	 * while one is out runs once after it. [newVisit] (a pull) places the rows afresh and forgets what this page took off.
 	 */
 	fun load(newVisit: Boolean = false): Job {
-		if (newVisit) _state.update { it.copy(placement = null, gone = emptyMap(), notice = null) }
+		// Review finding 1: a pull keeps the rows on screen until lb-bot answers, then places them afresh.
+		if (newVisit) placeAfresh = true
 		loadJob?.takeIf { it.isActive }?.let {
 			again = true
 			return it
@@ -126,17 +152,16 @@ class WishlistViewModel(
 					again = true
 					continue
 				}
-				_state.update { held -> adopt(held.copy(loading = false, supported = true), read ?: held.read, key.first) }
+				val fresh = placeAfresh
+				_state.update { held -> adoptWishlistRead(held, read, key.first, fresh) }
+				if (read != null) placeAfresh = false
 			} while (again)
 		}.also { loadJob = it }
 	}
 
-	/** [held] showing [read], placed for this visit (Ruling 18). */
-	private fun adopt(held: WishlistUi, read: LbWishlist?, reader: WishlistReader): WishlistUi {
-		if (read == null) return held.copy(reader = reader)
-		val sections = wishlistSections(read.wishlist.sortedByDescending { it.addedAt }, reader.admin, read.asksNeedApproval)
-		return held.copy(read = read, reader = reader, placement = placeWishlistRows(held.placement, sections))
-	}
+	/** A pull (or a reader change) asked for the rows to be placed afresh by the next answered read. */
+	@Volatile
+	private var placeAfresh = false
 
 	/** Remove (an admin, or an older lb-bot) or withdraw (a non-admin's own row). */
 	fun remove(rgid: String, withdraw: Boolean = false) {
@@ -181,7 +206,7 @@ class WishlistViewModel(
 						lbBotManager.wishlistReadKey() != key -> settled
 						write is WishlistWrite.Refused -> settled.copy(notice = WishlistNotice.Refused(write.message))
 						write is WishlistWrite.Done ->
-							onDone(adopt(settled, wishlistAfterWrite(held.read, write), key.first), write.answer)
+							onDone(adoptWishlistRead(settled, wishlistAfterWrite(held.read, write), key.first, false), write.answer)
 						else -> settled
 					}
 				}

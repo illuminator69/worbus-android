@@ -50,6 +50,11 @@ class WishlistCopyTest {
 			"wishlist_sentence_wanted" to "On the list. The server is looking for it.",
 			"wishlist_label_declined" to "Declined",
 			"action_withdraw" to "Withdraw",
+			// Review finding 9: the admin's three words; finding 8: somebody else's row.
+			"wishlist_section_asked" to "Asked for",
+			"action_approve" to "Approve",
+			"action_decline" to "Decline",
+			"wishlist_label_listed" to "On the wishlist",
 			"request_admin_only" to "Only an admin of this server can get albums.",
 			"wishlist_saved_off" to "Saved for when your server can get albums"
 		)

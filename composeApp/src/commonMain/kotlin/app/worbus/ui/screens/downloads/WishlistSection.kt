@@ -27,6 +27,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +48,11 @@ import worbus.composeapp.generated.resources.action_approve
 import worbus.composeapp.generated.resources.action_cancel
 import worbus.composeapp.generated.resources.action_decline
 import worbus.composeapp.generated.resources.action_find_sources
+import worbus.composeapp.generated.resources.action_retry
+import worbus.composeapp.generated.resources.wishlist_read_failed
+import worbus.composeapp.generated.resources.wishlist_stale_state
+import worbus.composeapp.generated.resources.wishlist_declined_show_label
+import worbus.composeapp.generated.resources.wishlist_declined_hide_label
 import worbus.composeapp.generated.resources.action_remove_from_wishlist
 import worbus.composeapp.generated.resources.action_withdraw
 import worbus.composeapp.generated.resources.count_days_ago
@@ -158,12 +169,31 @@ internal fun LazyListScope.wishlistSection(
 	canDecide: Boolean = false,
 	onDecide: (LbWishlistItem, WishlistDecision, String) -> Unit = { _, _, _ -> },
 	onFindSources: (LbWishlistItem) -> Unit = {},
-	onToggleDeclined: () -> Unit = {}
+	onToggleDeclined: () -> Unit = {},
+	/** Read the list again: the Retry of a first read that got no answer. */
+	onRetry: () -> Unit = {}
 ) {
 	val placement = state.placement
 	when {
 		// Waiting rows where the list will be (the UI rule: a slow read gets a skeleton).
-		state.loading && placement == null -> rowPlaceholders("wishlist", height = 66.dp)
+		state.loading && placement == null && !state.readFailed -> rowPlaceholders("wishlist", height = 66.dp)
+
+		// Review finding 5: a first read that got no answer is not an empty wishlist.
+		placement == null && state.readFailed && state.supported -> item(key = "read-failed") {
+			Column(
+				modifier = Modifier.fillMaxWidth().padding(vertical = 64.dp),
+				horizontalAlignment = Alignment.CenterHorizontally
+			) {
+				ContentUnavailable(
+					modifier = Modifier.fillMaxWidth(),
+					icon = Icons.Outlined.LibraryAdd,
+					label = stringResource(Res.string.wishlist_read_failed)
+				)
+				TextButton(onClick = onRetry, enabled = !state.loading) {
+					Text(stringResource(Res.string.action_retry))
+				}
+			}
+		}
 
 		// lb-bot absent or too old for the route. Says which, rather than
 		// showing an empty list that looks like "you want nothing".
@@ -198,7 +228,9 @@ internal fun LazyListScope.wishlistSection(
 						},
 						style = MaterialTheme.typography.bodyMedium,
 						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						// Review finding 4: said to TalkBack as it appears.
 						modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 8.dp).then(animatedItem())
+							.semantics { liveRegion = LiveRegionMode.Polite }
 					)
 				}
 			}
@@ -235,7 +267,11 @@ internal fun LazyListScope.wishlistSection(
 						count = declined.count { it is WishlistShownRow.Row },
 						modifier = animatedItem()
 					) {
-						TextButton(onClick = onToggleDeclined) {
+						// Review finding 11: the button says what it shows or hides, not "Show" alone.
+						val foldLabel = stringResource(
+							if (state.declinedOpen) Res.string.wishlist_declined_hide_label else Res.string.wishlist_declined_show_label
+						)
+						TextButton(onClick = onToggleDeclined, modifier = Modifier.semantics { contentDescription = foldLabel }) {
 							Text(stringResource(if (state.declinedOpen) Res.string.wishlist_declined_hide else Res.string.wishlist_declined_show))
 						}
 					}
@@ -396,8 +432,10 @@ private fun WishlistRow(
 	val preferenceManager = koinInject<PreferenceManager>()
 	val dismissState = rememberSwipeToDismissBoxState()
 	val coroutines = rememberCoroutineScope()
-	var sheetOpen by remember { mutableStateOf(false) }
-	var declining by remember { mutableStateOf(false) }
+	// Review finding 6: a rotation recreates the activity; the sheet and the Decline dialog (its note too) stay.
+	var sheetOpen by rememberSaveable { mutableStateOf(false) }
+	var declining by rememberSaveable { mutableStateOf(false) }
+	val staleWords = stringResource(Res.string.wishlist_stale_state)
 	val busy = item.rgid in scope.state.busy
 	val takeOff = actions.firstOrNull { it == WishlistRowAction.REMOVE || it == WishlistRowAction.WITHDRAW }
 	val shapes: ListItemShapes = segmentedShapes(
@@ -410,7 +448,10 @@ private fun WishlistRow(
 	val note = item.note.takeIf { state == WishlistState.DECLINED && (scope.admin || item.mine) }.orEmpty()
 
 	SwipeToDismissBox(
-		modifier = modifier.then(if (stale) Modifier.alpha(0.5f) else Modifier),
+		// Review finding 11: dimmed, and said so to TalkBack.
+		modifier = modifier.then(
+			if (stale) Modifier.alpha(0.5f).semantics { stateDescription = staleWords } else Modifier
+		),
 		state = dismissState,
 		// The swipe takes the row off only where it may be taken off (lb-bot answers anyone else `not_yours`).
 		gesturesEnabled = takeOff != null && !busy,

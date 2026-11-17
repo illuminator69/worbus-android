@@ -26,6 +26,9 @@ enum class WishlistLabel {
 	/** "On your wishlist". */
 	ON_WISHLIST,
 
+	/** "On the wishlist": a non-admin's view of a row that is not theirs (review finding 8, the desktop's words). */
+	LISTED,
+
 	/** "Asked". */
 	ASKED,
 
@@ -92,7 +95,7 @@ fun wishlistControl(
 		WishlistState.ASKED -> WishlistControl(WishlistLabel.ASKED, own, WishlistSentence.ASKED)
 		WishlistState.DECLINED -> WishlistControl(WishlistLabel.DECLINED, own, note = if (item.mine) item.note else "")
 		WishlistState.WANTED -> WishlistControl(
-			WishlistLabel.ON_WISHLIST,
+			if (item.mine) WishlistLabel.ON_WISHLIST else WishlistLabel.LISTED,
 			own,
 			if (downloadsOn) WishlistSentence.WANTED else WishlistSentence.SAVED_OFF
 		)

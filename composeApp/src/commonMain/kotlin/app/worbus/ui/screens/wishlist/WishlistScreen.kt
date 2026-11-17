@@ -106,7 +106,8 @@ fun WishlistScreen() {
 						// The tap is the consent for the one source search (P4's rule); on an ask it counts as approval.
 						backStack.add(Screen.ExternalAlbum(rgid = item.rgid, artistName = item.artist, title = item.title, findSources = true))
 					},
-					onToggleDeclined = viewModel::toggleDeclined
+					onToggleDeclined = viewModel::toggleDeclined,
+					onRetry = { viewModel.load() }
 				)
 			}
 		}

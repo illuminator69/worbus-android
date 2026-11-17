@@ -2199,13 +2199,19 @@ true of invented *album art*, and not of an icon naming the kind.
   allows. No Approve or Decline on a hub without `POST /lb/wishlist/decide` (`supportsAsks`). Approval off, an ask
   reads as a wanted row; a row with no `state` is an lb-bot from before asks and keeps today's Remove for everyone.
   **Rows keep their places for the visit** (`placeWishlistRows`): one that arrives goes to the end of its section,
-  one this page took off says Removed or Withdrawn in its place, one gone elsewhere stays dimmed with no actions; a
-  pull is a new visit. **lb-bot's `wishlistChanged` notice** (a `library` frame naming nothing) bumps
+  one this page took off says Removed or Withdrawn in its place, one gone elsewhere stays dimmed with no actions (and
+  says "No longer on the list" to TalkBack); a pull is a new visit, but the rows stay on screen until lb-bot answers
+  and are placed afresh then (`adoptWishlistRead`, `WishlistPageStateTest`). A first read that gets no answer says
+  "Couldn't read the wishlist." with Retry, never "Nothing on the wishlist". **A write that gets no answer** (no
+  network, the hub's 502 / 504, a bare 404 from a hub without the route) is said as "Couldn't change the wishlist just
+  now. Try again." on both surfaces (`wishlistWriteOf`); only a refusal about who asks stays silent. A refusal is an
+  inline line with a polite live region (it stays readable beside the control, where a snackbar would go), and an
+  answered read or write clears it. Decide's 404 `not_found` is lb-bot's (`wishlistDecideFailureOf`). **lb-bot's `wishlistChanged` notice** (a `library` frame naming nothing) bumps
   `LbBotManager.wishlistRevision` and asks an admin's To fix counts, and nothing else (`libraryEventIsWishlistOnly`:
   no library bump, no stale mark, no override re-read, `frameRereadsOverrideLists(type, event)`); the Wishlist page,
   Source history's chip and the album page re-read on it. **The answer is who-shaped and never shared**: both readers
-  drop it when `wishlistReader` (admin, known, account) changes and drop a read that left for another
-  (`wishlistReadKey`, which also names the hub); nothing caches it.
+  drop it when `wishlistReader` (admin, known, account) changes and drop a read or a write that left for another
+  (`wishlistReadKey`, which also names the hub); nothing caches it. On the album page the read asked last wins.
   **To fix counts the asks** (Task A4, as the desktop): `libraryToFixCount` is imports + asks (`counts.asks`, absent
   is 0) + folders while downloading is on, the asks in either mode; the headline names them ("6 to fix: 1 import,
   3 albums asked for, 2 downloaded folders to file", `toFixParts`) and an "Albums asked for" row opens the wishlist.

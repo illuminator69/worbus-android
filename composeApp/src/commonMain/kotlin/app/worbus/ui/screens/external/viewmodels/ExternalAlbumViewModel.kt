@@ -763,14 +763,21 @@ class ExternalAlbumViewModel(
 	private fun loadWishlisted() {
 		if (!lbBotManager.isConfigured || !lbBotManager.supportsWishlist) return
 		wishlistAsked = true
+		val asked = ++wishlistReadSeq
 		viewModelScope.launch {
 			val key = lbBotManager.wishlistReadKey()
 			val read = lbBotManager.wishlistRead() ?: return@launch
+			// Review finding 12: of two reads, the one asked last wins, whichever lands last.
+			if (asked != wishlistReadSeq) return@launch
 			// Read for someone else (the account or the role moved while it was out): the reader change re-reads.
 			if (lbBotManager.wishlistReadKey() != key) return@launch
-			updateRequest { it.copy(wishlist = AlbumWishlist(read, it.wishlist?.refusal)) }
+			// Review finding 4: an answered read clears the last refusal (it was about the list before it).
+			updateRequest { it.copy(wishlist = AlbumWishlist(read)) }
 		}
 	}
+
+	/** The newest wishlist read asked (review finding 12). Main thread only, like [loadWishlisted]. */
+	private var wishlistReadSeq = 0
 
 	/** The page has asked for the wishlist once (it does when the album resolves); from then on it follows it. */
 	@Volatile
@@ -807,11 +814,13 @@ class ExternalAlbumViewModel(
 		val album = releaseTitle()
 		viewModelScope.launch {
 			withContext(NonCancellable) {
+				val key = lbBotManager.wishlistReadKey()
 				val write = when (action) {
 					WishlistAction.ADD, WishlistAction.ASK -> lbBotManager.wishlistAdd(rgid, artist, album)
 					WishlistAction.REMOVE, WishlistAction.WITHDRAW -> lbBotManager.wishlistRemove(rgid)
 				}
-				updateRequest { it.copy(wishlist = albumWishlistAfter(it.wishlist ?: held, write)) }
+				// Review finding 3: an answer for another account or role is not this page's (the reader change re-reads).
+				if (lbBotManager.wishlistReadKey() == key) updateRequest { it.copy(wishlist = albumWishlistAfter(it.wishlist ?: held, write)) }
 				wishlistBusy = false
 			}
 		}

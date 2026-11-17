@@ -2975,9 +2975,7 @@ class LbBotManager(
 				"/lb/wishlist/decide",
 				wishlistDecideRequest(rgid, decision, note),
 				failure = { status, path, raw ->
-					val rejected = lbFailureOf(if (status == 404) 400 else status, raw) as? LbError.Rejected
-					if (status == 404 && rejected?.code == "not_found") LbResult.Failed(rejected.copy(status = 404))
-					else failureFor(status, path, raw)
+					wishlistDecideFailureOf(status, raw)?.let { LbResult.Failed(it) } ?: failureFor(status, path, raw)
 				}
 			)
 		)

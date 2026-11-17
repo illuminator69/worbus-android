@@ -307,7 +307,8 @@ fun SourceHistoryScreen(initial: SourceHistorySection = SourceHistorySection.Req
 							onFindSources = { item ->
 								backStack.add(Screen.ExternalAlbum(rgid = item.rgid, artistName = item.artist, title = item.title, findSources = true))
 							},
-							onToggleDeclined = wishlistViewModel::toggleDeclined
+							onToggleDeclined = wishlistViewModel::toggleDeclined,
+							onRetry = { wishlistViewModel.load() }
 						)
 					}
 				}

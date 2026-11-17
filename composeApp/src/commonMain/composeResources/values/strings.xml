@@ -1487,6 +1487,11 @@
 	<string name="wishlist_gone_removed">Removed</string>
 	<string name="wishlist_gone_withdrawn">Withdrawn</string>
 	<string name="wishlist_row_actions">Wishlist actions</string>
+	<string name="wishlist_label_listed">On the wishlist</string>
+	<string name="wishlist_read_failed">Couldn't read the wishlist.</string>
+	<string name="wishlist_stale_state">No longer on the list</string>
+	<string name="wishlist_declined_show_label">Show declined albums</string>
+	<string name="wishlist_declined_hide_label">Hide declined albums</string>
 	<string name="wishlist_saved_off">Saved for when your server can get albums</string>
 	<string name="info_wishlist_empty_hint_off">Add an album from its page and it waits here. Worbus looks for it once your server is set up to get albums.</string>
 	<string name="home_index_title">Indexing your library</string>

@@ -41,8 +41,9 @@ class WishlistControlTest {
 			WishlistControl(WishlistLabel.ON_WISHLIST, WishlistAction.WITHDRAW, WishlistSentence.WANTED),
 			control(row(mine = true), asker)
 		)
+		// Review finding 8: somebody else's row is "On the wishlist", not "On your wishlist" (the desktop's words).
 		assertEquals(
-			WishlistControl(WishlistLabel.ON_WISHLIST, null, WishlistSentence.WANTED),
+			WishlistControl(WishlistLabel.LISTED, null, WishlistSentence.WANTED),
 			control(row(), asker)
 		)
 		assertEquals(
@@ -129,6 +130,18 @@ class WishlistControlTest {
 		assertEquals(WishlistLabel.ASKED, control(after.entry("rg-1"), asker).label)
 		// A write that never got an answer changes nothing at all.
 		assertSame(refused, albumWishlistAfter(refused, WishlistWrite.Failed(LbBotManager.LbError.Unreachable(""))))
+	}
+
+	/** Review finding 2: an add that got no answer keeps the control asking and says "try again" (a blank message). */
+	@Test
+	fun anAddWithNoAnswerSaysTryAgain() {
+		val write = app.worbus.domain.manager.wishlistWriteOf(
+			LbBotManager.LbResult.Failed(LbBotManager.LbError.Unreachable("timeout"))
+		)
+		val after = albumWishlistAfter(before, write)
+		assertSame(before.read, after.read)
+		assertEquals("", after.refusal?.message, "no words: the page says \"Couldn't change the wishlist just now. Try again.\"")
+		assertEquals(WishlistLabel.ASK, control(after.entry("rg-1"), asker).label)
 	}
 
 	@Test

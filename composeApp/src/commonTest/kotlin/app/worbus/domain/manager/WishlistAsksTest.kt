@@ -107,7 +107,6 @@ class WishlistAsksTest {
 			LbBotManager.LbResult.Failed(lbFailureOf(409, """{"code":"asks_limit","error":"$sentence"}"""))
 		)
 		assertEquals(WishlistWrite.Refused(409, "asks_limit", sentence), write)
-		assertTrue((write as WishlistWrite.Refused).isAsksLimit)
 	}
 
 	@Test
@@ -121,20 +120,42 @@ class WishlistAsksTest {
 		val fault = wishlistWriteOf(
 			LbBotManager.LbResult.Failed(lbFailureOf(503, """{"code":"wishlist_decide_failed","error":"Could not save"}"""))
 		)
-		assertIs<WishlistWrite.Refused>(fault)
-		assertTrue(fault.tryAgain, "a server fault on decide: try again")
-		// The hub's own 503 (no slot) says busy and no code: also try again.
+		assertEquals(WishlistWrite.Refused(503, "wishlist_decide_failed", "Could not save"), fault)
+		// The hub's own 503 (no slot) says busy and no code: a refusal with no words, said as "try again".
 		val busy = wishlistWriteOf(LbBotManager.LbResult.Failed(lbFailureOf(503, """{"busy":true}""")))
-		assertIs<WishlistWrite.Refused>(busy)
-		assertTrue(busy.tryAgain)
-		assertFalse((notYours as WishlistWrite.Refused).tryAgain)
+		assertEquals(WishlistWrite.Refused(503, "", ""), busy)
 	}
 
+	/**
+	 * Review finding 2: a write that got no answer (no network, the hub's 502 / 504, a bare 404 from a hub without the
+	 * route) is said as "try again" (a refusal with no words), never silence. Only a refusal about who asks stays silent:
+	 * its gate goes ([LbRefusal]).
+	 */
 	@Test
-	fun nothingAnsweredIsAFailureNotARefusal() {
-		val write = wishlistWriteOf(LbBotManager.LbResult.Failed(LbBotManager.LbError.Unreachable("timeout")))
-		assertEquals(WishlistWrite.Failed(LbBotManager.LbError.Unreachable("timeout")), write)
-		assertIs<WishlistWrite.Failed>(wishlistWriteOf(LbBotManager.LbResult.Failed(lbFailureOf(404, "{}"))))
+	fun aWriteWithNoAnswerSaysTryAgain() {
+		val noWords = WishlistWrite.Refused(0, "", "")
+		assertEquals(noWords, wishlistWriteOf(LbBotManager.LbResult.Failed(LbBotManager.LbError.Unreachable("timeout"))))
+		assertEquals(noWords, wishlistWriteOf(LbBotManager.LbResult.Failed(lbFailureOf(404, "{}"))))
+		assertEquals(noWords, wishlistWriteOf(LbBotManager.LbResult.Failed(lbFailureOf(502, ""))))
+		val gate = LbBotManager.LbError.AccessRefused(LbRefusal.ADMIN_ONLY)
+		assertEquals(WishlistWrite.Failed(gate), wishlistWriteOf(LbBotManager.LbResult.Failed(gate)))
+		assertEquals(
+			WishlistWrite.Failed(LbBotManager.LbError.NotConfigured),
+			wishlistWriteOf(LbBotManager.LbResult.Failed(LbBotManager.LbError.NotConfigured))
+		)
+	}
+
+	/** Review finding 9: decide's 404 `not_found` is lb-bot's (the row is gone), not a hub without the route. */
+	@Test
+	fun decidesNotFoundIsLbBotsWordsNotAnOldHub() {
+		assertEquals(
+			LbBotManager.LbError.Rejected(404, "Not on the wishlist", "not_found"),
+			wishlistDecideFailureOf(404, """{"code":"not_found","error":"Not on the wishlist"}""")
+		)
+		assertNull(wishlistDecideFailureOf(404, """{"error":"unknown route"}"""), "a bare 404: the general reading")
+		assertNull(wishlistDecideFailureOf(400, """{"code":"bad_decision","error":"x"}"""))
+		val write = wishlistWriteOf(LbBotManager.LbResult.Failed(wishlistDecideFailureOf(404, """{"code":"not_found","error":"Gone"}""")!!))
+		assertEquals(WishlistWrite.Refused(404, "not_found", "Gone"), write)
 	}
 
 	@Test
