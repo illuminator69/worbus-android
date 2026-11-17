@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.dropUnlessResumed
@@ -87,17 +88,28 @@ fun <T> LazyGridScope.horizontalSection(
 	}
 }
 
+/** Post-walk fix B-506: a row's title stops at two lines, ellipsised, at any font scale. */
+const val SECTION_TITLE_MAX_LINES = 2
+
+/** A row's reason line may wrap once; "Popularity among ListenBrainz's listeners, not a recommendation" was cut to one word. */
+const val SECTION_REASON_MAX_LINES = 2
+
+/** The title's share of the grid's line: half beside a "See all", the whole line with nothing beside it (B-506). */
+fun headerTitleSpan(hasAction: Boolean, maxLineSpan: Int): Int = if (hasAction) 1 else maxLineSpan
+
 fun LazyGridScope.header(
 	title: StringResource,
 	vararg formatArgs: Any,
 	destination: NavKey?,
 	active: Boolean
 ) {
-	item(span = { GridItemSpan(1) }) {
+	item(span = { GridItemSpan(headerTitleSpan(active && destination != null, maxLineSpan)) }) {
 		Text(
 			stringResource(title, formatArgs),
 			style = MaterialTheme.typography.titleMediumEmphasized,
 			fontWeight = FontWeight(600),
+			maxLines = SECTION_TITLE_MAX_LINES,
+			overflow = TextOverflow.Ellipsis,
 			modifier = Modifier
 				.heightIn(min = 32.dp)
 				.padding(top = 12.dp, start = 16.dp)

@@ -21,8 +21,12 @@ enum class DiscoverRowId(val wireId: String) {
 	FRESH("fresh"),
 	SIMILAR_ARTISTS("similar-artists"),
 	CHARTS("charts"),
+	/** Discovery stage 2: ListenBrainz's sitewide chart this week, in Discover's stack. */
+	LB_CHARTS("lb-charts"),
 	EDITORIAL("editorial"),
 	LISTENBRAINZ("listenbrainz"),
+	/** Discovery stage 2: the albums the weekly playlists name that the library lacks (primary user only). */
+	WEEKLY_MISSING("weekly-missing"),
 	REDISCOVERY("rediscovery"),
 	MOOD("mood");
 }
@@ -89,10 +93,16 @@ val DISCOVER_ROWS: List<DiscoverRow> = listOf(
 	// editorial selection is what somebody chose — and merging them would leave
 	// neither able to say which it was.
 	DiscoverRow(DiscoverRowId.CHARTS, DiscoverCapability.LbBot("GET /lb/deezer/chart")),
+	// ListenBrainz's own chart: popularity among its listeners, owned by release-group id. Not a
+	// recommendation, and its reason line says so.
+	DiscoverRow(DiscoverRowId.LB_CHARTS, DiscoverCapability.LbBot("GET /lb/charts/listenbrainz")),
 	DiscoverRow(DiscoverRowId.EDITORIAL, DiscoverCapability.LbBot("GET /lb/deezer/editorial")),
 	// Navidrome only: the plugin writes these as ordinary server-side playlists,
 	// so the row is a name filter costing no route, no probe and no lb-bot.
 	DiscoverRow(DiscoverRowId.LISTENBRAINZ, DiscoverCapability.Library),
+	// lb-bot's, not the library's: what the playlist scan found those playlists name and the library
+	// lacks. The primary user's alone (lb-bot refuses anyone else), which `DiscoverViewModel` gates.
+	DiscoverRow(DiscoverRowId.WEEKLY_MISSING, DiscoverCapability.LbBot("GET /lb/playlists/missing")),
 	DiscoverRow(DiscoverRowId.REDISCOVERY, DiscoverCapability.Library),
 	DiscoverRow(DiscoverRowId.MOOD, DiscoverCapability.Clap)
 )

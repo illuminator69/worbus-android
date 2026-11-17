@@ -31,6 +31,9 @@ import app.worbus.domain.manager.LbCachePolicy
 import app.worbus.domain.manager.LbFreshRelease
 import app.worbus.domain.manager.LbBrowseAlbum
 import app.worbus.domain.manager.LbDeezerGenre
+import app.worbus.domain.manager.WeeklyMissing
+import app.worbus.domain.manager.lbChartAlbums
+import app.worbus.domain.manager.weeklyMissingOf
 import app.worbus.domain.manager.PreferenceManager
 import app.worbus.domain.manager.LbSimilarArtist
 import app.worbus.domain.manager.RediscoveryPlaylists
@@ -104,6 +107,10 @@ data class DiscoverUi(
 	/** The user's own stored recipes, straight off the hub. */
 	val mixes: List<Mix> = emptyList(),
 	val charts: List<LbBrowseAlbum> = emptyList(),
+	/** Discovery stage 2: ListenBrainz's chart this week, as browse albums; the stack takes its unowned two. */
+	val lbCharts: List<LbBrowseAlbum> = emptyList(),
+	/** Discovery stage 2: the weekly playlists' albums the library lacks; null when there is nothing to show. */
+	val weeklyMissing: WeeklyMissing? = null,
 	val editorial: List<LbBrowseAlbum> = emptyList(),
 	/**
 	 * The genres both Deezer rows can be narrowed to, and the one in force.
@@ -259,7 +266,7 @@ class DiscoverViewModel(
 			val fetchable = DISCOVER_ROWS.filter { row ->
 				val capability = row.capability
 				capability is DiscoverCapability.LbBot &&
-					lbBotUp && lbBotManager.advertisesRoute(capability.route)
+					lbBotUp && lbBotManager.advertisesRoute(capability.route) && userMayRead(row.id)
 			}.mapTo(mutableSetOf()) { it.id }
 			_state.update { it.copy(supported = displayable(clapUsable)) }
 
@@ -281,10 +288,18 @@ class DiscoverViewModel(
 			when (val capability = row.capability) {
 				is DiscoverCapability.Clap -> clapUsable
 				is DiscoverCapability.LbBot ->
-					lbBotManager.isConfigured && lbBotManager.advertisesRoute(capability.route)
+					lbBotManager.isConfigured && lbBotManager.advertisesRoute(capability.route) && userMayRead(row.id)
 				DiscoverCapability.Library -> true
 			}
 		}.mapTo(mutableSetOf()) { it.id }
+
+	/**
+	 * Discovery stage 2: `weekly-missing` is the primary user's alone (lb-bot answers anyone else 403
+	 * `primary_only`), and its cached body is this device's, not this user's: another user is never
+	 * shown it and never asks.
+	 */
+	private fun userMayRead(id: DiscoverRowId): Boolean =
+		id != DiscoverRowId.WEEKLY_MISSING || lbBotManager.supportsPlaylistsMissing
 
 	/**
 	 * Every lb-bot row in [rows], each publishing its own answers under [policy].
@@ -327,6 +342,39 @@ class DiscoverViewModel(
 		// by the genre above, so they are the second (and last) parallel pair.
 		launch { if (DiscoverRowId.CHARTS in rows) loadChart(genre, policy) }
 		launch { if (DiscoverRowId.EDITORIAL in rows) loadEditorial(genre, policy) }
+		// Discovery stage 2's two rows: one slot between them, so this phase holds three of the hub's four.
+		launch {
+			if (DiscoverRowId.LB_CHARTS in rows) loadListenBrainzChart(policy)
+			if (DiscoverRowId.WEEKLY_MISSING in rows) loadWeeklyMissing(policy)
+		}
+	}
+
+	/** ListenBrainz's chart this week: the stack's `lb-charts` source (unowned, by release-group id). */
+	private suspend fun loadListenBrainzChart(policy: LbCachePolicy) {
+		lbBotManager.listenBrainzChart("week", ROW_LIMIT, policy).collect { chart ->
+			// Still computing (`ready: false`) is no rows, and keeps none from before on screen as this week's.
+			_state.update { it.copy(lbCharts = lbChartAlbums(chart).take(ROW_LIMIT)) }
+		}
+	}
+
+	/**
+	 * Residual B-516: the weekly row alone, re-read on a `playlistsScanned` (or landing) frame while Discover is
+	 * on screen; nothing else on the screen is asked again. The row keeps its place: its tiles are replaced
+	 * when the answer lands, never cleared first.
+	 */
+	fun reloadWeeklyMissing() {
+		if (DiscoverRowId.WEEKLY_MISSING !in _state.value.supported || !userMayRead(DiscoverRowId.WEEKLY_MISSING)) return
+		if (weeklyJob?.isActive == true) return
+		weeklyJob = viewModelScope.launch { loadWeeklyMissing(LbCachePolicy.NORMAL) }
+	}
+
+	private var weeklyJob: Job? = null
+
+	/** The weekly playlists' albums the library lacks; nothing before a scan or after one that found none. */
+	private suspend fun loadWeeklyMissing(policy: LbCachePolicy) {
+		lbBotManager.playlistsMissing(policy).collect { answer ->
+			_state.update { it.copy(weeklyMissing = weeklyMissingOf(answer)) }
+		}
 	}
 
 	/**

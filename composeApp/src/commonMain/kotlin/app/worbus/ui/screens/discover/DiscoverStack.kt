@@ -12,11 +12,28 @@ import app.worbus.ui.screens.discover.viewmodels.DiscoverUi
  * you play <album>" (no album-level recommendation exists).
  */
 
+/** How one stack row is laid out at the user's font size (residual B-517). */
+data class StackRowLayout(val pillAtEnd: Boolean, val reasonMaxLines: Int)
+
+/** From this font scale on (Android's first step above the default), the "Not in library" pill leaves the text's line (B-517). */
+private const val STACK_PILL_UNDER_FONT_SCALE = 1.15f
+
+/**
+ * B-517: at the usual sizes the pill sits at the row's end and the reason takes two lines at most. From a large
+ * font on the pill moves under the lines, so the text has the row's width, and the reason takes the lines it
+ * needs: "Popularity among ListenBrainz's listeners, not a recommendation" is read whole, never cut.
+ */
+fun stackRowLayout(fontScale: Float): StackRowLayout =
+	if (fontScale >= STACK_PILL_UNDER_FONT_SCALE) StackRowLayout(pillAtEnd = false, reasonMaxLines = Int.MAX_VALUE)
+	else StackRowLayout(pillAtEnd = true, reasonMaxLines = 2)
+
 /** Why a row is in the stack. [Similar] names the one artist the similar-artists merge was seeded by. */
 sealed interface DiscoverReason {
 	data object Fresh : DiscoverReason
 	data class Similar(val seed: String) : DiscoverReason
 	data object Chart : DiscoverReason
+	/** Discovery stage 2: ListenBrainz's sitewide chart — popularity, not a recommendation. */
+	data object ListenBrainzChart : DiscoverReason
 	data object Picked : DiscoverReason
 }
 
@@ -40,8 +57,9 @@ data class DiscoverEntry(
 
 /**
  * The stack: up to 3 fresh releases by artists the library has (the release itself not owned), up to 3
- * similar artists the library does not hold, up to 2 unowned chart albums and up to 2 unowned
- * editorial albums, dealt round-robin in that order, at most [limit]. A source with nothing gives
+ * similar artists the library does not hold, up to 2 unowned chart albums, up to 2 unowned albums
+ * of ListenBrainz's chart (by release-group id) and up to 2 unowned editorial albums, dealt
+ * round-robin in that order, at most [limit]. A source with nothing gives
  * nothing and leaves no hole. Similar artists need their seed: without one there is no honest reason
  * line, and the rows are dropped rather than worded generically.
  */
@@ -95,6 +113,7 @@ fun discoverStack(ui: DiscoverUi, limit: Int = 10): List<DiscoverEntry> {
 		fresh,
 		similar,
 		browse(ui.charts, "chart", DiscoverReason.Chart),
+		browse(ui.lbCharts, "lbchart", DiscoverReason.ListenBrainzChart),
 		browse(ui.editorial, "picked", DiscoverReason.Picked)
 	)
 	val out = ArrayList<DiscoverEntry>()

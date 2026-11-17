@@ -98,8 +98,13 @@ import worbus.composeapp.generated.resources.mix_unknown_kind
 import worbus.composeapp.generated.resources.title_discover_listenbrainz
 import worbus.composeapp.generated.resources.title_discover_mood
 import worbus.composeapp.generated.resources.title_discover_rediscovery
+import worbus.composeapp.generated.resources.title_discover_weekly_missing
+import worbus.composeapp.generated.resources.because_discover_weekly_missing
+import worbus.composeapp.generated.resources.because_discover_weekly_missing_loose
+import worbus.composeapp.generated.resources.discover_reason_lb_chart
 import worbus.composeapp.generated.resources.title_discover_similar_artists
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -123,6 +128,10 @@ import app.worbus.ui.components.layouts.PullToRefreshBox
 import app.worbus.ui.components.layouts.RootBottomBar
 import app.worbus.ui.components.layouts.RootTopBar
 import app.worbus.ui.components.layouts.horizontalSection
+import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.worbus.ui.core.UiState
 import app.worbus.ui.navigation.Screen
 import app.worbus.ui.screens.discover.viewmodels.BrowseTarget
@@ -181,6 +190,13 @@ fun DiscoverScreen(nested: Boolean = false) {
 	// Every visit, not only the ViewModel's first: a root tab keeps it for the process. Room
 	// reads, plus a request only for a row whose cached answer has gone stale.
 	LaunchedEffect(Unit) { viewModel.revalidate() }
+	// Residual B-516: a playlist scan (or a landing) re-reads the weekly row alone, while this screen is started.
+	val lifecycleOwner = LocalLifecycleOwner.current
+	LaunchedEffect(lifecycleOwner, viewModel) {
+		lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+			lbBot.weeklyMissingChanged.collect { viewModel.reloadWeeklyMissing() }
+		}
+	}
 	val scope = rememberCoroutineScope()
 	val snackbarHostState = remember { SnackbarHostState() }
 
@@ -190,6 +206,10 @@ fun DiscoverScreen(nested: Boolean = false) {
 	val becauseRediscovery = stringResource(Res.string.because_discover_rediscovery)
 	val becauseMood = stringResource(Res.string.because_discover_mood)
 	val becauseMixes = stringResource(Res.string.because_discover_mixes)
+	// Discovery stage 2: the weekly playlists' row says what named its albums, and how many loose tracks.
+	val looseTracks = state.weeklyMissing?.looseTracks ?: 0
+	val becauseWeeklyMissing = stringResource(Res.string.because_discover_weekly_missing) +
+		if (looseTracks > 0) pluralStringResource(Res.plurals.because_discover_weekly_missing_loose, looseTracks, looseTracks) else ""
 	val titleMood = stringResource(Res.string.title_discover_mood)
 	val titleListening = stringResource(Res.string.title_statistics)
 	val becauseListening = stringResource(Res.string.because_listening)
@@ -333,6 +353,8 @@ fun DiscoverScreen(nested: Boolean = false) {
 					state.fresh.isNotEmpty() ||
 					state.similarArtists.isNotEmpty() ||
 					state.charts.isNotEmpty() ||
+					state.lbCharts.isNotEmpty() ||
+					state.weeklyMissing != null ||
 					state.editorial.isNotEmpty() ||
 					state.listenBrainz.isNotEmpty() ||
 					state.rediscovery.isNotEmpty() ||
@@ -428,7 +450,7 @@ fun DiscoverScreen(nested: Boolean = false) {
 						// P3: Fresh, similar artists, charts and editors' picks are the stack above,
 						// each row with its reason; the catalogue's ids do not change (Worbus for desktop's twin).
 						DiscoverRowId.FRESH, DiscoverRowId.SIMILAR_ARTISTS,
-						DiscoverRowId.CHARTS, DiscoverRowId.EDITORIAL -> Unit
+						DiscoverRowId.CHARTS, DiscoverRowId.LB_CHARTS, DiscoverRowId.EDITORIAL -> Unit
 
 						DiscoverRowId.LISTENBRAINZ -> horizontalSection(
 							seeAll = false,
@@ -451,6 +473,43 @@ fun DiscoverScreen(nested: Boolean = false) {
 								onClick = {
 									backStack.add(
 										Screen.CollectionDetail(playlist.playlistId, "discover", coverArtId = playlist.coverArtId)
+									)
+								}
+							)
+						}
+
+						// Discovery stage 2: lb-bot's row, not the library's, so it sits after ListenBrainz's
+						// playlists but is not counted in `libraryRowsShown`. Nothing until there is an album
+						// to show (no shimmer: before a scan there never will be), and each tile opens the
+						// unowned album's page.
+						DiscoverRowId.WEEKLY_MISSING -> horizontalSection(
+							seeAll = false,
+							title = Res.string.title_discover_weekly_missing,
+							destination = null,
+							state = UiState.Success(state.weeklyMissing?.albums.orEmpty()),
+							key = { it.rgid },
+							because = becauseWeeklyMissing
+						) { album ->
+							ArtCarouselItem(
+								coverArtId = null,
+								title = album.album,
+								subtitle = album.artist,
+								contentDescription = album.album,
+								// B-516: a re-read answer moves its tiles in place rather than redrawing the row.
+								modifier = animatedItem(),
+								cover = { source ->
+									RemoteCoverArt(
+										url = album.coverUrl.ifBlank { LbBotManager.caaCoverUrl(album.rgid) }.ifBlank { null },
+										contentDescription = null,
+										modifier = Modifier.fillMaxWidth(),
+										interactionSource = source,
+										crossfadeMs = COVER_FADE_MS,
+										placeholderName = album.album
+									)
+								},
+								onClick = {
+									backStack.add(
+										Screen.ExternalAlbum(rgid = album.rgid, artistName = album.artist, title = album.album)
 									)
 								}
 							)
@@ -592,10 +651,13 @@ private fun DiscoverStackRow(
 	modifier: Modifier = Modifier
 ) {
 	val preferenceManager = koinInject<PreferenceManager>()
+	// B-517: at a large font the pill leaves the text's line and the reason takes the lines it needs.
+	val layout = stackRowLayout(LocalDensity.current.fontScale)
 	val reason = when (val r = entry.reason) {
 		DiscoverReason.Fresh -> stringResource(Res.string.discover_reason_fresh)
 		is DiscoverReason.Similar -> stringResource(Res.string.discover_reason_similar, r.seed)
 		DiscoverReason.Chart -> stringResource(Res.string.discover_reason_chart)
+		DiscoverReason.ListenBrainzChart -> stringResource(Res.string.discover_reason_lb_chart)
 		DiscoverReason.Picked -> stringResource(Res.string.discover_reason_picked)
 	}
 	SegmentedListItem(
@@ -631,12 +693,18 @@ private fun DiscoverStackRow(
 					reason,
 					style = MaterialTheme.typography.bodySmall,
 					color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-					maxLines = 1,
+					// B-506, B-517: the ListenBrainz chart's reason says "not a recommendation"; it is read whole.
+					maxLines = layout.reasonMaxLines,
 					overflow = TextOverflow.Ellipsis
 				)
+				if (!layout.pillAtEnd) {
+					SearchPill(stringResource(Res.string.label_not_in_library_short), Modifier.padding(top = 4.dp))
+				}
 			}
 		},
-		trailingContent = { SearchPill(stringResource(Res.string.label_not_in_library_short)) }
+		trailingContent = if (layout.pillAtEnd) {
+			{ SearchPill(stringResource(Res.string.label_not_in_library_short)) }
+		} else null
 	) {
 		Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
 	}

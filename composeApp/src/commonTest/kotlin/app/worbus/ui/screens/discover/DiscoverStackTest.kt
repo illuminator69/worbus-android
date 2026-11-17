@@ -1,5 +1,6 @@
 package app.worbus.ui.screens.discover
 
+import app.worbus.domain.manager.LbBotManager
 import app.worbus.domain.manager.LbBrowseAlbum
 import app.worbus.domain.manager.LbFreshRelease
 import app.worbus.ui.screens.discover.viewmodels.DiscoverArtist
@@ -29,11 +30,18 @@ class DiscoverStackTest {
 		title = "Album $id", artist = "Artist $id", deezerId = id, releaseOwned = owned
 	)
 
+	/** A ListenBrainz chart album: always a release group, owned by id. */
+	private fun lbChart(id: String, owned: Boolean = false) = LbBrowseAlbum(
+		rgid = "rg-$id", title = "Album $id", artist = "Artist $id", releaseOwned = owned,
+		releaseAlbumId = if (owned) "nd-$id" else ""
+	)
+
 	private val full = DiscoverUi(
 		fresh = (1..5).map { fresh("f$it") },
 		similarArtists = (1..5).map { similar("s$it") },
 		similarSeed = "Wolf Alice",
 		charts = (1..5).map { deezer("c$it") },
+		lbCharts = (1..5).map { lbChart("l$it") },
 		editorial = (1..5).map { deezer("e$it") }
 	)
 
@@ -41,12 +49,31 @@ class DiscoverStackTest {
 	fun dealtRoundRobinWithEachSourcesCap() {
 		assertEquals(
 			listOf(
+				"fresh:rg-f1", "similar:mb-s1", "chart:c1", "lbchart:rg-l1", "picked:e1",
+				"fresh:rg-f2", "similar:mb-s2", "chart:c2", "lbchart:rg-l2", "picked:e2"
+			),
+			discoverStack(full).map { it.key }
+		)
+		// Without the ListenBrainz chart the deal is today's.
+		assertEquals(
+			listOf(
 				"fresh:rg-f1", "similar:mb-s1", "chart:c1", "picked:e1",
 				"fresh:rg-f2", "similar:mb-s2", "chart:c2", "picked:e2",
 				"fresh:rg-f3", "similar:mb-s3"
 			),
-			discoverStack(full).map { it.key }
+			discoverStack(full.copy(lbCharts = emptyList())).map { it.key }
 		)
+	}
+
+	@Test
+	fun theListenBrainzChartGivesTwoUnownedAlbumsWithItsOwnReason() {
+		val ui = DiscoverUi(lbCharts = listOf(lbChart("have", owned = true), lbChart("a"), lbChart("b"), lbChart("c")))
+		val stack = discoverStack(ui)
+		assertEquals(listOf("lbchart:rg-a", "lbchart:rg-b"), stack.map { it.key })
+		assertTrue(stack.all { it.reason == DiscoverReason.ListenBrainzChart })
+		// It opens as a browse album, through the resolver the Charts page shares.
+		assertEquals(DiscoverTarget.Browse(lbChart("a")), stack[0].target)
+		assertEquals(LbBotManager.caaCoverUrl("rg-a"), stack[0].art)
 	}
 
 	@Test
@@ -55,7 +82,8 @@ class DiscoverStackTest {
 		assertEquals(DiscoverReason.Fresh, stack[0].reason)
 		assertEquals(DiscoverReason.Similar("Wolf Alice"), stack[1].reason)
 		assertEquals(DiscoverReason.Chart, stack[2].reason)
-		assertEquals(DiscoverReason.Picked, stack[3].reason)
+		assertEquals(DiscoverReason.ListenBrainzChart, stack[3].reason)
+		assertEquals(DiscoverReason.Picked, stack[4].reason)
 		assertTrue(stack.all { (it.reason as? DiscoverReason.Similar)?.seed?.isNotBlank() ?: true })
 	}
 
@@ -73,7 +101,7 @@ class DiscoverStackTest {
 
 	@Test
 	fun anEmptySourceLeavesNoHole() {
-		val ui = full.copy(fresh = emptyList(), charts = emptyList())
+		val ui = full.copy(fresh = emptyList(), charts = emptyList(), lbCharts = emptyList())
 		assertEquals(
 			listOf("similar:mb-s1", "picked:e1", "similar:mb-s2", "picked:e2", "similar:mb-s3"),
 			discoverStack(ui).map { it.key }
@@ -85,11 +113,34 @@ class DiscoverStackTest {
 	fun noSeedNoSimilarRows() {
 		val stack = discoverStack(full.copy(similarSeed = ""))
 		assertTrue(stack.none { it.reason is DiscoverReason.Similar })
-		assertEquals(3 + 2 + 2, stack.size)
+		assertEquals(3 + 2 + 2 + 2, stack.size)
 	}
 
 	@Test
 	fun theLimitHolds() {
 		assertEquals(4, discoverStack(full, limit = 4).size)
+	}
+
+	/*
+	 * Discovery stage 2: the two new rows' ids are the desktop's (`discover-rows.ts`), and the catalogue is in
+	 * the render order `navi-connect/CLAUDE.md` §6 writes down.
+	 */
+	@Test
+	fun theCatalogueIsTheSharedRenderOrder() {
+		assertEquals(
+			listOf(
+				"mixes", "fresh", "similar-artists", "charts", "lb-charts", "editorial",
+				"listenbrainz", "weekly-missing", "rediscovery", "mood"
+			),
+			DISCOVER_ROWS.map { it.id.wireId }
+		)
+		assertEquals(
+			DiscoverCapability.LbBot("GET /lb/charts/listenbrainz"),
+			DISCOVER_ROWS.single { it.id == DiscoverRowId.LB_CHARTS }.capability
+		)
+		assertEquals(
+			DiscoverCapability.LbBot("GET /lb/playlists/missing"),
+			DISCOVER_ROWS.single { it.id == DiscoverRowId.WEEKLY_MISSING }.capability
+		)
 	}
 }

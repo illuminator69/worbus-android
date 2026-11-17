@@ -114,6 +114,7 @@ import app.worbus.ui.core.UiState
 import app.worbus.ui.util.OnPageSettled
 import app.worbus.ui.navigation.Screen
 import app.worbus.ui.screens.artist.components.ArtistActionButtons
+import app.worbus.ui.screens.artist.components.GetArtistAction
 import app.worbus.ui.screens.artist.components.ArtistPageSkeleton
 import app.worbus.ui.components.sheets.AboutSheet
 import app.worbus.ui.util.teaserText
@@ -178,6 +179,7 @@ fun ArtistDetailScreen(
 	val discography by viewModel.discography.collectAsStateWithLifecycle()
 	// Which MusicBrainz artist lb-bot is asked about, and the picker that changes it (I-019).
 	val artistMbid by viewModel.artistMbid.collectAsStateWithLifecycle()
+	val lbPopularity by viewModel.lbPopularity.collectAsStateWithLifecycle()
 	val mbidMatch by viewModel.mbidMatch.collectAsStateWithLifecycle()
 	val downloadStatus by viewModel.collectionDownloadStatus()
 		.collectAsState(DownloadStatus.NOT_DOWNLOADED)
@@ -522,7 +524,11 @@ fun ArtistDetailScreen(
 							val releaseSections = remember(fromIndex, discography.sections, state.albums) {
 								if (fromIndex) discography.sections else ownedSections(state.albums)
 							}
-							val popular = remember(releaseSections) { popularReleases(releaseSections) }
+							// Discovery stage 2: the albums the library lacks in ListenBrainz's order, when it knows the artist.
+							// Its order is fixed at its first draw on this visit (Ruling 11): a later answer moves nothing.
+							val popular = remember(releaseSections, lbPopularity) {
+								viewModel.popularStrip(releaseSections, lbPopularity?.plays)
+							}
 							val types = remember(releaseSections) { entryTypes(releaseSections) }
 							if (popular.isNotEmpty()) {
 								Column(modifier = Modifier.fillMaxWidth()) {
@@ -542,9 +548,21 @@ fun ArtistDetailScreen(
 										onLongClick = { entry -> entry.album?.let { viewModel.selectAlbum(it) } },
 										headings = false,
 										typeOf = { types[it.key] ?: "album" },
-										pills = fromIndex
+										pills = fromIndex,
+										lbPopular = lbPopularity?.popular.orEmpty()
 									)
 								}
+							}
+							// Discovery stage 2: several of the artist's missing albums onto the wishlist at once.
+							if (fromIndex) {
+								val missing = remember(releaseSections) { getArtistItems(releaseSections) }
+								GetArtistAction(
+									runner = viewModel.getArtist,
+									artistName = state.artist.name,
+									items = missing,
+									lbPlays = lbPopularity?.plays,
+									modifier = Modifier.padding(top = 4.dp)
+								)
 							}
 							// "Scan discography" for an artist lb-bot has not walked (or walked to
 							// nothing), a spinner while it walks, and why a walk failed. Nothing once

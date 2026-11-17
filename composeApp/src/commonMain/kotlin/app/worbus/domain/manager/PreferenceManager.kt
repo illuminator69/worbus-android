@@ -348,6 +348,13 @@ class PreferenceManager(
 	var deezerGenre by preference("0")
 
 	/**
+	 * Discovery stage 2: whose chart the Charts page shows, `deezer` or `listenbrainz` (`BrowseSource.wire`),
+	 * and ListenBrainz's range there (`week`, `month`, `year`). Saved as words, like the genre.
+	 */
+	var chartSource by preference("deezer")
+	var lbChartRange by preference("week")
+
+	/**
 	 * When the library last changed as far as this device heard — a hub `library` frame, a fill
 	 * of ours landing, or a (re)connect that may have missed some. Epoch millis.
 	 *

@@ -953,6 +953,52 @@ Rules, each with a reason:
   mirror has it), wishlist, lookups, anything that POSTs. Discover paints its Room rows and every
   cached lb-bot row before the probes, and Discover/Fresh call `revalidate()` on every visit,
   because as root tabs their ViewModels outlive the visit.
+- **Discovery stage 2: three ListenBrainz reads (umbrella PROTOCOL §15.8), `domain/manager/ListenBrainzReads.kt`
+  (`ListenBrainzReadsTest`).** `LbBotManager.artistPopularity` (6 h, `keep = known`), `listenBrainzChart` (the
+  Deezer chart's hour, ownership-stale, `keep = ready`) and `playlistsMissing` (5 min, ownership-stale) go through
+  `cachedGet`; each surface reads them through one pure reader (`lbPopularityOf`, `lbChartAlbums`, `weeklyMissingOf`)
+  whose null is "no such row" (an older lb-bot's 404, ListenBrainz down, no hub). `popular` is lb-bot's mark (its
+  three most played plain Albums) and is never recomputed here. `/lb/playlists/missing` is asked only for the
+  primary user (`supportsPlaylistsMissing`, `primaryGated`): the cached body is per device, not per user, and the
+  hub answers a non-primary caller of an older lb-bot `503 lbbot_too_old`, which would mark lb-bot too old here.
+  The artist pages (owned, its discography page, unowned) read the popularity under the effective MBID:
+  `popularReleases(…, lbPlays)` orders the strip's missing albums by ListenBrainz plays (no count: newest first),
+  `DiscographySort.LISTENBRAINZ_POPULAR` ("Popular on ListenBrainz") is offered only with an answer that has rows
+  (`sortsOffered`; a saved one without it reads as the page's default, `DiscographyFilter.offered`), and a row lb-bot
+  marked says "Popular" in its existing line ("Album · 2019 · 10 tracks · Popular", `isLbPopular`; no pill and no new
+  line, so a late answer adds no height). The owned page's strip keeps the order it was first drawn in for the visit
+  (`ArtistDetailViewModel.popularStrip`, `frozenPopularReleases`; drawn again only when a release changes), and a
+  restored "Popular on ListenBrainz" sort holds while the answer is still being read (`lbPopularityPending`, true from
+  the page's first frame where the route is: `popularityPending`). A page opened on another page's state draws at once,
+  so the last answer this process read per artist is kept in `LbBotManager.popularityMemo` (`PopularityMemo`) and
+  applied before that first frame: the order is fixed per visit, and a new visit orders by plays (B-499, B-500). A row
+  title with no "See all" beside it takes the grid's whole line and stops at two lines (`headerTitleSpan`,
+  `SECTION_TITLE_MAX_LINES`), and Discover's stack reason may wrap once (`SECTION_REASON_MAX_LINES`, B-506). From font
+  scale 1.15 on (Android's first step above the default), the stack row's "Not in library" pill moves under its lines and the reason takes the lines it needs
+  (`stackRowLayout`, B-517). lb-bot's `/lb/notify` `playlistsScanned` reaches this app as a `library` frame naming no
+  album: `libraryFrameEffect` keeps it out of the library's re-reads (no watermark, no Room sweep, no artist bumps)
+  and `LbBotManager.weeklyMissingChanged` makes Discover re-read the weekly row alone while started; the next read
+  after one asks the hub whatever the cached age (B-516).
+  Discover gains `lb-charts` (after `charts`) and `weekly-missing` (after `listenbrainz`), the ids and render order of
+  `navi-connect/CLAUDE.md` §6 (`DiscoverStackTest.theCatalogueIsTheSharedRenderOrder`). `lb-charts` is the stack's
+  fifth source (two unowned albums, key `lbchart:`, reason "Popularity among ListenBrainz's listeners, not a
+  recommendation"), read as browse albums so `BrowseResolver` opens them; the stack's limit stays ten, so with every
+  source full the third Fresh and similar rows give way. `weekly-missing` is a `horizontalSection` of lb-bot's, not the
+  library's (not in `libraryRowsShown`), drawn only once it has an album (no shimmer: before a scan there never is
+  one), gated per user in `DiscoverViewModel.userMayRead`. The Charts page (`BrowseFeedViewModel`) gains a source,
+  Deezer or ListenBrainz (`BrowseSource`, chips above the genre chips, `browseSources` / `browseSourceOf`,
+  `BrowseSourceTest`), saved as `PreferenceManager.chartSource` like the genre; ListenBrainz's week, month and year
+  (`lbChartRange`) replace the genre chips, and `ready: false` says "still counting" with Retry, never "nothing here".
+  "Get this artist" (both artist pages, `ui/screens/artist/components/GetArtistSheet.kt`, where the wishlist is
+  advertised and the artist has releases the library lacks entirely): a sheet like the custom radio's picker, Albums
+  first, then the rest, by ListenBrainz plays when known, else newest, the first twenty checked and twenty at most
+  (`getArtistSelection`, `toggleGetArtist`); Add runs `wishlistAdd` one at a time (`addOneByOne`) with a bar and ends
+  with one sentence ("Added 18 albums. 2 could not be added. 1 was already on the wishlist.", a polite live region),
+  never a toast per album. Albums already on the wishlist are not offered, and lb-bot's `added: false` is counted
+  apart (`wishlistAddOutcome`). The run is the page ViewModel's (`GetArtistRunner` in `viewModelScope`), so a rotation
+  or an opened album does not end it; a result that lands with the sheet closed is said beside the button and the
+  sheet opens on it until it has been seen. The list is `weight(1f, fill = false)`, so Add and Close stay on screen in
+  landscape and at a large font. Every rule is pure in `GetArtist.kt` (`GetArtistTest`).
 - **A library artist's MusicBrainz id is `effectiveArtistMbid`, never `artist.musicBrainzId`
   (I-019).** Navidrome's tag is wrong for a mis-tagged artist and absent for an untagged one, who
   then could not be indexed at all. The user's pick is an **override**, stored by lb-bot and shared

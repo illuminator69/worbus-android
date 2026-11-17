@@ -48,6 +48,8 @@ import app.worbus.ui.components.common.RemoteCoverArt
 import app.worbus.ui.components.common.SegmentedListItem
 import app.worbus.ui.components.common.SegmentedListItemDefaults.segmentedShapes
 import app.worbus.ui.components.common.StatePill
+import app.worbus.ui.screens.artist.isLbPopular
+import worbus.composeapp.generated.resources.release_lb_popular
 import app.worbus.ui.screens.artist.releaseState
 import app.worbus.ui.screens.artist.viewmodels.DiscographyEntry
 import app.worbus.ui.screens.artist.viewmodels.DiscographySection
@@ -92,7 +94,9 @@ fun ReleaseRows(
 	/** Each row names its type ("Album · 2019 · 10 tracks"): a list that is not split by type. */
 	typeOf: ((DiscographyEntry) -> String)? = null,
 	/** False where every row would say the same thing (no lb-bot index: all owned). */
-	pills: Boolean = true
+	pills: Boolean = true,
+	/** Discovery stage 2: lb-bot's three "Popular" release groups (lower-case); empty without an answer. */
+	lbPopular: Set<String> = emptySet()
 ) {
 	val lbBot = koinInject<LbBotManager>()
 	val ledger by lbBot.ledger.collectAsState()
@@ -115,6 +119,7 @@ fun ReleaseRows(
 						fill = fillFor(entry, ledger),
 						type = typeOf?.invoke(entry),
 						pills = pills,
+						popular = isLbPopular(entry, lbPopular),
 						index = index,
 						count = count,
 						onClick = { onOpenEntry(entry) },
@@ -201,7 +206,8 @@ fun LazyListScope.releaseRowItems(
 	headings: Boolean = true,
 	countInHeading: Boolean = false,
 	typeOf: ((DiscographyEntry) -> String)? = null,
-	pills: Boolean = true
+	pills: Boolean = true,
+	lbPopular: Set<String> = emptySet()
 ) {
 	sections.forEachIndexed { s, section ->
 		if (s > 0) item(key = "releases-gap:${section.type}") { Spacer(Modifier.height(16.dp)) }
@@ -215,6 +221,7 @@ fun LazyListScope.releaseRowItems(
 				fill = fillFor(entry, ledger),
 				type = typeOf?.invoke(entry),
 				pills = pills,
+				popular = isLbPopular(entry, lbPopular),
 				index = index,
 				count = count,
 				onClick = { onOpenEntry(entry) },
@@ -249,6 +256,8 @@ private fun ReleaseRow(
 	fill: LbFillEntry?,
 	type: String?,
 	pills: Boolean,
+	/** lb-bot marked it one of the artist's three most played plain Albums on ListenBrainz. */
+	popular: Boolean,
 	index: Int,
 	count: Int,
 	onClick: () -> Unit,
@@ -301,7 +310,10 @@ private fun ReleaseRow(
 						partly -> stringResource(Res.string.info_source_partial, present, total)
 						tracks != null -> pluralStringResource(Res.plurals.count_tracks, tracks, tracks)
 						else -> null
-					}
+					},
+					// Discovery stage 2 (review finding 2, the desktop's 2c781f22): the word in the line the
+					// row already has, so a late answer adds no height and moves nothing under the reader.
+					stringResource(Res.string.release_lb_popular).takeIf { popular }
 				).joinToString(" · ")
 				if (line.isNotBlank()) Text(line, maxLines = 1, overflow = TextOverflow.Ellipsis)
 				// How much of a partly-owned album the library holds, from lb-bot's counts.
