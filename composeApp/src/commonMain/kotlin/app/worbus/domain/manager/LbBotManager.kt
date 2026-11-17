@@ -3146,12 +3146,12 @@ class LbBotManager(
 	 * [WishlistWrite.Refused] in lb-bot's words (non-admin asks: 409 `asks_limit`, 403 `not_yours`),
 	 * and the caller leaves its list alone.
 	 */
-	suspend fun wishlistAdd(rgid: String, artist: String, title: String): WishlistWrite =
-		wishlistWriteOf(postJson<_, LbWishlistWriteAnswer>("/lb/wishlist", LbWishlistAddRequest(rgid, artist, title)))
+	suspend fun wishlistAdd(rgid: String, artist: String, title: String, kind: String = WISHLIST_KIND_ALBUM): WishlistWrite =
+		wishlistWriteOf(postJson<_, LbWishlistWriteAnswer>("/lb/wishlist", wishlistAddRequest(rgid, artist, title, kind)))
 
 	/** [wishlistAdd]'s whole answer, for a caller that tells a new add from one already listed (`added`). */
 	suspend fun wishlistAddAnswer(rgid: String, artist: String, title: String): LbWishlist? =
-		postJson<_, LbWishlist>("/lb/wishlist", LbWishlistAddRequest(rgid, artist, title)).valueOrNull()
+		postJson<_, LbWishlist>("/lb/wishlist", wishlistAddRequest(rgid, artist, title)).valueOrNull()
 
 	/** An admin removes the row; a non-admin withdraws their own ask (lb-bot answers anyone else `not_yours`). */
 	suspend fun wishlistRemove(rgid: String): WishlistWrite =
@@ -5549,8 +5549,16 @@ data class LbWishlistItem(
 	val addedBy: String = "",
 	/** Who decided: an admin's answer only. */
 	val decidedBy: String = "",
-	val decidedAt: Double = 0.0
+	val decidedAt: Double = 0.0,
+	/**
+	 * Gaps and clips (2026-11-17): what the row asks for, [WISHLIST_KIND_ALBUM] (the whole album) or
+	 * [WISHLIST_KIND_GAPS] (an owned album's missing tracks). Absent on an lb-bot from before: an album row.
+	 */
+	val kind: String = WISHLIST_KIND_ALBUM
 ) {
+	/** A gaps ask: the missing tracks of an album the library holds in part. Any other kind is an album row. */
+	val isGaps: Boolean get() = kind == WISHLIST_KIND_GAPS
+
 	val coverUrl: String get() = LbBotManager.caaCoverUrl(rgid)
 
 	/** The row's state; a missing or unknown one is [WishlistState.WANTED]. */
@@ -5560,12 +5568,6 @@ data class LbWishlistItem(
 	val fromBeforeAsks: Boolean get() = state.isBlank()
 }
 
-@Serializable
-private data class LbWishlistAddRequest(
-	val rgid: String,
-	val artist: String,
-	val title: String
-)
 
 @Serializable
 private data class LbWishlistRemoveRequest(val rgid: String)
@@ -5830,7 +5832,12 @@ data class LbGap(
 	 *  canonical album's own tag, so a library tagged as a 17-track deluxe reports
 	 *  17 slots even when every pressing on offer has 12. Naming it is what makes
 	 *  that number explicable instead of looking like a miscount. */
-	val canonicalMbid: String = ""
+	val canonicalMbid: String = "",
+	/**
+	 * Gaps and clips (2026-11-17): the album's release group, so an app finds the gaps row in the wishlist it
+	 * already reads (and asks for the gaps by it). "" from an lb-bot that does not send it.
+	 */
+	val rgid: String = ""
 ) {
 	/** Progress across the tracks being filled, for a `downloading` gap. */
 	val tracksDone: Int get() = tracks.count { it.state in GAP_TRACK_DONE_STATES }

@@ -221,3 +221,6 @@ const val EVENT_WISHLIST_CHANGED = "wishlistChanged"
  * and nothing else: it is not a library change (plan correction 2).
  */
 fun libraryEventIsWishlistOnly(event: LbLibraryEvent): Boolean = event.event == EVENT_WISHLIST_CHANGED
+
+/** Gaps and clips (2026-11-17): a gaps ask's row says "Missing tracks" where its state words go, in every section. */
+fun wishlistRowSaysMissingTracks(row: LbWishlistItem): Boolean = row.isGaps

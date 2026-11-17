@@ -6,6 +6,9 @@ import app.worbus.domain.manager.LbFillEntry
 import app.worbus.domain.manager.LbGap
 import app.worbus.domain.manager.LbGapSource
 import app.worbus.domain.manager.LbGapTrack
+import app.worbus.domain.manager.LbWishlistItem
+import app.worbus.domain.manager.WishlistState
+import app.worbus.domain.manager.wishlistShownState
 import app.worbus.domain.manager.gapReason
 import app.worbus.ui.screens.external.RequestStep
 import app.worbus.ui.screens.external.preselectedSource
@@ -311,3 +314,67 @@ const val STALE_SOURCE_CODE = "stale_source"
 fun gapAwaitingMatch(gap: LbGap?, stage: GapStage, downloadsOn: Boolean): Boolean =
 	gap != null && downloadsOn && stage !is GapStage.Attention && stage !is GapStage.Active && stage !is GapStage.Absent &&
 		gap.awaitingMatch(searching = false)
+
+// --- gaps asks (gaps and clips, 2026-11-17, Task A2) ------------------------------------------------------------
+
+/** The line under a gaps ask, in the contract's words. */
+enum class GapAskSentence {
+	/** "Asked. An admin of this server decides." */
+	ASKED,
+
+	/** "On the list. The server is looking for the missing tracks." */
+	WANTED,
+
+	/** "Saved for when your server can get albums" (the server's downloading is off: nothing looks for it). */
+	SAVED_OFF
+}
+
+/** What a non-admin's gaps box offers and says about asking for its gaps to be filled. */
+data class GapAsk(
+	/** "Ask to fill the gaps", where an admin's Fill gaps sits. */
+	val askOffered: Boolean = false,
+	val sentence: GapAskSentence? = null,
+	/** "Declined", with the admin's [note] for the asker's own row. */
+	val declined: Boolean = false,
+	val note: String = "",
+	/** The asker's own row: Withdraw. */
+	val withdraw: Boolean = false
+)
+
+data class GapAskInput(
+	/** This album's wishlist row ([LbWishlistItem.rgid] = [rgid]), if any. */
+	val row: LbWishlistItem?,
+	val admin: Boolean,
+	/** The server has said who the user is. */
+	val roleKnown: Boolean,
+	/** The hub passes a wishlist add's `kind` (`welcome.features` `wishlistKind`, Ruling 3). */
+	val kindSupported: Boolean,
+	/** The album's release group (the gap answer's `rgid`, else the index mirror's); "" when unknown. */
+	val rgid: String,
+	/** The SERVER's downloading mode, not folded by role. */
+	val serverDownloadsOn: Boolean,
+	val asksNeedApproval: Boolean,
+	/** The page holds an answered wishlist read. */
+	val wishlistRead: Boolean
+)
+
+/**
+ * The gaps box's ask for a non-admin (the desktop's D2 states), or null where the box stays as it is today: an
+ * admin (Fill gaps), the user not yet known, a hub that would strip the ask's `kind`, no release group, the
+ * wishlist not read. A row for the whole album is not the box's: asking turns it into a gaps row (lb-bot).
+ */
+fun gapAsk(input: GapAskInput): GapAsk? {
+	if (input.admin || !input.roleKnown || !input.kindSupported || input.rgid.isBlank() || !input.wishlistRead) return null
+	val row = input.row?.takeIf { it.isGaps && it.rgid == input.rgid }
+	// Asked where an admin would have Fill gaps: a server that cannot download offers neither.
+	if (row == null) return if (input.serverDownloadsOn) GapAsk(askOffered = true) else null
+	val own = row.mine
+	return when (wishlistShownState(row, input.asksNeedApproval)) {
+		WishlistState.ASKED -> GapAsk(sentence = GapAskSentence.ASKED, withdraw = own)
+		WishlistState.WANTED -> GapAsk(
+			sentence = if (input.serverDownloadsOn) GapAskSentence.WANTED else GapAskSentence.SAVED_OFF,
+			withdraw = own
+		)
+		WishlistState.DECLINED -> GapAsk(declined = true, note = if (own) row.note else "", withdraw = own)
+	}
+}

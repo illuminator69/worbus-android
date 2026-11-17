@@ -121,6 +121,19 @@ import app.worbus.ui.util.Fold
 import app.worbus.ui.util.rememberFoldMotion
 import app.worbus.ui.screens.collection.gapAwaitingMatch
 import app.worbus.ui.screens.collection.gapFetchCount
+import app.worbus.domain.manager.WishlistWrite
+import app.worbus.ui.screens.collection.GapAsk
+import app.worbus.ui.screens.collection.GapAskSentence
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import worbus.composeapp.generated.resources.action_ask_fill_gaps
+import worbus.composeapp.generated.resources.action_withdraw
+import worbus.composeapp.generated.resources.gap_ask_sentence_wanted
+import worbus.composeapp.generated.resources.wishlist_label_declined
+import worbus.composeapp.generated.resources.wishlist_saved_off
+import worbus.composeapp.generated.resources.wishlist_sentence_asked
+import worbus.composeapp.generated.resources.wishlist_write_try_again
 import app.worbus.ui.screens.clips.ClipOutcomeLines
 import app.worbus.ui.screens.clips.PlayClipsButton
 import app.worbus.ui.screens.collection.gapClipKey
@@ -185,7 +198,9 @@ fun GapBox(
 	/** Worbus P1: the line's Fill gaps, gone while lb-bot cannot download ([gapFillOffered]). */
 	fillOffered: Boolean = true,
 	/** Gaps and clips: a clip on each missing track and Play clips over them; null where clips are not offered. */
-	clips: GapBoxClips? = null
+	clips: GapBoxClips? = null,
+	/** Gaps and clips: a non-admin's "Ask to fill the gaps" and where the ask stands; null where none is offered. */
+	ask: GapBoxAsk? = null
 ) {
 	val motion = rememberFoldMotion()
 	// The missing songs stay drawn while the list folds away.
@@ -246,7 +261,8 @@ fun GapBox(
 							onRecheck = onRecheck,
 							onOpenInLbBot = onOpenInLbBot,
 							working = ui.working,
-							clips = clips
+							clips = clips,
+							ask = ask
 						)
 						GapStage.Loading -> Box(Modifier.padding(16.dp)) { BusyLine(stringResource(Res.string.gap_searching)) }
 						GapStage.Searching, is GapStage.Choosing, is GapStage.NoSources -> SourcesContent(
@@ -323,7 +339,8 @@ private fun FoldContent(
 	onRecheck: () -> Unit,
 	onOpenInLbBot: (() -> Unit)?,
 	working: Boolean,
-	clips: GapBoxClips?
+	clips: GapBoxClips?,
+	ask: GapBoxAsk?
 ) {
 	val motion = rememberFoldMotion()
 	val turn by animateFloatAsState(if (open) 180f else 0f, motion.spatial(), label = "gapChevron")
@@ -354,6 +371,18 @@ private fun FoldContent(
 			) {
 				Text(stringResource(Res.string.gap_banner_action), style = MaterialTheme.typography.labelLarge)
 			}
+		} else if (ask?.state?.askOffered == true) {
+			// Gaps and clips: a non-admin's ask sits where an admin's Fill gaps sits. Its label may wrap at a
+			// large font, so the capsule grows rather than clipping it.
+			Button(
+				onClick = ask.onAsk,
+				enabled = !ask.working,
+				shape = ContinuousCapsule,
+				contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+				modifier = Modifier.heightIn(min = 36.dp)
+			) {
+				Text(stringResource(Res.string.action_ask_fill_gaps), style = MaterialTheme.typography.labelLarge)
+			}
 		}
 		Icon(
 			Icons.Outlined.KeyboardArrowDown,
@@ -361,6 +390,8 @@ private fun FoldContent(
 			modifier = Modifier.padding(start = 6.dp).size(24.dp).rotate(turn)
 		)
 	}
+	// Where a non-admin's ask stands, under the line, folded or open: always composed (Ruling 24).
+	if (ask != null) GapAskLine(ask)
 	Fold(visible = open && tracks != null) {
 		if (tracks != null) {
 			Column {
@@ -405,6 +436,57 @@ object GapRowLayout {
 	val VerticalPadding: Dp = 10.dp
 	/** A long title takes a second line, then ends in an ellipsis. */
 	const val TITLE_MAX_LINES: Int = 2
+}
+
+/** A non-admin's gaps ask (gaps and clips, 2026-11-17, Task A2); `gapAsk` decides [state]. */
+class GapBoxAsk(
+	val state: GapAsk,
+	/** lb-bot's last refusal of an ask or a withdraw from this box (`asks_limit`, ...), said until the next write. */
+	val refusal: WishlistWrite.Refused?,
+	/** A write is on its way. */
+	val working: Boolean,
+	val onAsk: () -> Unit,
+	val onWithdraw: () -> Unit
+)
+
+/**
+ * The ask's line: lb-bot's refusal in its words, then where the ask stands ("Asked. An admin of this server
+ * decides.", "On the list. The server is looking for the missing tracks.", "Declined" and the admin's note),
+ * with Withdraw for the asker's own row. Always composed, empty when there is nothing to say, so a line
+ * appearing is a change inside an existing polite live region, which TalkBack speaks (the asks lane's Ruling 24).
+ */
+@Composable
+private fun GapAskLine(ask: GapBoxAsk) {
+	val refused = ask.refusal?.let { it.message.ifBlank { stringResource(Res.string.wishlist_write_try_again) } }
+	val sentence = when (ask.state.sentence) {
+		GapAskSentence.ASKED -> Res.string.wishlist_sentence_asked
+		GapAskSentence.WANTED -> Res.string.gap_ask_sentence_wanted
+		GapAskSentence.SAVED_OFF -> Res.string.wishlist_saved_off
+		null -> null
+	}?.let { stringResource(it) }
+	val declined = if (ask.state.declined) stringResource(Res.string.wishlist_label_declined) else null
+	val lines = listOfNotNull(refused, sentence, declined, ask.state.note.ifBlank { null })
+	val withdraw = ask.state.withdraw
+	Row(
+		Modifier
+			.fillMaxWidth()
+			.padding(start = 48.dp, end = 10.dp)
+			.then(if (lines.isEmpty() && !withdraw) Modifier else Modifier.padding(bottom = 8.dp))
+			.animateContentSize(),
+		verticalAlignment = Alignment.CenterVertically
+	) {
+		Column(
+			Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+			verticalArrangement = Arrangement.spacedBy(2.dp)
+		) {
+			lines.forEach { line ->
+				Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+			}
+		}
+		if (withdraw) {
+			TextButton(onClick = ask.onWithdraw, enabled = !ask.working) { Text(stringResource(Res.string.action_withdraw)) }
+		}
+	}
 }
 
 /** Clips on the gaps box's missing tracks (gaps and clips, 2026-11-17); null where clips are not offered. */

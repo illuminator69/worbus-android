@@ -1514,6 +1514,10 @@
 	<string name="wishlist_sentence_admin_waiting">Waiting for an admin to approve or decline.</string>
 	<string name="action_withdraw">Withdraw</string>
 	<string name="wishlist_write_try_again">Couldn't change the wishlist just now. Try again.</string>
+	<!-- Gaps and clips (2026-11-17): a non-admin asks for an owned album's gaps; the contract's copy, verbatim. -->
+	<string name="action_ask_fill_gaps">Ask to fill the gaps</string>
+	<string name="gap_ask_sentence_wanted">On the list. The server is looking for the missing tracks.</string>
+	<string name="wishlist_label_missing_tracks">Missing tracks</string>
 	<string name="wishlist_section_asked">Asked for</string>
 	<string name="wishlist_section_list">On the list</string>
 	<string name="action_approve">Approve</string>

@@ -5,12 +5,14 @@ import app.worbus.domain.manager.LbGap
 import app.worbus.domain.manager.LbGapSource
 import app.worbus.domain.manager.LbGapTask
 import app.worbus.domain.manager.LbGapTrack
+import app.worbus.domain.manager.LbWishlistItem
 import app.worbus.ui.screens.external.StepStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 
 /*
  * P4 round 2: which state the album page's gaps box is in. A transfer in flight beats everything; a
@@ -359,4 +361,63 @@ class GapStageTest {
 	fun heldTracksCountWhatTheLibraryHasBeforeAndAfterTheFill() {
 		assertEquals(3, heldTracks(gap(tracks = listOf(track(1, "present"), track(2, "done"), track(3, "done"), track(4, "failed")))))
 	}
+
+	// ---- Gaps and clips (2026-11-17, Task A2): a non-admin asks for the gaps to be filled ---------- //
+
+	private fun ask(
+		row: LbWishlistItem? = null,
+		admin: Boolean = false,
+		roleKnown: Boolean = true,
+		kindSupported: Boolean = true,
+		rgid: String = "rg-1",
+		downloadsOn: Boolean = true,
+		asksNeedApproval: Boolean = true,
+		wishlistRead: Boolean = true
+	) = gapAsk(
+		GapAskInput(
+			row = row, admin = admin, roleKnown = roleKnown, kindSupported = kindSupported, rgid = rgid,
+			serverDownloadsOn = downloadsOn, asksNeedApproval = asksNeedApproval, wishlistRead = wishlistRead
+		)
+	)
+
+	private fun gapsRow(state: String, mine: Boolean = true, note: String = "", kind: String = "gaps") =
+		LbWishlistItem(rgid = "rg-1", artist = "A", title = "Soft Machinery", state = state, mine = mine, note = note, kind = kind)
+
+	@Test
+	fun aNonAdminWithNoAskIsOfferedOne() {
+		assertEquals(GapAsk(askOffered = true), ask())
+	}
+
+	@Test
+	fun anAskStandsWhereItStands() {
+		assertEquals(GapAsk(sentence = GapAskSentence.ASKED, withdraw = true), ask(gapsRow("asked")))
+		assertEquals(GapAsk(sentence = GapAskSentence.WANTED), ask(gapsRow("wanted", mine = false)))
+		assertEquals(GapAsk(sentence = GapAskSentence.WANTED, withdraw = true), ask(gapsRow("wanted")))
+		assertEquals(GapAsk(declined = true, note = "Not this one", withdraw = true), ask(gapsRow("declined", note = "Not this one")))
+		// Somebody else's decline: no note and nothing to withdraw (lb-bot answers anyone else `not_yours`).
+		assertEquals(GapAsk(declined = true), ask(gapsRow("declined", mine = false, note = "theirs")))
+		// Approval off, an ask is swept as wanted and reads so (Ruling 16).
+		assertEquals(GapAsk(sentence = GapAskSentence.WANTED, withdraw = true), ask(gapsRow("asked"), asksNeedApproval = false))
+		// Downloading turned off on the server since: nothing looks for it.
+		assertEquals(GapAsk(sentence = GapAskSentence.SAVED_OFF, withdraw = true), ask(gapsRow("wanted"), downloadsOn = false))
+	}
+
+	@Test
+	fun anAlbumRowForTheSameReleaseIsNotTheBoxs() {
+		// An add of the whole album on an rgid is turned into a gaps row by lb-bot when the gaps are asked for.
+		assertEquals(GapAsk(askOffered = true), ask(gapsRow("asked", kind = "album")))
+	}
+
+	@Test
+	fun theBoxStaysAsTodayWhereAnAskCannotBeMade() {
+		assertNull(ask(admin = true), "an admin's box is unchanged: Fill gaps")
+		assertNull(ask(roleKnown = false), "nothing until the server says who the user is")
+		// Ruling 3: an older hub strips `kind` and the ask would become a whole-album download.
+		assertNull(ask(kindSupported = false), "no ask through a hub without wishlistKind")
+		assertNull(ask(rgid = ""), "no release group to ask for")
+		assertNull(ask(wishlistRead = false), "nothing until the wishlist has been read")
+		// A server that cannot download: an admin has no Fill gaps either.
+		assertNull(ask(downloadsOn = false))
+	}
 }
+

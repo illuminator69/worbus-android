@@ -27,7 +27,12 @@ import kotlinx.coroutines.launch
 import kotlin.time.TimeSource
 
 /** A page's clip rows as one read gives them: each row's track, and the key that follows it to the next read. */
-data class ClipRows(val tracks: List<ClipTrack>, val keys: List<String>)
+data class ClipRows(
+	val tracks: List<ClipTrack>,
+	val keys: List<String>,
+	/** The rows are ready to offer clips: what each find needs (a length, where one is to be had) has come. */
+	val ready: Boolean = true
+)
 
 /**
  * Clips (stage B) on an album page, the one block both pages own (gaps and clips, 2026-11-17): the

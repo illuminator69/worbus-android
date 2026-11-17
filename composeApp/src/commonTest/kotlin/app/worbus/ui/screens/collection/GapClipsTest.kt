@@ -156,4 +156,23 @@ class GapClipsTest {
 		assertEquals(10.dp, GapRowLayout.VerticalPadding)
 		assertEquals(2, GapRowLayout.TITLE_MAX_LINES)
 	}
+
+	// ---- the lengths arrive before the controls (desktop review, finding 8's sibling) --------------- //
+
+	@Test
+	fun theControlsWaitForTheTracklistReadToSettle() {
+		val g = gap(t(2, "Vordhosbn"), t(3, "Kladfvgbung Micshk"))
+		assertFalse(gapClipRows(g, GapTracklistRead(settled = false)).ready, "no clip goes without its length while it is on the way")
+		val read = gapClipRows(g, GapTracklistRead(settled = true, tracks = tracklist))
+		assertTrue(read.ready)
+		assertEquals(listOf(281_400L, 108_000L), read.tracks.map { it.durationMs })
+		assertEquals(gapClipKeys(g), read.keys)
+		// The read failed (or the gap names no release): the clips go without a length.
+		val failed = gapClipRows(g, GapTracklistRead(settled = true))
+		assertTrue(failed.ready)
+		assertEquals(listOf<Long?>(null, null), failed.tracks.map { it.durationMs })
+		// No gap: no rows.
+		assertEquals(0, gapClipRows(null, GapTracklistRead(settled = true)).tracks.size)
+	}
 }
+

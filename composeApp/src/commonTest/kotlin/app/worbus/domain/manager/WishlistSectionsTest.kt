@@ -206,4 +206,19 @@ class WishlistSectionsTest {
 		assertTrue(frameRereadsOverrideLists("index", null))
 		assertTrue(frameRereadsOverrideLists("library"))
 	}
+
+	// ---- Gaps and clips (2026-11-17, Task A2) --------------------------------------------------------- //
+
+	@Test
+	fun aGapsAskSaysMissingTracksInEverySection() {
+		val gaps = LbWishlistItem(rgid = "rg-g", title = "Drukqs", artist = "Aphex Twin", state = "asked", kind = WISHLIST_KIND_GAPS)
+		val album = LbWishlistItem(rgid = "rg-a", title = "Syro", artist = "Aphex Twin", state = "asked")
+		val sections = wishlistSections(listOf(gaps, album), admin = true, asksNeedApproval = true)
+		assertEquals(listOf("rg-g", "rg-a"), sections.asked.map { it.rgid }, "a gaps ask is an ask like any other")
+		assertTrue(wishlistRowSaysMissingTracks(sections.asked[0]), "the admin's Asked for says it")
+		assertFalse(wishlistRowSaysMissingTracks(sections.asked[1]))
+		val wanted = gaps.copy(state = "wanted", mine = true)
+		assertTrue(wishlistRowSaysMissingTracks(wishlistSections(listOf(wanted), admin = false, asksNeedApproval = true).list.single()))
+	}
 }
+

@@ -61,6 +61,7 @@ import app.worbus.ui.screens.external.fillElsewhere
 import app.worbus.ui.screens.external.preselectedSource
 import app.worbus.util.Logger
 import app.worbus.domain.manager.isDownloadsOffRefusal
+import app.worbus.domain.manager.wishlistRefusalRereadsGap
 
 /**
  * Whether opening an album page starts its source search by itself (P4, call 1: it does not). A
@@ -895,9 +896,23 @@ class ExternalAlbumViewModel(
 				}
 				// Review finding 3: an answer for another account or role is not this page's (the reader change re-reads).
 				if (lbBotManager.wishlistReadKey() == key) updateRequest { it.copy(wishlist = albumWishlistAfter(it.wishlist ?: held, write)) }
+				// Gaps and clips (Ruling 3): lb-bot refuses an album add for an album the library holds in part
+				// (409 `owned_in_part`; `no_gaps` alike). Its sentence stays under the control, and the page reads its
+				// gap again: the mirror's row names the library album the page then moves to, and its gaps box.
+				if (wishlistRefusalRereadsGap(write)) rereadGap()
 				wishlistBusy = false
 			}
 		}
+	}
+
+	/**
+	 * The page's gap again: a mirror pull, then the page follows the mirror as after a landing ([followLanding]),
+	 * which moves it to the library album once the row names it; lb-bot's gap record is read too.
+	 */
+	private suspend fun rereadGap() {
+		lbIndexSync.requestSync("owned_in_part")
+		_state.value.indexed?.groupId?.ifBlank { null }?.let { lbBotManager.refreshGap(it) }
+		followLanding()
 	}
 
 	// ---- the About ------------------------------------------------------------- //

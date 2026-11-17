@@ -5,6 +5,7 @@ import app.worbus.domain.manager.LbGapTrack
 import app.worbus.domain.manager.LbTrack
 import app.worbus.domain.manager.durationMsOf
 import app.worbus.ui.components.common.gapShowsDisc
+import app.worbus.ui.screens.clips.ClipRows
 import app.worbus.ui.screens.external.ClipTrack
 
 /*
@@ -45,3 +46,14 @@ private fun byTitle(track: LbGapTrack, tracklist: List<LbTrack>): LbTrack? {
 }
 
 private fun sameTitle(a: String, b: String): Boolean = a.trim().equals(b.trim(), ignoreCase = true)
+
+/** The tracklist read behind the lengths: [settled] once it has answered, from the cache, lb-bot, or not at all. */
+data class GapTracklistRead(val settled: Boolean, val tracks: List<LbTrack> = emptyList())
+
+/**
+ * The box's clip rows from the gap and the tracklist read. Not [ClipRows.ready] until the read has settled, so a
+ * clip never goes without its length while the length is on the way; a read that failed settles with no lengths.
+ */
+fun gapClipRows(gap: LbGap?, read: GapTracklistRead): ClipRows =
+	gap?.let { ClipRows(gapClipTracks(it, read.tracks), gapClipKeys(it), ready = read.settled) }
+		?: ClipRows(emptyList(), emptyList(), ready = read.settled)

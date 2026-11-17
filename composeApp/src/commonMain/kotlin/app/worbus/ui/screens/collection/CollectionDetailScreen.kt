@@ -51,6 +51,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.awaitCancellation
 import app.worbus.ui.util.rememberChangingConfigurations
 import app.worbus.ui.screens.collection.components.GapBoxClips
+import app.worbus.ui.screens.collection.components.GapBoxAsk
+import app.worbus.domain.manager.DownloadsAccess
 import worbus.composeapp.generated.resources.Res
 import worbus.composeapp.generated.resources.notice_refreshed_playlist
 import worbus.composeapp.generated.resources.notice_refresh_failed_playlist
@@ -324,8 +326,28 @@ fun CollectionDetailScreen(
 	val canFixAlbumMatch by lbBot.albumOverridesSupported.collectAsState()
 	val lbWebUrl by lbBot.webUrl.collectAsState()
 	val downloads by lbBot.downloads.collectAsState()
+	// Gaps and clips (Task A2): a non-admin's gaps ask, from who the user is, the server's mode, the hub's word
+	// that it passes the ask's kind (Ruling 3) and this album's wishlist row.
+	val roles by lbBot.roles.collectAsState()
+	val downloadsAccess by lbBot.downloadsAccess.collectAsState()
+	val gapWishlist by viewModel.gapWishlist.collectAsStateWithLifecycle()
+	val gapAsksPass by viewModel.gapAsksPass.collectAsStateWithLifecycle()
+	val gapAskWorking by viewModel.gapAskWorking.collectAsStateWithLifecycle()
 	val uriHandler = LocalUriHandler.current
 	val gapRecord = albumGap?.groupId?.let { gapRecords[it] }
+	val gapRgid = gapRecord?.rgid?.ifBlank { null } ?: albumGap?.rgid.orEmpty()
+	val gapAskState = gapAsk(
+		GapAskInput(
+			row = gapWishlist?.entry(gapRgid),
+			admin = roles.admin,
+			roleKnown = roles.known,
+			kindSupported = gapAsksPass,
+			rgid = gapRgid,
+			serverDownloadsOn = downloadsAccess != DownloadsAccess.SERVER_OFF,
+			asksNeedApproval = gapWishlist?.read?.asksNeedApproval == true,
+			wishlistRead = gapWishlist?.read != null
+		)
+	)
 	val gapFill = albumGap?.groupId?.ifBlank { null }?.let { id -> ledger.firstOrNull { it.key == id } }
 	var gapClock by remember { mutableLongStateOf(Clock.System.now().toEpochMilliseconds()) }
 	LaunchedEffect(gapFill?.finishedAt) {
@@ -578,8 +600,9 @@ fun CollectionDetailScreen(
 							onCancel = viewModel::cancelGap,
 							onRecheck = viewModel::recheckGap,
 							onDismiss = viewModel::dismissGapFill,
-							// Clips (stage B) on the missing tracks, for everyone, not gated by downloading.
-							clips = if (clipsOffered) {
+							// Clips (stage B) on the missing tracks, for everyone, not gated by downloading; offered once
+							// the lengths' read has settled, so no clip goes without its length while it is on the way.
+							clips = if (clipsOffered && gapClipRows.ready) {
 								GapBoxClips(
 									state = clipState,
 									progress = viewModel.clipProgress,
@@ -587,7 +610,16 @@ fun CollectionDetailScreen(
 									onClip = viewModel::clip,
 									onPlayAll = viewModel::playClips
 								)
-							} else null
+							} else null,
+							ask = gapAskState?.let { state ->
+								GapBoxAsk(
+									state = state,
+									refusal = gapWishlist?.refusal,
+									working = gapAskWorking,
+									onAsk = viewModel::askGapFill,
+									onWithdraw = viewModel::withdrawGapAsk
+								)
+							}
 						)
 					}
 				}

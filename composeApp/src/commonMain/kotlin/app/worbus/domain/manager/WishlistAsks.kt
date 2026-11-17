@@ -128,3 +128,46 @@ const val ROUTE_WISHLIST_DECIDE = "POST /lb/wishlist/decide"
 
 /** Who a wishlist answer was read for ([LbBotManager.wishlistReader]): lb-bot's answer depends on all three. */
 data class WishlistReader(val admin: Boolean, val known: Boolean, val account: String)
+
+// --- gaps asks (gaps and clips, 2026-11-17) -------------------------------------------------------------------
+
+/** A wishlist row for the whole album: the default, and every row of an lb-bot from before gaps asks. */
+const val WISHLIST_KIND_ALBUM = "album"
+
+/** A wishlist row for an owned album's missing tracks, filled by the sweep through the auto gap fill. */
+const val WISHLIST_KIND_GAPS = "gaps"
+
+/**
+ * `welcome.features`: the hub passes a wishlist add's `kind` through to lb-bot (Ruling 3). Without it the hub
+ * drops the key, and a gaps ask would reach lb-bot as an album add: a whole-album download.
+ */
+const val HUB_FEATURE_WISHLIST_KIND = "wishlistKind"
+
+/** The link is up and the hub at its other end listed [HUB_FEATURE_WISHLIST_KIND] (as `HubManager.hubOffers`). */
+fun hubPassesWishlistKind(connected: Boolean, features: Set<String>): Boolean =
+	connected && HUB_FEATURE_WISHLIST_KIND in features
+
+/** lb-bot's 409 for a gaps add whose album is no longer incomplete (filled meanwhile, rescanned whole). */
+const val WISHLIST_NO_GAPS = "no_gaps"
+
+/** lb-bot's 409 for an album add whose album the library already holds in part: its gaps are what to ask for. */
+const val WISHLIST_OWNED_IN_PART = "owned_in_part"
+
+/**
+ * lb-bot refused an add because what the library holds of the album is not what the page thought
+ * ([WISHLIST_NO_GAPS], [WISHLIST_OWNED_IN_PART]): the page reads the gap (and the wishlist) again.
+ */
+fun wishlistRefusalRereadsGap(write: WishlistWrite): Boolean =
+	write is WishlistWrite.Refused && write.status == 409 && write.code in setOf(WISHLIST_NO_GAPS, WISHLIST_OWNED_IN_PART)
+
+@Serializable
+internal data class LbWishlistAddRequest(
+	val rgid: String,
+	val artist: String,
+	val title: String,
+	/** Left out for an album add ([lbWireJson] encodes no defaults), so its body is what it always was. */
+	val kind: String = WISHLIST_KIND_ALBUM
+)
+
+internal fun wishlistAddRequest(rgid: String, artist: String, title: String, kind: String = WISHLIST_KIND_ALBUM): LbWishlistAddRequest =
+	LbWishlistAddRequest(rgid, artist, title, kind)

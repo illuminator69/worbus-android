@@ -27,14 +27,22 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 import app.worbus.domain.manager.LbGapSource
 import app.worbus.domain.manager.HubManager
+import app.worbus.domain.manager.WISHLIST_KIND_GAPS
+import app.worbus.domain.manager.WishlistWrite
+import app.worbus.domain.manager.hubPassesWishlistKind
+import app.worbus.domain.manager.wishlistRefusalRereadsGap
+import app.worbus.ui.screens.external.AlbumWishlist
+import app.worbus.ui.screens.external.albumWishlistAfter
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.withContext
 import app.worbus.domain.manager.LbGap
-import app.worbus.domain.manager.LbTrack
 import app.worbus.shared.ClipPlayer
 import app.worbus.shared.MediaPlayerViewModel
 import app.worbus.ui.screens.clips.AlbumClips
 import app.worbus.ui.screens.clips.ClipRows
-import app.worbus.ui.screens.collection.gapClipKeys
-import app.worbus.ui.screens.collection.gapClipTracks
+import app.worbus.ui.screens.collection.GapTracklistRead
+import app.worbus.ui.screens.collection.gapClipRows
 import app.worbus.ui.screens.external.ClipState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onStart
@@ -87,7 +95,7 @@ class CollectionDetailViewModel(
 	connectivityManager: ConnectivityManager,
 	/** Gaps and clips: the main player a clip pauses, through the local player only. */
 	mediaPlayer: MediaPlayerViewModel,
-	hubManager: HubManager,
+	private val hubManager: HubManager,
 	/** Gaps and clips: this page's own clip player, released with the page ([onCleared]). */
 	clipPlayer: ClipPlayer
 ) : ViewModel() {
@@ -174,7 +182,11 @@ class CollectionDetailViewModel(
 		// one): the page read Room once, so it reads it again.
 		viewModelScope.launch {
 			lbBotManager.libraryBumps.collect { bump ->
-				if (bump.event == EVENT_LOCAL_SYNCED && collectionId in bump.ndAlbumIds) refreshCollection(false)
+				if (bump.event == EVENT_LOCAL_SYNCED && collectionId in bump.ndAlbumIds) {
+					refreshCollection(false)
+					// Gaps and clips: a track that landed leaves the box's missing list (and its clip stops).
+					gapGroupId?.let { launch { lbBotManager.refreshGap(it) } }
+				}
 			}
 		}
 	}
@@ -258,24 +270,121 @@ class CollectionDetailViewModel(
 	 * are offered; a page with no tracklist yet (or none at all) asks with no length, which lb-bot allows.
 	 */
 	@OptIn(ExperimentalCoroutinesApi::class)
-	private val gapTracklist: Flow<List<LbTrack>> = combine(
+	private val gapTracklist: Flow<GapTracklistRead> = combine(
 		gapRecord.map { it?.canonicalMbid.orEmpty() }.distinctUntilChanged(),
 		clips.offered
 	) { mbid, offered -> mbid.takeIf { offered }.orEmpty() }
 		.distinctUntilChanged()
 		.flatMapLatest { mbid ->
-			if (mbid.isBlank()) flowOf(emptyList())
-			else lbBotManager.tracklist(mbid).map { it?.tracks.orEmpty() }.onStart { emit(emptyList()) }
+			// Settled at its first answer: the cached body, lb-bot's, or null for a read that failed.
+			if (mbid.isBlank()) flowOf(GapTracklistRead(settled = true))
+			else lbBotManager.tracklist(mbid)
+				.map { GapTracklistRead(settled = true, tracks = it?.tracks.orEmpty()) }
+				.onStart { emit(GapTracklistRead(settled = false)) }
 		}
 
 	/** The box's missing tracks as clip rows, with the keys that follow them from one poll to the next. */
-	val gapClipRows: StateFlow<ClipRows> = combine(gapRecord, gapTracklist) { gap, tracklist ->
-		gap?.let { ClipRows(gapClipTracks(it, tracklist), gapClipKeys(it)) } ?: ClipRows(emptyList(), emptyList())
-	}.stateIn(viewModelScope, SharingStarted.Eagerly, ClipRows(emptyList(), emptyList()))
+	val gapClipRows: StateFlow<ClipRows> = combine(gapRecord, gapTracklist, ::gapClipRows)
+		.stateIn(viewModelScope, SharingStarted.Eagerly, ClipRows(emptyList(), emptyList(), ready = false))
 
 	init {
 		// A poll that moves the rows (a track landing) follows them: only that track's clip stops.
 		clips.follow(gapClipRows)
+	}
+
+	// ---- the gaps ask (gaps and clips, 2026-11-17, Task A2) ------------------------------------------ //
+
+	/**
+	 * lb-bot's wishlist as this page last read or wrote it, for a non-admin's gaps ask ([gapAsk]); null until
+	 * read. Who-shaped, never shared: dropped when the account or the role changes.
+	 */
+	val gapWishlist: StateFlow<AlbumWishlist?>
+		field = MutableStateFlow<AlbumWishlist?>(null)
+
+	/**
+	 * Ruling 3: the hub passes a wishlist add's `kind` (`welcome.features` `wishlistKind`). Without it an older hub
+	 * drops the key and the ask would be an album add, a whole-album download: no ask is offered.
+	 */
+	val gapAsksPass: StateFlow<Boolean> = combine(hubManager.connected, hubManager.hubFeatures) { connected, features ->
+		hubPassesWishlistKind(connected, features)
+	}.stateIn(viewModelScope, SharingStarted.Eagerly, hubPassesWishlistKind(hubManager.connected.value, hubManager.hubFeatures.value))
+
+	/** The album's release group for the ask: the gap answer's, else the index mirror's row. */
+	val gapRgid: String
+		get() = gapGroupId?.let { lbBotManager.gaps.value[it]?.rgid }.orEmpty().ifBlank { _gap.value?.rgid.orEmpty() }
+
+	private var gapWishlistAsked = false
+	private var gapWishlistSeq = 0
+	/** An ask or a withdraw from the box is on its way: its buttons wait. */
+	val gapAskWorking: StateFlow<Boolean>
+		field = MutableStateFlow(false)
+
+	/** Read where this album stands on the wishlist, if the hub carries it. A read that fails keeps what is held. */
+	private fun loadGapWishlist() {
+		if (!lbBotManager.isConfigured || !lbBotManager.supportsWishlist) return
+		gapWishlistAsked = true
+		val asked = ++gapWishlistSeq
+		viewModelScope.launch {
+			val key = lbBotManager.wishlistReadKey()
+			val read = lbBotManager.wishlistRead() ?: return@launch
+			// Of two reads, the one asked last wins; one read for someone else is dropped.
+			if (asked != gapWishlistSeq || lbBotManager.wishlistReadKey() != key) return@launch
+			gapWishlist.value = AlbumWishlist(read)
+		}
+	}
+
+	init {
+		// lb-bot's `wishlistChanged` (an ask decided, withdrawn, or gone because the gaps were filled): the
+		// wishlist again, and the gap with it, so a box whose gaps were filled meanwhile reads complete.
+		viewModelScope.launch {
+			lbBotManager.wishlistRevision.drop(1).collect {
+				if (gapWishlistAsked) loadGapWishlist()
+				gapGroupId?.let { lbBotManager.refreshGap(it) }
+			}
+		}
+		viewModelScope.launch {
+			lbBotManager.wishlistReader.drop(1).distinctUntilChanged().collect {
+				gapWishlist.value = null
+				if (gapWishlistAsked) loadGapWishlist()
+			}
+		}
+	}
+
+	/** "Ask to fill the gaps": a gaps add for the album's release group ([WISHLIST_KIND_GAPS]). */
+	fun askGapFill() = gapAskWrite { rgid ->
+		val gap = gapGroupId?.let { lbBotManager.gaps.value[it] }
+		val album = _collectionState.value.data as? DomainAlbum
+		lbBotManager.wishlistAdd(
+			rgid,
+			artist = gap?.artist?.ifBlank { null } ?: album?.artistName.orEmpty(),
+			title = gap?.album?.ifBlank { null } ?: album?.name.orEmpty(),
+			kind = WISHLIST_KIND_GAPS
+		)
+	}
+
+	/** The asker's own Withdraw. */
+	fun withdrawGapAsk() = gapAskWrite { rgid -> lbBotManager.wishlistRemove(rgid) }
+
+	private fun gapAskWrite(send: suspend (String) -> WishlistWrite) {
+		val rgid = gapRgid.ifBlank { return }
+		val held = gapWishlist.value ?: return
+		if (gapAskWorking.value) return
+		gapAskWorking.value = true
+		viewModelScope.launch {
+			withContext(NonCancellable) {
+				val key = lbBotManager.wishlistReadKey()
+				val write = send(rgid)
+				if (wishlistRefusalRereadsGap(write)) {
+					// lb-bot says the album is not what the box thought (its gaps filled meanwhile, or held in part):
+					// the gap and the wishlist again, and no refusal line: the box then shows what is so.
+					gapGroupId?.let { lbBotManager.refreshGap(it) }
+					loadGapWishlist()
+				} else if (lbBotManager.wishlistReadKey() == key) {
+					gapWishlist.update { albumWishlistAfter(it ?: held, write) }
+				}
+				gapAskWorking.value = false
+			}
+		}
 	}
 
 	private val gapGroupId: String? get() = _gap.value?.groupId?.ifBlank { null }
@@ -575,7 +684,8 @@ class CollectionDetailViewModel(
 					?.let { row ->
 						AlbumGap(
 							groupId = row.groupId.orEmpty(),
-							missing = ((row.total ?: 0) - (row.present ?: 0)).coerceAtLeast(0)
+							missing = ((row.total ?: 0) - (row.present ?: 0)).coerceAtLeast(0),
+							rgid = row.rgid
 						)
 					}
 					?.takeIf { it.missing > 0 }
@@ -583,7 +693,11 @@ class CollectionDetailViewModel(
 				// Once the page has a gap it keeps the group for the visit: a fill that completes the
 				// album flips the mirrored row, and the box still owes its result row before it goes.
 				?: _gap.value?.copy(missing = 0)
-			_gap.value?.groupId?.ifBlank { null }?.let { loadGapRecord(it) }
+			_gap.value?.groupId?.ifBlank { null }?.let {
+				loadGapRecord(it)
+				// Gaps and clips: where a non-admin's gaps ask stands (read once the box has a gap; then followed).
+				if (!gapWishlistAsked) loadGapWishlist()
+			}
 			val fromMirror = mirroredRelease(album)
 			val rgid: String?
 			val artistMbid: String?
@@ -906,7 +1020,12 @@ class CollectionDetailViewModel(
 }
 
 /** An owned album's gap as lb-bot's index records it: the Fill-gaps group, and the tracks missing. */
-data class AlbumGap(val groupId: String, val missing: Int)
+data class AlbumGap(
+	val groupId: String,
+	val missing: Int,
+	/** The release group the mirror files the album under: a gaps ask's key when the gap answer has none. */
+	val rgid: String = ""
+)
 
 /** How long a fetch lb-bot accepted holds the box on its steps before lb-bot's status must show it. */
 private const val GAP_COMMIT_RELEASE_MS = 30_000L

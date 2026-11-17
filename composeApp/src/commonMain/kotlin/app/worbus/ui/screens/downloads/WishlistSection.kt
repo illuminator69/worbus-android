@@ -107,6 +107,8 @@ import app.worbus.domain.manager.WishlistState
 import app.worbus.domain.manager.WISHLIST_NOTE_MAX
 import app.worbus.domain.manager.wishlistAgo
 import app.worbus.domain.manager.wishlistAskLine
+import app.worbus.domain.manager.wishlistRowSaysMissingTracks
+import worbus.composeapp.generated.resources.wishlist_label_missing_tracks
 import app.worbus.domain.manager.wishlistSectionRows
 import app.worbus.domain.manager.wishlistShownActions
 import app.worbus.domain.manager.wishlistShownState
@@ -115,6 +117,9 @@ import app.worbus.icons.outlined.Delete
 import app.worbus.icons.outlined.LibraryAdd
 import app.worbus.ui.components.common.ContentUnavailable
 import app.worbus.ui.components.common.FillText
+import app.worbus.ui.components.common.Pill
+import app.worbus.ui.components.common.PillTone
+import app.worbus.ui.components.common.StatePill
 import app.worbus.ui.components.common.GroupHeader
 import app.worbus.ui.components.common.resolve
 import app.worbus.ui.components.common.rowPlaceholders
@@ -538,7 +543,20 @@ private fun WishlistRow(
 			supportingContent = {
 				Column {
 					Text(item.artist, maxLines = 1, overflow = TextOverflow.Ellipsis)
-					askLine?.let { Text(askLineText(it), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+					// Gaps and clips (2026-11-17, Ruling 4): a gaps ask wears a "Missing tracks" pill beside the row's
+					// state words, in every section (the admin's Asked for too), never in their place.
+					val gapsAsk = wishlistRowSaysMissingTracks(item)
+					if (gapsAsk || askLine != null) {
+						Row(verticalAlignment = Alignment.CenterVertically) {
+							if (gapsAsk) {
+								StatePill(
+									Pill(FillText.Res(Res.string.wishlist_label_missing_tracks), PillTone.MUTE),
+									modifier = Modifier.padding(end = 6.dp)
+								)
+							}
+							askLine?.let { Text(askLineText(it), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+						}
+					}
 					if (note.isNotBlank()) {
 						Text(note, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
 					}

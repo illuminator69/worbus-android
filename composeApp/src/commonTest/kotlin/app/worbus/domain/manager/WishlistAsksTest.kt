@@ -222,4 +222,52 @@ class WishlistAsksTest {
 		assertEquals(0, lbWireJson.decodeFromString(AttentionCounts.serializer(), """{"imports":1}""").asks)
 		assertEquals(0, lbWireJson.decodeFromString(AttentionCounts.serializer(), """{"asks":-2}""").asks)
 	}
+
+	// ---- Gaps and clips (2026-11-17, Task A2): a gaps ask ------------------------------------------- //
+
+	@Test
+	fun aRowWithNoKindIsAnAlbumRow() {
+		val old = read("""{"wishlist":[{"rgid":"r1","state":"asked"},{"rgid":"r2","state":"asked","kind":"gaps"}]}""")
+		assertEquals(listOf(WISHLIST_KIND_ALBUM, WISHLIST_KIND_GAPS), old.wishlist.map { it.kind })
+		assertFalse(old.wishlist[0].isGaps, "an lb-bot from before gaps asks: every row is an album row")
+		assertTrue(old.wishlist[1].isGaps)
+		// A kind this app does not know reads as an album row, as an old app reads a gaps row.
+		assertFalse(read("""{"wishlist":[{"rgid":"r1","kind":"tracks"}]}""").wishlist.single().isGaps)
+	}
+
+	@Test
+	fun theGapAnswerCarriesItsReleaseGroupAndAnOldOneNone() {
+		assertEquals("rg-1", lbWireJson.decodeFromString(LbGap.serializer(), """{"id":"g","rgid":"rg-1"}""").rgid)
+		assertEquals("", lbWireJson.decodeFromString(LbGap.serializer(), """{"id":"g"}""").rgid)
+	}
+
+	@Test
+	fun aGapsAddSaysSoAndAnAlbumAddIsAsBefore() {
+		val gaps = lbWireJson.encodeToString(LbWishlistAddRequest.serializer(), wishlistAddRequest("rg-1", "A", "T", WISHLIST_KIND_GAPS))
+		assertEquals("""{"rgid":"rg-1","artist":"A","title":"T","kind":"gaps"}""", gaps)
+		val album = lbWireJson.encodeToString(LbWishlistAddRequest.serializer(), wishlistAddRequest("rg-1", "A", "T"))
+		assertEquals("""{"rgid":"rg-1","artist":"A","title":"T"}""", album, "an album add's body is today's")
+	}
+
+	@Test
+	fun noGapsAndOwnedInPartReReadTheGap() {
+		fun refused(code: String) = wishlistWriteOf(
+			LbBotManager.LbResult.Failed(lbFailureOf(409, """{"code":"$code","error":"lb-bot's words"}"""))
+		)
+		assertTrue(wishlistRefusalRereadsGap(refused("no_gaps")), "the gaps were filled meanwhile")
+		assertTrue(wishlistRefusalRereadsGap(refused("owned_in_part")), "an album add for an album the library partly owns")
+		assertFalse(wishlistRefusalRereadsGap(refused("asks_limit")))
+		assertFalse(wishlistRefusalRereadsGap(WishlistWrite.Refused(0, "", "")))
+		assertFalse(wishlistRefusalRereadsGap(WishlistWrite.Done(LbWishlistWriteAnswer(ok = true))))
+	}
+
+	@Test
+	fun theHubSaysItPassesTheKind() {
+		// Ruling 3: offered only where `welcome.features` lists it; an older hub strips the key.
+		assertEquals("wishlistKind", HUB_FEATURE_WISHLIST_KIND)
+		assertFalse(hubPassesWishlistKind(connected = true, features = setOf("station", "playOrder")))
+		assertFalse(hubPassesWishlistKind(connected = false, features = setOf(HUB_FEATURE_WISHLIST_KIND)))
+		assertTrue(hubPassesWishlistKind(connected = true, features = setOf("station", HUB_FEATURE_WISHLIST_KIND)))
+	}
 }
+
