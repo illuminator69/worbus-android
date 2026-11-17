@@ -1,6 +1,24 @@
 package app.worbus.ui.screens.external.viewmodels
 
 import androidx.lifecycle.ViewModel
+import app.worbus.domain.manager.HubManager
+import app.worbus.domain.manager.clipOffered
+import app.worbus.domain.manager.durationMsOf
+import app.worbus.shared.ClipPlayer
+import app.worbus.ui.screens.external.ClipController
+import app.worbus.ui.screens.external.ClipMain
+import app.worbus.ui.screens.external.ClipSource
+import app.worbus.ui.screens.external.ClipState
+import app.worbus.ui.screens.external.ClipTrack
+import app.worbus.ui.screens.external.clipPausesMain
+import app.worbus.ui.screens.external.playingIdentity
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.stateIn
+import kotlin.time.Clock
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -176,7 +194,10 @@ class ExternalAlbumViewModel(
 	private val previewManager: PreviewManager,
 	private val mediaPlayer: MediaPlayerViewModel,
 	private val fillActions: FillActions,
-	private val connectivityManager: ConnectivityManager
+	private val connectivityManager: ConnectivityManager,
+	private val hubManager: HubManager,
+	/** Clips (stage B): this page's own clip player, released with the page ([onCleared]). */
+	clipPlayer: ClipPlayer
 ) : ViewModel() {
 	private val _state = MutableStateFlow(ExternalAlbumUi(request = RequestUi(quality = lbBotManager.preferredQuality)))
 	val state = _state.asStateFlow()
@@ -268,13 +289,104 @@ class ExternalAlbumViewModel(
 		}
 	}
 
+	/** The full-length preview's probe has answered: until then a row is neither a preview nor a clip. */
+	private val _previewsChecked = MutableStateFlow(false)
+
 	// After the preview properties, not beside `init { load() }` above: an init block
 	// placed higher runs before they are constructed and would read them as null.
 	// RadioManager carries the same note for the same reason.
 	init {
 		viewModelScope.launch {
 			_previewsAvailable.value = previewManager.ensureAvailability()
+			_previewsChecked.value = true
 		}
+	}
+
+	// ---- clips (stage B) --------------------------------------------------------- //
+
+	/**
+	 * Whether the rows offer a 30-second clip ([clipOffered]): the full-length preview's probe has
+	 * answered and it is not there (it wins), the hub names both clip routes, and no find in this session
+	 * answered 404. Waiting for the probe keeps a row from turning from a clip into a preview under the
+	 * finger.
+	 */
+	val clipsOffered: StateFlow<Boolean> = combine(
+		_previewsAvailable, _previewsChecked, lbBotManager.clipsAnnounced, lbBotManager.noClipsHere
+	) { full, checked, routes, none ->
+		checked && clipOffered(fullPreview = full, findRoute = routes, audioRoute = routes, noClipsHere = none)
+	}.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+	/** The main player as a clip sees it: the LOCAL player only, and the hub's word on who plays. */
+	private val clipMain = object : ClipMain {
+		override fun playingHere() = clipPausesMain(mediaPlayer.clipLocalPlaying(), hubManager.isRemoteActive.value)
+		override fun pausedHere() = mediaPlayer.clipLocalPaused()
+		override fun remoteActive() = hubManager.isRemoteActive.value
+		override fun identity() = mediaPlayer.localUiState.value.let { playingIdentity(it.savedQueueId, it.currentSong?.id) }
+		override fun pause() = mediaPlayer.clipPauseLocal()
+		override fun resume() = mediaPlayer.clipResumeLocal()
+
+		// The local player going from paused to playing (the notification, a headset button, a transfer
+		// here: correction 6), or another device taking the session.
+		override val takeovers: Flow<Unit> = merge(
+			mediaPlayer.localUiState
+				.map { !it.isPaused && it.currentSong != null }
+				.distinctUntilChanged()
+				.drop(1)
+				.filter { it }
+				.map { },
+			hubManager.isRemoteActive.drop(1).filter { it }.map { }
+		)
+	}
+
+	private val clipSource = object : ClipSource {
+		override suspend fun find(track: ClipTrack) =
+			lbBotManager.clipFind(track.artist, track.title, track.album, track.durationMs)
+
+		override suspend fun audio(id: String) = lbBotManager.clipAudio(id)
+	}
+
+	private val clips = ClipController(
+		scope = viewModelScope,
+		player = clipPlayer,
+		main = clipMain,
+		source = clipSource,
+		onNoClipsHere = lbBotManager::markNoClipsHere,
+		now = { Clock.System.now().toEpochMilliseconds() }
+	)
+
+	val clipState: StateFlow<ClipState> = clips.state
+	val clipProgress: StateFlow<Float> get() = clips.progress
+
+	/** A row's clip control: play that row's clip, or stop it when it is the one loading or playing. */
+	fun clip(row: Int) = clips.tap(row)
+
+	init {
+		// What each row's find asks: the track, with the release's artist and the edition's title.
+		viewModelScope.launch {
+			_state.collect { ui ->
+				val artist = ui.detail?.artist.orEmpty().ifBlank { artistName }
+				val album = ui.detail?.releases?.getOrNull(ui.request.variantIndex)?.title?.ifBlank { null }
+					?: ui.detail?.title.orEmpty()
+				clips.tracks = ui.tracklist?.tracks.orEmpty().map { track ->
+					ClipTrack(artist = artist, title = track.title, album = album, durationMs = durationMsOf(track.duration))
+				}
+			}
+		}
+		// Another edition's track list: row n is another track now (the desktop's Q2).
+		viewModelScope.launch {
+			_state.map { it.tracklist?.tracks.orEmpty() }.distinctUntilChanged().drop(1).collect { clips.reset() }
+		}
+		// Clips stopping being offered (the full preview arriving, the hub losing the routes): a playing
+		// clip would otherwise lose its control (the desktop's Q9).
+		viewModelScope.launch {
+			clipsOffered.collect { offered -> if (!offered) clips.reset() }
+		}
+	}
+
+	override fun onCleared() {
+		// The page is gone for good (popped): stop, give the music back, drop the bytes.
+		clips.release()
+		super.onCleared()
 	}
 
 	/*

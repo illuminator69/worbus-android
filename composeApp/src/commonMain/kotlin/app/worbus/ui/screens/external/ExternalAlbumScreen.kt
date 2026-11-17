@@ -3,6 +3,15 @@
 package app.worbus.ui.screens.external
 
 import app.worbus.ui.components.common.rowPlaceholders
+import app.worbus.ui.screens.external.components.ClipControl
+import app.worbus.ui.util.Fold
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.flow.StateFlow
+import worbus.composeapp.generated.resources.clip_could_not_check
+import worbus.composeapp.generated.resources.clip_failed
+import worbus.composeapp.generated.resources.clip_none
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
@@ -184,6 +193,8 @@ fun ExternalAlbumScreen(
 	val previewsAvailable by viewModel.previewsAvailable.collectAsStateWithLifecycle()
 	val previewBusy by viewModel.previewBusy.collectAsStateWithLifecycle()
 	val previewMissing by viewModel.previewMissing.collectAsStateWithLifecycle()
+	val clipsOffered by viewModel.clipsOffered.collectAsStateWithLifecycle()
+	val clipState by viewModel.clipState.collectAsStateWithLifecycle()
 	val lbBot = koinInject<LbBotManager>()
 	val scope = rememberCoroutineScope()
 	// The fills this device knows of; the box reads its own row out of them by release-group.
@@ -407,7 +418,11 @@ fun ExternalAlbumScreen(
 						busy = previewBusy == track.position,
 						anyBusy = previewBusy != null,
 						missing = previewMissing == track.position,
-						onPreview = { viewModel.preview(track.position, track.title) }
+						onPreview = { viewModel.preview(track.position, track.title) },
+						// Clips (stage B): only where the full-length preview is not there (it wins).
+						clip = if (clipsOffered) clipState.takeIf { it.row == index }?.phase ?: ClipPhase.IDLE else null,
+						clipProgress = viewModel.clipProgress,
+						onClip = { viewModel.clip(index) }
 					)
 				}
 			}
@@ -566,23 +581,32 @@ private fun ExternalTrackRow(
 	busy: Boolean,
 	anyBusy: Boolean,
 	missing: Boolean,
-	onPreview: () -> Unit
+	onPreview: () -> Unit,
+	/** Clips (stage B): this row's clip phase where the rows offer clips, else null. */
+	clip: ClipPhase? = null,
+	clipProgress: StateFlow<Float>? = null,
+	onClip: () -> Unit = {}
 ) {
+	val colors = ListItemDefaults.segmentedColors(
+		containerColor = SongRowDefaults.containerColor(false),
+		contentColor = SongRowDefaults.contentColor(false),
+		disabledContainerColor = SongRowDefaults.containerColor(false),
+		disabledContentColor = SongRowDefaults.contentColor(false),
+		disabledLeadingContentColor = SongRowDefaults.supportingContentColor(false),
+		disabledSupportingContentColor = SongRowDefaults.supportingContentColor(false),
+		disabledTrailingContentColor = SongRowDefaults.supportingContentColor(false)
+	)
+	if (clip != null && clipProgress != null) {
+		ExternalClipRow(track, shapes, colors, clip, clipProgress, onClip)
+		return
+	}
 	SegmentedListItem(
 		modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.5.dp),
 		contentPadding = SongRowDefaults.ContentPadding,
 		onClick = onPreview,
 		enabled = previewsAvailable && !anyBusy,
 		shapes = shapes,
-		colors = ListItemDefaults.segmentedColors(
-			containerColor = SongRowDefaults.containerColor(false),
-			contentColor = SongRowDefaults.contentColor(false),
-			disabledContainerColor = SongRowDefaults.containerColor(false),
-			disabledContentColor = SongRowDefaults.contentColor(false),
-			disabledLeadingContentColor = SongRowDefaults.supportingContentColor(false),
-			disabledSupportingContentColor = SongRowDefaults.supportingContentColor(false),
-			disabledTrailingContentColor = SongRowDefaults.supportingContentColor(false)
-		),
+		colors = colors,
 		verticalAlignment = Alignment.CenterVertically,
 		leadingContent = {
 			Text(
@@ -618,6 +642,67 @@ private fun ExternalTrackRow(
 				}
 			}
 		} else null
+	)
+}
+
+/**
+ * A track row where the rows offer clips (design §4.2): the row itself is not a control, its trailing
+ * 48 dp node is ([ClipControl]). What a tap came to ("No clip of this track", "Couldn't check for a
+ * clip", "This clip couldn't be played") is said under the title, folded in and out so the rows below
+ * move rather than jump, and read out by a screen reader as it appears (a polite live region).
+ */
+@Composable
+private fun ExternalClipRow(
+	track: LbTrack,
+	shapes: ListItemShapes,
+	colors: androidx.compose.material3.ListItemColors,
+	phase: ClipPhase,
+	progress: StateFlow<Float>,
+	onClip: () -> Unit
+) {
+	val outcome = when (phase) {
+		ClipPhase.NONE -> Res.string.clip_none
+		ClipPhase.COULD_NOT_CHECK -> Res.string.clip_could_not_check
+		ClipPhase.FAILED -> Res.string.clip_failed
+		else -> null
+	}
+	// Kept while the line folds away, so it does not empty first.
+	var said by remember { mutableStateOf(outcome) }
+	if (outcome != null) said = outcome
+	SegmentedListItem(
+		modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.5.dp),
+		contentPadding = SongRowDefaults.ContentPadding,
+		shapes = shapes,
+		colors = colors,
+		verticalAlignment = Alignment.CenterVertically,
+		leadingContent = {
+			Text(
+				text = track.position.toString(),
+				modifier = Modifier.width(25.dp),
+				style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+				color = SongRowDefaults.supportingContentColor(false),
+				maxLines = 1,
+				textAlign = TextAlign.Center,
+				autoSize = TextAutoSize.StepBased(6.sp, 13.sp)
+			)
+		},
+		content = {
+			Column {
+				Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				Fold(visible = outcome != null) {
+					said?.let { line ->
+						Text(
+							stringResource(line),
+							style = MaterialTheme.typography.bodySmall,
+							modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+						)
+					}
+				}
+			}
+		},
+		trailingContent = {
+			ClipControl(phase = phase, progress = progress, title = track.title, onClick = onClip)
+		}
 	)
 }
 
