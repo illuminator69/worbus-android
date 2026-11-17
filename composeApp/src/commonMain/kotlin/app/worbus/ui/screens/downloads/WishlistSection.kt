@@ -3,6 +3,7 @@ package app.worbus.ui.screens.downloads
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -219,19 +220,41 @@ internal fun LazyListScope.wishlistSection(
 		}
 
 		else -> {
-			state.notice?.let { notice ->
-				item(key = "wishlist:notice") {
-					Text(
-						when (notice) {
-							is WishlistNotice.Refused -> notice.message.ifBlank { stringResource(Res.string.wishlist_write_try_again) }
-							is WishlistNotice.AlreadyDecided -> stringResource(Res.string.wishlist_decided_already, notice.title)
-						},
-						style = MaterialTheme.typography.bodyMedium,
-						color = MaterialTheme.colorScheme.onSurfaceVariant,
-						// Review finding 4: said to TalkBack as it appears.
-						modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 8.dp).then(animatedItem())
-							.semantics { liveRegion = LiveRegionMode.Polite }
-					)
+			// Review finding 4 and its residual: one notice line, always composed (empty when there is nothing to say),
+			// a polite live region, so a refusal appearing is a change TalkBack speaks. Residual N2: a pull that got no
+			// answer over rows already shown says so here, with Retry; the rows stay.
+			item(key = "wishlist:notice") {
+				val notice = state.notice
+				val pullFailed = state.readFailed
+				Column(
+					Modifier.fillMaxWidth()
+						.then(if (notice == null && !pullFailed) Modifier else Modifier.padding(start = 4.dp, bottom = 8.dp))
+						.then(animatedItem())
+						.semantics { liveRegion = LiveRegionMode.Polite }
+				) {
+					if (notice != null) {
+						Text(
+							when (notice) {
+								is WishlistNotice.Refused -> notice.message.ifBlank { stringResource(Res.string.wishlist_write_try_again) }
+								is WishlistNotice.AlreadyDecided -> stringResource(Res.string.wishlist_decided_already, notice.title)
+							},
+							style = MaterialTheme.typography.bodyMedium,
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					}
+					if (pullFailed) {
+						Row(verticalAlignment = Alignment.CenterVertically) {
+							Text(
+								stringResource(Res.string.wishlist_read_failed),
+								style = MaterialTheme.typography.bodyMedium,
+								color = MaterialTheme.colorScheme.onSurfaceVariant,
+								modifier = Modifier.weight(1f)
+							)
+							TextButton(onClick = onRetry, enabled = !state.loading) {
+								Text(stringResource(Res.string.action_retry))
+							}
+						}
+					}
 				}
 			}
 			val admin = state.reader?.admin == true
@@ -448,10 +471,8 @@ private fun WishlistRow(
 	val note = item.note.takeIf { state == WishlistState.DECLINED && (scope.admin || item.mine) }.orEmpty()
 
 	SwipeToDismissBox(
-		// Review finding 11: dimmed, and said so to TalkBack.
-		modifier = modifier.then(
-			if (stale) Modifier.alpha(0.5f).semantics { stateDescription = staleWords } else Modifier
-		),
+		// Review finding 11: dimmed (its words are on the row TalkBack focuses, below: residual N3).
+		modifier = modifier.then(if (stale) Modifier.alpha(0.5f) else Modifier),
 		state = dismissState,
 		// The swipe takes the row off only where it may be taken off (lb-bot answers anyone else `not_yours`).
 		gesturesEnabled = takeOff != null && !busy,
@@ -492,6 +513,8 @@ private fun WishlistRow(
 	) {
 		SegmentedListItem(
 			onClick = { scope.onOpen(item) },
+			// Residual N3: "No longer on the list" on the node TalkBack focuses, not on the swipe container.
+			modifier = if (stale) Modifier.semantics { stateDescription = staleWords } else Modifier,
 			// Every action, swipe or not, is in the long-press sheet too.
 			onLongClick = if (actions.isNotEmpty() && !busy) ({ sheetOpen = true }) else null,
 			onLongClickLabel = if (actions.isNotEmpty()) stringResource(Res.string.wishlist_row_actions) else null,

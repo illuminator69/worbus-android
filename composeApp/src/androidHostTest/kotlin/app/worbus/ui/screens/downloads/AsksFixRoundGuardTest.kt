@@ -56,4 +56,25 @@ class AsksFixRoundGuardTest {
 		assertFalse("TextAutoSize.StepBased(minFontSize = 1.sp" in album, "the capsule's words shrank instead of growing")
 		assertTrue("heightIn(min = 44.dp)" in album)
 	}
+
+	/** Residual N1: a pull's `load` keeps the placement, so the rows stay on screen until lb-bot answers. */
+	@Test
+	fun aPullKeepsTheRowsOnScreen() {
+		val vm = text("ui/screens/downloads/viewmodels/WishlistViewModel.kt")
+		val load = vm.substringAfter("fun load(newVisit: Boolean = false): Job {").substringBefore("}.also { loadJob = it }")
+		assertTrue("if (newVisit) placeAfresh = true" in load)
+		assertFalse("placement = null" in load, "a pull must not clear the rows it is refreshing")
+	}
+
+	/** Residual: the live-region lines are always composed (no early return), and the stale words are on the row. */
+	@Test
+	fun theLiveRegionLinesAreAlwaysThere() {
+		val album = text("ui/screens/external/ExternalAlbumScreen.kt")
+		val line = album.substringAfter("private fun WishlistLine(").substringBefore("\n}\n")
+		assertFalse("&& !withdraw) return" in line, "the line returned early, so a refusal appeared rather than changed")
+		val page = text("ui/screens/downloads/WishlistSection.kt")
+		assertFalse("state.notice?.let { notice ->\n\t\t\t\titem(" in page, "the notice item came and went")
+		assertTrue("modifier = if (stale) Modifier.semantics { stateDescription = staleWords } else Modifier" in page)
+		assertFalse("maxLines = 2," in album.substringAfter("private fun ExternalAlbumButtons(").substringBefore("private fun WishlistLine("))
+	}
 }

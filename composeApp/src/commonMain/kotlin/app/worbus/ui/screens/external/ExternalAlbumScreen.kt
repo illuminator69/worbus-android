@@ -566,7 +566,7 @@ private fun ExternalAlbumButtons(
 					Icon(Icons.Outlined.Artist, null, modifier = Modifier.size(22.dp).padding(end = 4.dp))
 					Text(
 						stringResource(Res.string.action_view_artist),
-						maxLines = 1,
+						textAlign = TextAlign.Center,
 						fontFamily = defaultFont(round = 100f)
 					)
 				}
@@ -587,8 +587,8 @@ private fun ExternalAlbumButtons(
 						modifier = Modifier.size(22.dp).padding(end = 4.dp)
 					)
 					Text(
+						// Residual R1: no line cap, so the capsule grows with the words and never cuts them.
 						stringResource(wishlistLabelRes(c.label)),
-						maxLines = 2,
 						textAlign = TextAlign.Center,
 						fontFamily = defaultFont(round = 100f)
 					)
@@ -605,9 +605,13 @@ private fun WishlistLine(control: WishlistControl, refusal: WishlistWrite.Refuse
 	val refused = refusal?.let { it.message.ifBlank { stringResource(Res.string.wishlist_write_try_again) } }
 	val sentence = control.sentence?.let { stringResource(wishlistSentenceRes(it)) }
 	val withdraw = control.action == WishlistAction.WITHDRAW
-	if (refused == null && sentence == null && control.note.isBlank() && !withdraw) return
+	val lines = listOfNotNull(refused, sentence, control.note.ifBlank { null })
+	// Residual (finding 4's fallback): the line is always composed, empty when there is nothing to say, so a refusal
+	// appearing is a change inside an existing live region, which TalkBack speaks.
 	Row(
-		modifier = Modifier.fillMaxWidth().padding(top = 6.dp).animateContentSize(),
+		modifier = Modifier.fillMaxWidth()
+			.then(if (lines.isEmpty() && !withdraw) Modifier else Modifier.padding(top = 6.dp))
+			.animateContentSize(),
 		verticalAlignment = Alignment.CenterVertically
 	) {
 		// Review finding 4: a refusal is said to TalkBack as it appears (the line stays readable beside the control).
@@ -615,7 +619,7 @@ private fun WishlistLine(control: WishlistControl, refusal: WishlistWrite.Refuse
 			Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
 			verticalArrangement = Arrangement.spacedBy(2.dp)
 		) {
-			listOfNotNull(refused, sentence, control.note.ifBlank { null }).forEach { line ->
+			lines.forEach { line ->
 				Text(
 					line,
 					style = MaterialTheme.typography.bodyMedium,
