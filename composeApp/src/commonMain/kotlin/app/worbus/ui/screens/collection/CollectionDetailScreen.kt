@@ -45,6 +45,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.awaitCancellation
+import app.worbus.ui.util.rememberChangingConfigurations
+import app.worbus.ui.screens.collection.components.GapBoxClips
 import worbus.composeapp.generated.resources.Res
 import worbus.composeapp.generated.resources.notice_refreshed_playlist
 import worbus.composeapp.generated.resources.notice_refresh_failed_playlist
@@ -131,6 +137,24 @@ fun CollectionDetailScreen(
 
 	val player = koinInject<MediaPlayerViewModel>()
 	val playerState by player.steadyState.collectAsStateWithLifecycle()
+
+	// Gaps and clips (2026-11-17): the gaps box's clips stop on leaving in any way (Back, another page on top,
+	// the app in the background), and the music comes back if a clip paused it. A rotation is not leaving: the
+	// view model and its clip outlive it, as on the not-owned page.
+	val lifecycleOwner = LocalLifecycleOwner.current
+	val changingConfigurations = rememberChangingConfigurations()
+	LaunchedEffect(lifecycleOwner, viewModel) {
+		lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+			try {
+				awaitCancellation()
+			} finally {
+				if (!changingConfigurations()) viewModel.stopClips()
+			}
+		}
+	}
+	val clipsOffered by viewModel.clipsOffered.collectAsStateWithLifecycle()
+	val clipState by viewModel.clipState.collectAsStateWithLifecycle()
+	val gapClipRows by viewModel.gapClipRows.collectAsStateWithLifecycle()
 
 	val collectionState by viewModel.collectionState.collectAsState()
 	val collection = collectionState.data
@@ -330,6 +354,12 @@ fun CollectionDetailScreen(
 			heldForMatch = heldNow
 		)
 	)
+	// Gaps and clips: the box's clips play over its missing tracks while they are drawn. Folded, turned to the
+	// sources or to a fill's steps, the controls are gone, and so is the clip.
+	val gapRowsShown = gapStage is GapStage.Tracks
+	LaunchedEffect(gapRowsShown) {
+		if (!gapRowsShown) viewModel.stopClips()
+	}
 	// A safe source is chosen for the user when the sources land (recommended, the artist found in
 	// the folder, the folder read as this album); anything less waits for a tap.
 	val choosing = gapStage as? GapStage.Choosing
@@ -547,7 +577,17 @@ fun CollectionDetailScreen(
 							onAllowMp3 = viewModel::allowMp3ForGap,
 							onCancel = viewModel::cancelGap,
 							onRecheck = viewModel::recheckGap,
-							onDismiss = viewModel::dismissGapFill
+							onDismiss = viewModel::dismissGapFill,
+							// Clips (stage B) on the missing tracks, for everyone, not gated by downloading.
+							clips = if (clipsOffered) {
+								GapBoxClips(
+									state = clipState,
+									progress = viewModel.clipProgress,
+									keys = gapClipRows.keys,
+									onClip = viewModel::clip,
+									onPlayAll = viewModel::playClips
+								)
+							} else null
 						)
 					}
 				}

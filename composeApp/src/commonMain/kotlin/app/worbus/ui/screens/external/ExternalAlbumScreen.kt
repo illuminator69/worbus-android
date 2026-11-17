@@ -4,23 +4,18 @@ package app.worbus.ui.screens.external
 
 import app.worbus.ui.components.common.rowPlaceholders
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
-import worbus.composeapp.generated.resources.clips_play_all
-import worbus.composeapp.generated.resources.clips_stop_all
 import worbus.composeapp.generated.resources.clips_source
 import app.worbus.ui.screens.external.components.ClipControl
+import app.worbus.ui.screens.clips.ClipOutcomeLines
+import app.worbus.ui.screens.clips.PlayClipsButton
 import app.worbus.ui.util.Fold
 import app.worbus.ui.util.rememberChangingConfigurations
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import kotlinx.coroutines.flow.StateFlow
-import worbus.composeapp.generated.resources.clip_could_not_check
-import worbus.composeapp.generated.resources.clip_failed
-import worbus.composeapp.generated.resources.clip_none
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
@@ -788,20 +783,6 @@ private fun ExternalClipRow(
 	progress: StateFlow<Float>,
 	onClip: () -> Unit
 ) {
-	val outcome = when (phase) {
-		ClipPhase.NONE -> Res.string.clip_none
-		ClipPhase.COULD_NOT_CHECK -> Res.string.clip_could_not_check
-		ClipPhase.FAILED -> Res.string.clip_failed
-		else -> null
-	}
-	// Kept while the line folds away, so it does not empty first.
-	var said by remember { mutableStateOf(outcome) }
-	if (outcome != null) said = outcome
-	// Review finding 1 (the asks lane's Ruling 24) and Ruling 20 R1: what TalkBack is told is one
-	// always-composed, polite live node holding the outcome alone, "" with none. It empties while a clip
-	// loads, so a retry that ends the same way is announced again, and an outcome clearing (another row,
-	// Play clips, a reset) says nothing. The row's title is its own text, read as any row's.
-	val outcomeText = outcome?.let { stringResource(it) }
 	SegmentedListItem(
 		modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.5.dp),
 		contentPadding = SongRowDefaults.ContentPadding,
@@ -822,54 +803,14 @@ private fun ExternalClipRow(
 		content = {
 			Column {
 				Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-				Fold(visible = outcome != null) {
-					said?.let { line ->
-						// Silent: the live node below says it, once.
-						Text(stringResource(line), style = MaterialTheme.typography.bodySmall, modifier = Modifier.clearAndSetSemantics {})
-					}
-				}
-				// One dp tall so it has bounds to be announced from; nothing is drawn.
-				Box(
-					Modifier.fillMaxWidth().height(1.dp).semantics {
-						liveRegion = LiveRegionMode.Polite
-						contentDescription = outcomeText.orEmpty()
-					}
-				)
+				// The outcome, folded in under the title and said once (`ClipOutcomeLines`, shared with the gaps box).
+				ClipOutcomeLines(phase)
 			}
 		},
 		trailingContent = {
 			ClipControl(phase = phase, progress = progress, title = track.title, onClick = onClip)
 		}
 	)
-}
-
-/**
- * Play clips / Stop clips, at the head of the track list (design §4.1): every row's clip in order,
- * skipping rows with none and stopping on the first that could not be checked. Its label wraps rather
- * than shrinks at a large font scale.
- */
-@Composable
-private fun PlayClipsButton(running: Boolean, onClick: () -> Unit) {
-	Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-		OutlinedButton(
-			modifier = Modifier.heightIn(min = 44.dp),
-			onClick = onClick,
-			shape = ContinuousCapsule,
-			colors = ButtonDefaults.outlinedButtonColors(
-				containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.5f)
-			)
-		) {
-			if (running) {
-				Box(Modifier.padding(end = 8.dp).size(10.dp).background(LocalContentColor.current, RoundedCornerShape(2.dp)))
-			} else {
-				Icon(Icons.Filled.Play, null, modifier = Modifier.size(22.dp).padding(end = 4.dp))
-			}
-			Text(
-				stringResource(if (running) Res.string.clips_stop_all else Res.string.clips_play_all),
-				fontFamily = defaultFont(round = 100f)
-			)
-		}
-	}
 }
 
 /** The request box's place in the page's list: after the heading and its buttons. */

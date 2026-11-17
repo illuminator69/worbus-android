@@ -22,6 +22,47 @@ class ClipLeavingGuardTest {
 		// Popped for good: the view model releases the clip player.
 		val vm = text("src/commonMain/kotlin/app/worbus/ui/screens/external/viewmodels/ExternalAlbumViewModel.kt")
 		assertTrue("clips.release()" in vm.substringAfter("override fun onCleared()"), "onCleared releases the clips")
+		// Gaps and clips (2026-11-17): the clip block both pages own is one class; its release is the controller's.
+		assertTrue("controller.release()" in albumClips.substringAfter("fun release()"), "AlbumClips releases its controller")
+	}
+
+	// ---- Gaps and clips (2026-11-17): the owned album page's gaps box plays clips too ------------------ //
+
+	private val albumClips get() = text("src/commonMain/kotlin/app/worbus/ui/screens/clips/AlbumClips.kt")
+	private val owned get() = text("src/commonMain/kotlin/app/worbus/ui/screens/collection/CollectionDetailScreen.kt")
+
+	@Test
+	fun leavingTheOwnedPageStopsTheClip() {
+		// The owned page's STARTED block: Back, another page on top, the app in the background; not a rotation.
+		val block = owned.substringAfter("repeatOnLifecycle(Lifecycle.State.STARTED)").substringBefore("\n\t}\n")
+		assertTrue("finally" in block, "the owned page has a STARTED block with a finally")
+		assertTrue(
+			Regex("""if \(!changingConfigurations\(\)\) viewModel\.stopClips\(\)""").containsMatchIn(block.substringAfter("finally")),
+			"its finally stops the clip, except on a rotation"
+		)
+		val vm = text("src/commonMain/kotlin/app/worbus/ui/screens/collection/viewmodels/CollectionDetailViewModel.kt")
+		assertTrue("clips.release()" in vm.substringAfter("override fun onCleared()"), "the owned page's view model releases its clips")
+		// A gap read that moves the rows follows them (a landed track stops only its own clip), never a reset.
+		assertTrue("clips.follow(" in vm, "the gap's rows are followed")
+		assertTrue("controller.moveRows(" in albumClips.substringAfter("fun follow("), "following moves the rows")
+		// The box's clips stop when its rows are no longer drawn (folded, the sources, a fill's steps).
+		assertTrue(Regex("""if \(!gapRowsShown\) viewModel\.stopClips\(\)""").containsMatchIn(owned), "folding the box stops its clip")
+	}
+
+	@Test
+	fun bothPagesUseOneClipBlock() {
+		for (vm in listOf(
+			"src/commonMain/kotlin/app/worbus/ui/screens/external/viewmodels/ExternalAlbumViewModel.kt",
+			"src/commonMain/kotlin/app/worbus/ui/screens/collection/viewmodels/CollectionDetailViewModel.kt"
+		)) {
+			val source = text(vm)
+			assertTrue("AlbumClips(" in source, "$vm owns an AlbumClips")
+			assertTrue("ClipController(" !in source, "$vm builds no controller of its own")
+		}
+		// Clips stopping being offered (the full preview arriving, the hub losing the routes) resets.
+		assertTrue("offered.collect { offered -> if (!offered) controller.reset() }" in albumClips)
+		// The owned page has no full-length preview: its clips are offered on the routes alone.
+		assertTrue("fullPreview = flowOf(false)" in text("src/commonMain/kotlin/app/worbus/ui/screens/collection/viewmodels/CollectionDetailViewModel.kt"))
 	}
 
 	@Test
@@ -69,14 +110,20 @@ class ClipLeavingGuardTest {
 		// Review finding 1 (the asks lane's Ruling 24), and Ruling 20 R1: TalkBack hears one always-composed,
 		// polite live node holding the outcome alone, "" with none, so an outcome clearing (another row, Play
 		// clips, a reset) says nothing; the row's own text stays readable as it was.
-		val row = screen.substringAfter("private fun ExternalClipRow(").substringBefore("/** The request box's place")
+		val external = screen.substringAfter("private fun ExternalClipRow(").substringBefore("/** The request box's place")
+		assertTrue(Regex("""Text\(track\.title""").containsMatchIn(external), "the title is the row's own text")
+		assertTrue("ClipOutcomeLines(phase)" in external, "the not-owned page's row says its outcome through the shared lines")
+		// Gaps and clips: the gaps box's rows say theirs through the same lines.
+		val gapBox = text("src/commonMain/kotlin/app/worbus/ui/screens/collection/components/GapBox.kt")
+		assertTrue("ClipOutcomeLines(" in gapBox.substringAfter("private fun MissingTracks("), "the gaps box's rows too")
+		val row = text("src/commonMain/kotlin/app/worbus/ui/screens/clips/ClipRowParts.kt")
+			.substringAfter("fun ClipOutcomeLines(").substringBefore("\n}\n")
 		val fold = row.indexOf("Fold(")
 		assertTrue(fold >= 0, "the visible line folds")
 		val live = Regex("""semantics \{\s*liveRegion = LiveRegionMode\.Polite\s*contentDescription = outcomeText\.orEmpty\(\)""").find(row)
 		assertTrue(live != null, "a live node holds the outcome alone, or \"\"")
 		assertTrue(live!!.range.first > fold && "liveRegion" !in row.substring(fold, live.range.first), "the live node sits after the Fold, not in it")
-		assertTrue("\${track.title}: " !in row, "the title is not in the live text")
-		assertTrue(Regex("""Text\(track\.title""").containsMatchIn(row), "the title is the row's own text")
+		assertTrue("title" !in row, "the title is not in the live text")
 		// The visible outcome line is not read a second time beside the live node.
 		assertTrue("clearAndSetSemantics {}" in row.substring(fold), "the folded line is silent")
 	}
@@ -85,8 +132,9 @@ class ClipLeavingGuardTest {
 	fun theViewModelResetsOnPositionAndTitleOnly() {
 		// Ruling 20 R2: a revalidated tracklist that only gains durations must not stop a playing clip.
 		val vm = text("src/commonMain/kotlin/app/worbus/ui/screens/external/viewmodels/ExternalAlbumViewModel.kt")
-		val reset = Regex("""_state\.map \{ (.+?) \}\.distinctUntilChanged\(\)\.drop\(1\)\.collect \{ clips\.reset\(\) \}""").find(vm)
+		val reset = Regex("""clips\.resetOn\(_state\.map \{ (.+?) \}\)""").find(vm)
 		assertTrue(reset != null, "the reset collector is there")
 		assertEquals("clipRowsKey(it.tracklist?.tracks.orEmpty())", reset!!.groupValues[1])
+		assertTrue("keys.distinctUntilChanged().drop(1).collect { controller.reset() }" in albumClips.substringAfter("fun resetOn("))
 	}
 }

@@ -3,22 +3,17 @@ package app.worbus.ui.screens.external.viewmodels
 import androidx.lifecycle.ViewModel
 import app.worbus.domain.manager.HubManager
 import app.worbus.domain.manager.clipOffered
+import app.worbus.ui.screens.clips.AlbumClips
 import app.worbus.domain.manager.durationMsOf
 import app.worbus.shared.ClipPlayer
-import app.worbus.ui.screens.external.ClipController
-import app.worbus.ui.screens.external.ClipMain
-import app.worbus.ui.screens.external.ClipSource
 import app.worbus.ui.screens.external.ClipState
 import app.worbus.ui.screens.external.ClipTrack
-import app.worbus.ui.screens.external.clipPausesMain
 import app.worbus.ui.screens.external.clipRowsKey
-import app.worbus.ui.screens.external.playingIdentity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.stateIn
-import kotlin.time.TimeSource
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -311,57 +306,21 @@ class ExternalAlbumViewModel(
 	// ---- clips (stage B) --------------------------------------------------------- //
 
 	/**
-	 * Whether the rows offer a 30-second clip ([clipOffered]): the full-length preview's probe has
-	 * answered and it is not there (it wins), the hub names both clip routes, and no find in this session
-	 * answered 404. Waiting for the probe keeps a row from turning from a clip into a preview under the
-	 * finger.
+	 * The page's clips (gaps and clips, 2026-11-17: the block both album pages own, `AlbumClips`). A row is
+	 * a clip only once the full-length preview's probe has answered that it is not there: waiting for it keeps
+	 * a row from turning from a clip into a preview under the finger.
 	 */
-	val clipsOffered: StateFlow<Boolean> = combine(
-		_previewsAvailable, _previewsChecked, lbBotManager.clipsAnnounced, lbBotManager.noClipsHere
-	) { full, checked, routes, none ->
-		checked && clipOffered(fullPreview = full, findRoute = routes, audioRoute = routes, noClipsHere = none)
-	}.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-
-	/** The main player as a clip sees it: the LOCAL player only, and the hub's word on who plays. */
-	private val clipMain = object : ClipMain {
-		override fun playingHere() = clipPausesMain(mediaPlayer.clipLocalPlaying(), hubManager.isRemoteActive.value)
-		override fun pausedHere() = mediaPlayer.clipLocalPaused()
-		override fun remoteActive() = hubManager.isRemoteActive.value
-		override fun identity() = mediaPlayer.localUiState.value.let { playingIdentity(it.savedQueueId, it.currentSong?.id) }
-		override fun pause() = mediaPlayer.clipPauseLocal()
-		override fun resume() = mediaPlayer.clipResumeLocal()
-
-		// The local player going from paused to playing (the notification, a headset button, a transfer
-		// here: correction 6).
-		override val localStarts: Flow<Unit> = mediaPlayer.localUiState
-			.map { !it.isPaused && it.currentSong != null }
-			.distinctUntilChanged()
-			.drop(1)
-			.filter { it }
-			.map { }
-
-		// Another device taking the session.
-		override val remoteTakeovers: Flow<Unit> = hubManager.isRemoteActive.drop(1).filter { it }.map { }
-	}
-
-	private val clipSource = object : ClipSource {
-		override suspend fun find(track: ClipTrack) =
-			lbBotManager.clipFind(track.artist, track.title, track.album, track.durationMs)
-
-		override suspend fun audio(id: String) = lbBotManager.clipAudio(id)
-	}
-
-	/** The controller's clock: monotonic, so an NTP step cannot stretch or skip its grace. */
-	private val clipClock = TimeSource.Monotonic.markNow()
-
-	private val clips = ClipController(
+	private val clips = AlbumClips(
 		scope = viewModelScope,
+		lbBotManager = lbBotManager,
+		mediaPlayer = mediaPlayer,
+		hubManager = hubManager,
 		player = clipPlayer,
-		main = clipMain,
-		source = clipSource,
-		onNoClipsHere = lbBotManager::markNoClipsHere,
-		now = { clipClock.elapsedNow().inWholeMilliseconds }
+		fullPreview = combine(_previewsAvailable, _previewsChecked) { full, checked -> full.takeIf { checked } }
 	)
+
+	/** Whether the rows offer a 30-second clip ([clipOffered]). */
+	val clipsOffered: StateFlow<Boolean> = clips.offered
 
 	val clipState: StateFlow<ClipState> = clips.state
 	val clipProgress: StateFlow<Float> get() = clips.progress
@@ -389,14 +348,7 @@ class ExternalAlbumViewModel(
 		}
 		// Another edition's track list: row n is another track now (the desktop's Q2). Keyed on position
 		// and title only, so a revalidated copy of the same rows keeps a playing clip (review finding 7).
-		viewModelScope.launch {
-			_state.map { clipRowsKey(it.tracklist?.tracks.orEmpty()) }.distinctUntilChanged().drop(1).collect { clips.reset() }
-		}
-		// Clips stopping being offered (the full preview arriving, the hub losing the routes): a playing
-		// clip would otherwise lose its control (the desktop's Q9).
-		viewModelScope.launch {
-			clipsOffered.collect { offered -> if (!offered) clips.reset() }
-		}
+		clips.resetOn(_state.map { clipRowsKey(it.tracklist?.tracks.orEmpty()) })
 	}
 
 	override fun onCleared() {

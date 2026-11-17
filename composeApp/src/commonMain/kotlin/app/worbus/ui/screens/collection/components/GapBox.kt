@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.kyant.capsule.ContinuousCapsule
@@ -120,6 +121,16 @@ import app.worbus.ui.util.Fold
 import app.worbus.ui.util.rememberFoldMotion
 import app.worbus.ui.screens.collection.gapAwaitingMatch
 import app.worbus.ui.screens.collection.gapFetchCount
+import app.worbus.ui.screens.clips.ClipOutcomeLines
+import app.worbus.ui.screens.clips.PlayClipsButton
+import app.worbus.ui.screens.collection.gapClipKey
+import app.worbus.ui.screens.external.ClipPhase
+import app.worbus.ui.screens.external.ClipState
+import app.worbus.ui.screens.external.components.ClipControl
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import kotlinx.coroutines.flow.StateFlow
+import worbus.composeapp.generated.resources.clips_source
 import worbus.composeapp.generated.resources.gap_awaiting_match_notice
 
 /*
@@ -172,7 +183,9 @@ fun GapBox(
 	onDismiss: () -> Unit,
 	modifier: Modifier = Modifier,
 	/** Worbus P1: the line's Fill gaps, gone while lb-bot cannot download ([gapFillOffered]). */
-	fillOffered: Boolean = true
+	fillOffered: Boolean = true,
+	/** Gaps and clips: a clip on each missing track and Play clips over them; null where clips are not offered. */
+	clips: GapBoxClips? = null
 ) {
 	val motion = rememberFoldMotion()
 	// The missing songs stay drawn while the list folds away.
@@ -232,7 +245,8 @@ fun GapBox(
 							onWrongEdition = onWrongEdition,
 							onRecheck = onRecheck,
 							onOpenInLbBot = onOpenInLbBot,
-							working = ui.working
+							working = ui.working,
+							clips = clips
 						)
 						GapStage.Loading -> Box(Modifier.padding(16.dp)) { BusyLine(stringResource(Res.string.gap_searching)) }
 						GapStage.Searching, is GapStage.Choosing, is GapStage.NoSources -> SourcesContent(
@@ -308,7 +322,8 @@ private fun FoldContent(
 	onWrongEdition: (() -> Unit)?,
 	onRecheck: () -> Unit,
 	onOpenInLbBot: (() -> Unit)?,
-	working: Boolean
+	working: Boolean,
+	clips: GapBoxClips?
 ) {
 	val motion = rememberFoldMotion()
 	val turn by animateFloatAsState(if (open) 180f else 0f, motion.spatial(), label = "gapChevron")
@@ -350,7 +365,23 @@ private fun FoldContent(
 		if (tracks != null) {
 			Column {
 				HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-				MissingTracks(tracks.missing)
+				// Clips (stage B): Play clips heads the missing tracks it plays, for everyone, downloads or not.
+				Fold(visible = clips != null && tracks.missing.isNotEmpty()) {
+					PlayClipsButton(
+						running = clips?.state?.let { it.walkCount != null && it.active } == true,
+						onClick = { clips?.onPlayAll?.invoke() },
+						modifier = Modifier.padding(top = 4.dp)
+					)
+				}
+				MissingTracks(tracks.missing, clips)
+				if (clips != null && tracks.missing.isNotEmpty()) {
+					Text(
+						stringResource(Res.string.clips_source),
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
+					)
+				}
 				MeasuredNote(album, tracks.total, onWrongEdition)
 				FlowRow(Modifier.padding(horizontal = 8.dp).padding(bottom = 6.dp)) {
 					TextButton(onClick = onRecheck, enabled = !working) { Text(stringResource(Res.string.action_recheck_album)) }
@@ -363,28 +394,61 @@ private fun FoldContent(
 	}
 }
 
+/**
+ * A missing track's row (gaps and clips, the owner's 2026-11-17 note: "the title rows should be expanded a bit
+ * to not make it look clunky"): about the not-owned page's rows, a little less.
+ */
+object GapRowLayout {
+	/** At least the clip control's 48 dp, with or without it. */
+	val MinHeight: Dp = 48.dp
+	/** Above and below the title (and the clip's outcome under it). */
+	val VerticalPadding: Dp = 10.dp
+	/** A long title takes a second line, then ends in an ellipsis. */
+	const val TITLE_MAX_LINES: Int = 2
+}
+
+/** Clips on the gaps box's missing tracks (gaps and clips, 2026-11-17); null where clips are not offered. */
+class GapBoxClips(
+	val state: ClipState,
+	val progress: StateFlow<Float>,
+	/** The rows the clips play ([gapClipKey]), in their order: a row is its index here. */
+	val keys: List<String>,
+	val onClip: (Int) -> Unit,
+	val onPlayAll: () -> Unit
+)
+
 @Composable
-private fun MissingTracks(tracks: List<LbGapTrack>) {
+private fun MissingTracks(tracks: List<LbGapTrack>, clips: GapBoxClips?) {
 	// B-071: a multi-disc gap numbers its rows "2-1", because the positions alone repeat.
 	val showDisc = gapShowsDisc(tracks)
 	val numberWidth = if (showDisc) 40.dp else 28.dp
-	Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+	// The clip control's 48 dp node carries its own room at the end.
+	Column(Modifier.padding(start = 16.dp, end = if (clips != null) 4.dp else 16.dp, top = 4.dp, bottom = 4.dp)) {
 		tracks.forEach { track ->
-			Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+			// The row's clip by its key: the box draws what it last drew while the rows move under a poll.
+			val row = clips?.keys?.indexOf(gapClipKey(track))?.takeIf { it >= 0 }
+			val phase = clips?.let { c -> row?.let { r -> c.state.takeIf { it.row == r }?.phase } ?: ClipPhase.IDLE }
+			Row(
+				Modifier.fillMaxWidth().heightIn(min = GapRowLayout.MinHeight),
+				verticalAlignment = Alignment.CenterVertically
+			) {
 				Text(
 					gapPositionLabel(track, showDisc),
 					style = MaterialTheme.typography.bodySmall,
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
 					modifier = Modifier.width(numberWidth)
 				)
-				Text(
-					track.title,
-					style = MaterialTheme.typography.bodyMedium,
-					fontWeight = FontWeight.Medium,
-					maxLines = 1,
-					overflow = TextOverflow.Ellipsis,
-					modifier = Modifier.weight(1f)
-				)
+				Column(Modifier.weight(1f).padding(vertical = GapRowLayout.VerticalPadding)) {
+					Text(
+						track.title,
+						style = MaterialTheme.typography.bodyMedium,
+						fontWeight = FontWeight.Medium,
+						maxLines = GapRowLayout.TITLE_MAX_LINES,
+						overflow = TextOverflow.Ellipsis
+					)
+					// Clips (stage B): the outcome, folded in under the title and said once, as on the not-owned page.
+					if (phase != null) ClipOutcomeLines(phase)
+				}
 				StatePill(
 					Pill(
 						gapTrackStateLabel(track.state)?.let { FillText.Res(it) }
@@ -393,6 +457,14 @@ private fun MissingTracks(tracks: List<LbGapTrack>) {
 					),
 					modifier = Modifier.padding(start = 8.dp)
 				)
+				if (clips != null && phase != null) {
+					if (row != null) {
+						ClipControl(phase = phase, progress = clips.progress, title = track.title, onClick = { clips.onClip(row) })
+					} else {
+						// A row the clips have not caught up with yet (a frame, between a poll and its rows).
+						Spacer(Modifier.size(48.dp))
+					}
+				}
 			}
 		}
 	}

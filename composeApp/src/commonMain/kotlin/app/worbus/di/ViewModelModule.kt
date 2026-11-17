@@ -202,7 +202,10 @@ val viewModelModule = module {
 			snackBarManager = get(),
 			lbBotManager = get(),
 			lbIndexSync = get(),
-			connectivityManager = get()
+			connectivityManager = get(),
+			mediaPlayer = get(),
+			hubManager = get(),
+			clipPlayer = get()
 		)
 	}
 	viewModelOf(::SongDetailViewModel)

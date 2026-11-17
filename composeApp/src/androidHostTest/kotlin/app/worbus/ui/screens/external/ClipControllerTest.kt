@@ -155,6 +155,28 @@ class ClipControllerTest {
 		assertEquals(listOf(1, 2), player.played)
 	}
 
+	// ---- Gaps and clips (2026-11-17): the gaps box's rows leave as their tracks land ------------------- //
+
+	@Test
+	fun aTrackLandingElsewhereKeepsThePlayingClipAndItsOwnStopsIt() {
+		playRow(2, "C", "dz:3")
+		player.emitted.tryEmit(ClipPlayerEvent.Started(1))
+		val stops = player.stops
+		// "A" lands: the rows move up and the clip of "C" plays on, now row 1.
+		controller.tracks = listOf("B", "C", "D").map { ClipTrack("Artist", it, "Album", 200_000) }
+		controller.moveRows(listOf("A", "B", "C", "D"), listOf("B", "C", "D"))
+		assertEquals(ClipPhase.PLAYING, controller.state.value.phase)
+		assertEquals(1, controller.state.value.row)
+		assertEquals(stops, player.stops, "the playing clip is not touched")
+		assertEquals(0, main.resumes)
+		// "C" itself lands: its clip stops and the music comes back.
+		controller.tracks = listOf("B", "D").map { ClipTrack("Artist", it, "Album", 200_000) }
+		controller.moveRows(listOf("B", "C", "D"), listOf("B", "D"))
+		assertEquals(ClipPhase.IDLE, controller.state.value.phase)
+		assertTrue(player.stops > stops)
+		assertEquals(1, main.resumes)
+	}
+
 	@Test
 	fun theMainPlayerStartingStopsTheClipAndResumesNothing() {
 		playRow(0, "A", "dz:1")

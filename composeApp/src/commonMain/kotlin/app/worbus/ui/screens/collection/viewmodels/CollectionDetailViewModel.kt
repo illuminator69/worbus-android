@@ -26,6 +26,18 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 import app.worbus.domain.manager.LbGapSource
+import app.worbus.domain.manager.HubManager
+import app.worbus.domain.manager.LbGap
+import app.worbus.domain.manager.LbTrack
+import app.worbus.shared.ClipPlayer
+import app.worbus.shared.MediaPlayerViewModel
+import app.worbus.ui.screens.clips.AlbumClips
+import app.worbus.ui.screens.clips.ClipRows
+import app.worbus.ui.screens.collection.gapClipKeys
+import app.worbus.ui.screens.collection.gapClipTracks
+import app.worbus.ui.screens.external.ClipState
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.onStart
 import app.worbus.domain.manager.isDownloadsOffRefusal
 import app.worbus.domain.manager.LbSourceFiles
 import app.worbus.ui.screens.collection.GapView
@@ -72,7 +84,12 @@ class CollectionDetailViewModel(
 	private val snackBarManager: SnackBarManager,
 	private val lbBotManager: LbBotManager,
 	private val lbIndexSync: LbIndexSync,
-	connectivityManager: ConnectivityManager
+	connectivityManager: ConnectivityManager,
+	/** Gaps and clips: the main player a clip pauses, through the local player only. */
+	mediaPlayer: MediaPlayerViewModel,
+	hubManager: HubManager,
+	/** Gaps and clips: this page's own clip player, released with the page ([onCleared]). */
+	clipPlayer: ClipPlayer
 ) : ViewModel() {
 	// Starts empty and is filled by [refreshCollection]'s first emission, which comes off
 	// `getCollectionFlow` on Dispatchers.IO within a frame or two.
@@ -201,6 +218,65 @@ class CollectionDetailViewModel(
 
 	/** lb-bot's record for this album's gap group, read when the group is known; then watched. */
 	private var gapRecordLoaded = false
+
+	// ---- clips (stage B) in the gaps box (gaps and clips, 2026-11-17) ----------------------------- //
+
+	/** The page's clips, the block the not-owned album page owns too. No full-length preview here. */
+	private val clips = AlbumClips(
+		scope = viewModelScope,
+		lbBotManager = lbBotManager,
+		mediaPlayer = mediaPlayer,
+		hubManager = hubManager,
+		player = clipPlayer,
+		fullPreview = flowOf(false)
+	)
+
+	/** Whether the gaps box's missing tracks offer a clip: for everyone, downloading or not. */
+	val clipsOffered: StateFlow<Boolean> = clips.offered
+	val clipState: StateFlow<ClipState> = clips.state
+	val clipProgress: StateFlow<Float> get() = clips.progress
+
+	/** A missing track's clip control. */
+	fun clip(row: Int) = clips.tap(row)
+
+	/** The box's Play clips: every missing track's clip in order; while it runs, Stop clips. */
+	fun playClips() = clips.playAll()
+
+	/** Leaving the page, or the box's rows no longer drawn: the clip stops and the music comes back. */
+	fun stopClips() = clips.stop()
+
+	/** lb-bot's record for this album's gap group, as it is re-read and polled. */
+	@OptIn(ExperimentalCoroutinesApi::class)
+	private val gapRecord: Flow<LbGap?> = _gap
+		.map { it?.groupId?.ifBlank { null } }
+		.distinctUntilChanged()
+		.flatMapLatest { id -> if (id == null) flowOf(null) else lbBotManager.gaps.map { it[id] } }
+		.distinctUntilChanged()
+
+	/**
+	 * The release the gap is measured against, as a tracklist: the clip finds' lengths. Read only while clips
+	 * are offered; a page with no tracklist yet (or none at all) asks with no length, which lb-bot allows.
+	 */
+	@OptIn(ExperimentalCoroutinesApi::class)
+	private val gapTracklist: Flow<List<LbTrack>> = combine(
+		gapRecord.map { it?.canonicalMbid.orEmpty() }.distinctUntilChanged(),
+		clips.offered
+	) { mbid, offered -> mbid.takeIf { offered }.orEmpty() }
+		.distinctUntilChanged()
+		.flatMapLatest { mbid ->
+			if (mbid.isBlank()) flowOf(emptyList())
+			else lbBotManager.tracklist(mbid).map { it?.tracks.orEmpty() }.onStart { emit(emptyList()) }
+		}
+
+	/** The box's missing tracks as clip rows, with the keys that follow them from one poll to the next. */
+	val gapClipRows: StateFlow<ClipRows> = combine(gapRecord, gapTracklist) { gap, tracklist ->
+		gap?.let { ClipRows(gapClipTracks(it, tracklist), gapClipKeys(it)) } ?: ClipRows(emptyList(), emptyList())
+	}.stateIn(viewModelScope, SharingStarted.Eagerly, ClipRows(emptyList(), emptyList()))
+
+	init {
+		// A poll that moves the rows (a track landing) follows them: only that track's clip stops.
+		clips.follow(gapClipRows)
+	}
 
 	private val gapGroupId: String? get() = _gap.value?.groupId?.ifBlank { null }
 
@@ -815,6 +891,12 @@ class CollectionDetailViewModel(
 		collectionState.value.data?.songs?.forEach {
 			downloadManager.cancelDownload(it.id)
 		}
+	}
+
+	override fun onCleared() {
+		// The page is gone for good (popped): stop, give the music back, drop the bytes.
+		clips.release()
+		super.onCleared()
 	}
 
 	fun collectionDownloadStatus(): Flow<DownloadStatus> {

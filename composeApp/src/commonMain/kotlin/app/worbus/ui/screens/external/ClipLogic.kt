@@ -63,6 +63,13 @@ sealed interface ClipEvent {
 
 	/** The track list changed: stop as [Stop] does and clear a row's outcome (row n is now another track). */
 	data object Reset : ClipEvent
+
+	/**
+	 * Gaps and clips (2026-11-17): the rows were re-read and some left or moved ([before] and [after] are the
+	 * rows' keys, in row order). The row the state is about follows its key; a playing clip whose row left
+	 * (its track landed) stops as [Stop] does, and any other row leaving changes nothing it plays.
+	 */
+	data class RowsMoved(val before: List<String>, val after: List<String>) : ClipEvent
 }
 
 data class ClipLoad(val row: Int, val token: Int)
@@ -146,6 +153,18 @@ fun nextClipState(state: ClipState, event: ClipEvent): ClipStep = when (event) {
 		if (event.token != state.token || !state.active) same(state) else onward(state, ClipPhase.FAILED)
 	ClipEvent.TakenOver -> if (state.active) finish(state, ClipPhase.IDLE, resume = false) else same(state)
 	ClipEvent.Stop -> if (state.active) finish(state, ClipPhase.IDLE, resume = true) else same(state)
+	is ClipEvent.RowsMoved -> {
+		val row = state.row
+		val now = row?.let { event.before.getOrNull(it) }?.let { key -> event.after.indexOf(key) }?.takeIf { it >= 0 }
+		when {
+			row == null -> same(state)
+			// The row's own track left (it landed): its clip stops as a stop does, its outcome goes with it.
+			now == null && state.active -> finish(state, ClipPhase.IDLE, resume = true)
+			now == null -> ClipStep(state.copy(phase = ClipPhase.IDLE, row = null, walkCount = null))
+			// Anything else follows its row; Play clips walks the rows as they now stand.
+			else -> ClipStep(state.copy(row = now, walkCount = state.walkCount?.let { event.after.size }))
+		}
+	}
 	ClipEvent.Reset -> when {
 		state.active -> finish(state, ClipPhase.IDLE, resume = true)
 		state.phase == ClipPhase.IDLE && state.row == null -> same(state)

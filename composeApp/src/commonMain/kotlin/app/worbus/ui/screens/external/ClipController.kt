@@ -130,6 +130,9 @@ class ClipController(
 	fun stop() = dispatch(ClipEvent.Stop)
 	fun reset() = dispatch(ClipEvent.Reset)
 
+	/** The rows were re-read: [before] and [after] are their keys in row order ([ClipEvent.RowsMoved]). */
+	fun moveRows(before: List<String>, after: List<String>) = dispatch(ClipEvent.RowsMoved(before, after))
+
 	/** The page is gone for good: stop (giving the music back), then drop the player and its bytes. */
 	fun release() {
 		if (released) return
