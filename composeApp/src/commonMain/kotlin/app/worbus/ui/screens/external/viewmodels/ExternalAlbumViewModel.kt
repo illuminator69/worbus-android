@@ -360,6 +360,12 @@ class ExternalAlbumViewModel(
 	/** A row's clip control: play that row's clip, or stop it when it is the one loading or playing. */
 	fun clip(row: Int) = clips.tap(row)
 
+	/** The header's Play clips: every row's clip in order; while it runs, Stop clips. */
+	fun playClips() = clips.playAll()
+
+	/** Leaving the page (it stops being started: Back, a page on top, the app in the background). */
+	fun stopClips() = clips.stop()
+
 	init {
 		// What each row's find asks: the track, with the release's artist and the edition's title.
 		viewModelScope.launch {

@@ -183,7 +183,7 @@ actual val platformModule = module {
 	single<CastBridgeStatus> { get<CastBridgeManager>() }
 
 	// Clips (stage B): one second ExoPlayer per album page, owned and released by its view model.
-	factory<ClipPlayer> { AndroidClipPlayer(androidApplication()) }
+	factory<ClipPlayer> { AndroidClipPlayer(androidApplication(), get()) }
 
 	// Eager: it counts started activities, so it has to exist before the first one starts.
 	// Read by the playback service to decide who the volume buttons belong to.

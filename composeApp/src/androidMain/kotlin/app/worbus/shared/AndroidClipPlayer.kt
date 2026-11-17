@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -50,7 +52,7 @@ import kotlinx.coroutines.launch
  * see or drive. All calls on the main thread.
  */
 @OptIn(UnstableApi::class)
-class AndroidClipPlayer(private val context: Context) : ClipPlayer {
+class AndroidClipPlayer(private val context: Context, private val presence: AppPresence) : ClipPlayer {
 	private val audioManager = context.getSystemService(AudioManager::class.java)
 	private val main = Handler(Looper.getMainLooper())
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -78,6 +80,19 @@ class AndroidClipPlayer(private val context: Context) : ClipPlayer {
 			val lost = token
 			finish()
 			_events.tryEmit(ClipPlayerEvent.FocusLost(lost))
+		}
+	}
+
+	// Ruling 16: the screen off or the phone locked mid-clip stops it, as leaving the page does.
+	init {
+		scope.launch {
+			presence.screenLocked.drop(1).filter { it }.collect {
+				if (!active) return@collect
+				Logger.i("Clips", "the screen went off: the clip stops")
+				val stopped = token
+				finish()
+				_events.tryEmit(ClipPlayerEvent.ScreenOff(stopped))
+			}
 		}
 	}
 

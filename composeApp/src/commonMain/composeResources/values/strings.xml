@@ -945,6 +945,9 @@
 	<string name="clip_none">No clip of this track</string>
 	<string name="clip_could_not_check">Couldn't check for a clip</string>
 	<string name="clip_failed">This clip couldn't be played</string>
+	<string name="clips_play_all">Play clips</string>
+	<string name="clips_stop_all">Stop clips</string>
+	<string name="clips_source">Clips come from Deezer, through your server.</string>
 
 	<string name="option_paste_link">Paste a link</string>
 	<string name="action_open_link">Open</string>

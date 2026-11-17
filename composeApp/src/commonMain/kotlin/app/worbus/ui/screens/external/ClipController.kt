@@ -102,6 +102,8 @@ class ClipController(
 					is ClipPlayerEvent.Failed -> dispatch(ClipEvent.DecodeFailed(event.token))
 					// Ruling 12: another app took the audio; it keeps it.
 					is ClipPlayerEvent.FocusLost -> if (event.token == _state.value.token) dispatch(ClipEvent.TakenOver)
+					// Ruling 16: the screen went off or the phone locked: as leaving, the music comes back.
+					is ClipPlayerEvent.ScreenOff -> if (event.token == _state.value.token) dispatch(ClipEvent.Stop)
 				}
 			}
 		}

@@ -282,4 +282,64 @@ class ClipControllerTest {
 		assertEquals(1, main.pauses)
 		assertEquals(1, main.resumes)
 	}
+
+	// ---- Task A3: leaving ---------------------------------------------------------------------- //
+
+	@Test
+	fun theScreenGoingOffStopsTheClipAndGivesTheMusicBack() {
+		playRow(0, "A", "dz:1")
+		player.emitted.tryEmit(ClipPlayerEvent.Started(1))
+		player.emitted.tryEmit(ClipPlayerEvent.ScreenOff(1))
+		assertEquals(ClipPhase.IDLE, controller.state.value.phase)
+		assertEquals(1, main.resumes)
+	}
+
+	@Test
+	fun aScreenOffForAnEarlierClipIsDropped() {
+		playRow(0, "A", "dz:1")
+		playRow(1, "B", "dz:2")
+		player.emitted.tryEmit(ClipPlayerEvent.ScreenOff(1))
+		assertEquals(ClipPhase.LOADING, controller.state.value.phase)
+		assertEquals(2, controller.state.value.token)
+	}
+
+	@Test
+	fun leavingThePageMidWalkStopsItAndGivesTheMusicBackOnce() {
+		controller.playAll()
+		source.found("A", "dz:1")
+		source.bytes("dz:1")
+		player.emitted.tryEmit(ClipPlayerEvent.Started(1))
+		controller.stop()
+		assertEquals(ClipPhase.IDLE, controller.state.value.phase)
+		assertEquals(1, main.pauses)
+		assertEquals(1, main.resumes)
+		// Coming back: nothing restarts by itself.
+		assertEquals(listOf(1), player.played)
+	}
+
+	@Test
+	fun leavingWhileTheFindIsStillOutResumesNothingAndDropsTheAnswer() {
+		controller.tap(0)
+		controller.stop()
+		source.found("A", "dz:1")
+		source.bytes("dz:1")
+		assertEquals(ClipPhase.IDLE, controller.state.value.phase)
+		assertTrue(player.played.isEmpty())
+		assertEquals(0, main.pauses)
+		assertEquals(0, main.resumes)
+	}
+
+	@Test
+	fun playClipsStopsOnTheFirstRowThatCouldNotBeChecked() {
+		controller.playAll()
+		source.found("A", "dz:1")
+		source.bytes("dz:1")
+		player.emitted.tryEmit(ClipPlayerEvent.Started(1))
+		player.emitted.tryEmit(ClipPlayerEvent.Ended(1))
+		source.finds.getOrPut("B") { CompletableDeferred() }.complete(LbResult.Failed(LbError.Unreachable("timeout")))
+		assertEquals(ClipPhase.COULD_NOT_CHECK, controller.state.value.phase)
+		assertEquals(1, controller.state.value.row)
+		assertEquals(1, main.resumes)
+		assertEquals(false, source.finds.containsKey("C"))
+	}
 }

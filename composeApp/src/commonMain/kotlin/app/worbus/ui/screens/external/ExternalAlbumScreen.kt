@@ -3,6 +3,11 @@
 package app.worbus.ui.screens.external
 
 import app.worbus.ui.components.common.rowPlaceholders
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import worbus.composeapp.generated.resources.clips_play_all
+import worbus.composeapp.generated.resources.clips_stop_all
+import worbus.composeapp.generated.resources.clips_source
 import app.worbus.ui.screens.external.components.ClipControl
 import app.worbus.ui.util.Fold
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -177,6 +182,9 @@ fun ExternalAlbumScreen(
 				awaitCancellation()
 			} finally {
 				viewModel.setStarted(false)
+				// Clips (stage B): leaving in any way (Back, another page on top, the app in the
+				// background) stops a clip, and the music comes back if the clip paused it.
+				viewModel.stopClips()
 			}
 		}
 	}
@@ -345,7 +353,11 @@ fun ExternalAlbumScreen(
 					// Album-level, on the routes that exist (lb-bot's wishlist is per
 					// release-group); only once the page knows where this album stands.
 					wishlisted = state.request.wishlisted,
-					onToggleWishlist = viewModel::toggleWishlist
+					onToggleWishlist = viewModel::toggleWishlist,
+					// Clips (stage B): offered with the rows' clips, once there are tracks.
+					clipsRunning = (clipState.walkCount != null && clipState.active)
+						.takeIf { clipsOffered && !state.loading && tracks.isNotEmpty() },
+					onPlayClips = viewModel::playClips
 				)
 			}
 			item(key = "request") {
@@ -424,6 +436,16 @@ fun ExternalAlbumScreen(
 						clipProgress = viewModel.clipProgress,
 						onClip = { viewModel.clip(index) }
 					)
+				}
+				if (clipsOffered && tracks.isNotEmpty()) {
+					item(key = "clips-source") {
+						Text(
+							stringResource(Res.string.clips_source),
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+							modifier = Modifier.fillMaxWidth().padding(horizontal = 31.dp, vertical = 10.dp)
+						)
+					}
 				}
 			}
 		}
@@ -519,9 +541,12 @@ private fun ExternalAlbumHeading(
 private fun ExternalAlbumButtons(
 	onViewArtist: (() -> Unit)?,
 	wishlisted: Boolean?,
-	onToggleWishlist: () -> Unit
+	onToggleWishlist: () -> Unit,
+	/** Clips (stage B): Play clips is running (it reads Stop clips); null while clips are not offered. */
+	clipsRunning: Boolean? = null,
+	onPlayClips: () -> Unit = {}
 ) {
-	if (onViewArtist == null && wishlisted == null) return
+	if (onViewArtist == null && wishlisted == null && clipsRunning == null) return
 	Row(
 		modifier = Modifier.padding(horizontal = 31.dp, vertical = 10.dp),
 		verticalAlignment = Alignment.CenterVertically,
@@ -559,6 +584,28 @@ private fun ExternalAlbumButtons(
 				)
 				Text(
 					stringResource(if (listed) Res.string.request_on_wishlist else Res.string.title_wishlist),
+					maxLines = 1,
+					autoSize = TextAutoSize.StepBased(minFontSize = 1.sp, maxFontSize = 15.sp),
+					fontFamily = defaultFont(round = 100f)
+				)
+			}
+		}
+		// Play clips (design §4.1): every row's clip in order, skipping rows with none and stopping on
+		// the first that could not be checked; while it runs it is Stop clips.
+		clipsRunning?.let { running ->
+			OutlinedButton(
+				modifier = Modifier.weight(1f).height(44.dp),
+				onClick = onPlayClips,
+				shape = ContinuousCapsule,
+				colors = glassColors
+			) {
+				if (running) {
+					Box(Modifier.padding(end = 6.dp).size(10.dp).background(LocalContentColor.current, RoundedCornerShape(2.dp)))
+				} else {
+					Icon(Icons.Filled.Play, null, modifier = Modifier.size(22.dp).padding(end = 4.dp))
+				}
+				Text(
+					stringResource(if (running) Res.string.clips_stop_all else Res.string.clips_play_all),
 					maxLines = 1,
 					autoSize = TextAutoSize.StepBased(minFontSize = 1.sp, maxFontSize = 15.sp),
 					fontFamily = defaultFont(round = 100f)

@@ -36,4 +36,7 @@ sealed interface ClipPlayerEvent {
 
 	/** Another app took the audio focus (a call, another player): the clip stopped. */
 	data class FocusLost(val token: Int) : ClipPlayerEvent
+
+	/** The screen went off or the phone locked while a clip played (`AppPresence.screenLocked`): it stopped. */
+	data class ScreenOff(val token: Int) : ClipPlayerEvent
 }
