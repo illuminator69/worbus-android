@@ -12,6 +12,21 @@ import app.worbus.ui.screens.discover.viewmodels.DiscoverUi
  * you play <album>" (no album-level recommendation exists).
  */
 
+/** How one stack row is laid out at the user's font size (residual B-517). */
+data class StackRowLayout(val pillAtEnd: Boolean, val reasonMaxLines: Int)
+
+/** From this font scale on, the "Not in library" pill leaves the text's line (B-517). */
+private const val STACK_PILL_UNDER_FONT_SCALE = 1.3f
+
+/**
+ * B-517: at the usual sizes the pill sits at the row's end and the reason takes two lines at most. From a large
+ * font on the pill moves under the lines, so the text has the row's width, and the reason takes the lines it
+ * needs: "Popularity among ListenBrainz's listeners, not a recommendation" is read whole, never cut.
+ */
+fun stackRowLayout(fontScale: Float): StackRowLayout =
+	if (fontScale >= STACK_PILL_UNDER_FONT_SCALE) StackRowLayout(pillAtEnd = false, reasonMaxLines = Int.MAX_VALUE)
+	else StackRowLayout(pillAtEnd = true, reasonMaxLines = 2)
+
 /** Why a row is in the stack. [Similar] names the one artist the similar-artists merge was seeded by. */
 sealed interface DiscoverReason {
 	data object Fresh : DiscoverReason

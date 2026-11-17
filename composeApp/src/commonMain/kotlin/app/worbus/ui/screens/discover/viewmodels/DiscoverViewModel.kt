@@ -357,6 +357,19 @@ class DiscoverViewModel(
 		}
 	}
 
+	/**
+	 * Residual B-516: the weekly row alone, re-read on a `playlistsScanned` (or landing) frame while Discover is
+	 * on screen; nothing else on the screen is asked again. The row keeps its place: its tiles are replaced
+	 * when the answer lands, never cleared first.
+	 */
+	fun reloadWeeklyMissing() {
+		if (DiscoverRowId.WEEKLY_MISSING !in _state.value.supported || !userMayRead(DiscoverRowId.WEEKLY_MISSING)) return
+		if (weeklyJob?.isActive == true) return
+		weeklyJob = viewModelScope.launch { loadWeeklyMissing(LbCachePolicy.NORMAL) }
+	}
+
+	private var weeklyJob: Job? = null
+
 	/** The weekly playlists' albums the library lacks; nothing before a scan or after one that found none. */
 	private suspend fun loadWeeklyMissing(policy: LbCachePolicy) {
 		lbBotManager.playlistsMissing(policy).collect { answer ->

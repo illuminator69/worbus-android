@@ -196,5 +196,25 @@ fun popularityPending(supported: Boolean, mbid: String, loaded: Boolean, remembe
 	else -> !remembered
 }
 
+/**
+ * Residual B-516: lb-bot's `/lb/notify` event when the review's playlist origin changed what
+ * `/lb/playlists/missing` answers; the hub flushes that read and broadcasts a `library` frame naming no album.
+ */
+const val EVENT_PLAYLISTS_SCANNED = "playlistsScanned"
+
+/** What a hub `library` frame asks of this device: the library's re-reads, the weekly row's, or both. */
+data class LibraryFrameEffect(val library: Boolean, val weeklyRow: Boolean)
+
+/**
+ * B-516: a playlist scan re-reads the weekly row and nothing of the library (no ownership watermark, no Room
+ * sweep, no artist page's bump: it names no album). A landing is the library's, and re-reads the weekly row too
+ * (a filled album leaves it). A discography scan changes neither. An unknown event is the library's, as before.
+ */
+fun libraryFrameEffect(event: String): LibraryFrameEffect = when (event) {
+	EVENT_PLAYLISTS_SCANNED -> LibraryFrameEffect(library = false, weeklyRow = true)
+	EVENT_ARTIST_SCANNED -> LibraryFrameEffect(library = true, weeklyRow = false)
+	else -> LibraryFrameEffect(library = true, weeklyRow = true)
+}
+
 /** The chart's three ranges, in the order the Charts page offers them; the first is lb-bot's default. */
 val LB_CHART_RANGES = listOf("week", "month", "year")

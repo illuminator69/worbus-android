@@ -265,6 +265,17 @@ class LbBotManager(
 	 * release-group it shows is, and one naming nothing at all (a changed-albums sweep) cannot be
 	 * ruled out. Newest kept on overflow — a bump is "re-read now", so the latest is the useful one.
 	 */
+	/**
+	 * Residual B-516: the weekly row's answer may have moved (a `playlistsScanned` frame, or a landing). Discover
+	 * re-reads that row alone while it is on screen; [weeklyMissingStale] makes the next read ask the hub
+	 * whatever the cached body's age, so a Discover opened later is not 5 minutes behind.
+	 */
+	private val _weeklyMissingChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+	val weeklyMissingChanged: SharedFlow<Unit> = _weeklyMissingChanged.asSharedFlow()
+
+	@Volatile
+	private var weeklyMissingStale = false
+
 	private val _libraryBumps = MutableSharedFlow<LbLibraryEvent>(
 		extraBufferCapacity = 32,
 		onBufferOverflow = BufferOverflow.DROP_OLDEST
@@ -1862,14 +1873,20 @@ class LbBotManager(
 	 * user's only: callers ask only when [supportsPlaylistsMissing] says so, because the cached body
 	 * is per device, not per user, and a non-primary caller is refused (403 `primary_only`).
 	 */
-	fun playlistsMissing(policy: LbCachePolicy = LbCachePolicy.NORMAL): Flow<LbPlaylistsMissing?> =
-		cachedGet<LbPlaylistsMissing>(
+	fun playlistsMissing(policy: LbCachePolicy = LbCachePolicy.NORMAL): Flow<LbPlaylistsMissing?> {
+		// B-516: after a `playlistsScanned` frame the next read asks the hub (its copy was flushed) once.
+		val asked = if (policy == LbCachePolicy.NORMAL && weeklyMissingStale) {
+			weeklyMissingStale = false
+			LbCachePolicy.REFRESH
+		} else policy
+		return cachedGet<LbPlaylistsMissing>(
 			"/lb/playlists/missing",
 			emptyList(),
 			CACHE_PLAYLISTS_MISSING_MS,
 			staleOnLibrary = true,        // a landing takes an album off the row
-			policy = policy
+			policy = asked
 		)
+	}
 
 	/** The last popularity this process read per artist, for the next page's first frame (B-499, [PopularityMemo]). */
 	val popularityMemo = PopularityMemo()
@@ -3711,6 +3728,13 @@ class LbBotManager(
 	 * so the next read is right regardless.
 	 */
 	fun onLibraryChanged(event: LbLibraryEvent = LbLibraryEvent()) {
+		// Residual B-516: a playlist scan names no album; it re-reads the weekly row and nothing of the library.
+		val effect = libraryFrameEffect(event.event)
+		if (effect.weeklyRow) {
+			weeklyMissingStale = true
+			_weeklyMissingChanged.tryEmit(Unit)
+		}
+		if (!effect.library) return
 		// Before the bumps: a screen that re-reads on one must already find its cached ownership
 		// stale, or it would re-render the very badge the landing just falsified.
 		markLibraryStale()

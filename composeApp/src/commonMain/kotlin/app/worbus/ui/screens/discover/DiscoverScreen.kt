@@ -128,7 +128,10 @@ import app.worbus.ui.components.layouts.PullToRefreshBox
 import app.worbus.ui.components.layouts.RootBottomBar
 import app.worbus.ui.components.layouts.RootTopBar
 import app.worbus.ui.components.layouts.horizontalSection
-import app.worbus.ui.components.layouts.SECTION_REASON_MAX_LINES
+import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.worbus.ui.core.UiState
 import app.worbus.ui.navigation.Screen
 import app.worbus.ui.screens.discover.viewmodels.BrowseTarget
@@ -187,6 +190,13 @@ fun DiscoverScreen(nested: Boolean = false) {
 	// Every visit, not only the ViewModel's first: a root tab keeps it for the process. Room
 	// reads, plus a request only for a row whose cached answer has gone stale.
 	LaunchedEffect(Unit) { viewModel.revalidate() }
+	// Residual B-516: a playlist scan (or a landing) re-reads the weekly row alone, while this screen is started.
+	val lifecycleOwner = LocalLifecycleOwner.current
+	LaunchedEffect(lifecycleOwner, viewModel) {
+		lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+			lbBot.weeklyMissingChanged.collect { viewModel.reloadWeeklyMissing() }
+		}
+	}
 	val scope = rememberCoroutineScope()
 	val snackbarHostState = remember { SnackbarHostState() }
 
@@ -485,6 +495,8 @@ fun DiscoverScreen(nested: Boolean = false) {
 								title = album.album,
 								subtitle = album.artist,
 								contentDescription = album.album,
+								// B-516: a re-read answer moves its tiles in place rather than redrawing the row.
+								modifier = animatedItem(),
 								cover = { source ->
 									RemoteCoverArt(
 										url = album.coverUrl.ifBlank { LbBotManager.caaCoverUrl(album.rgid) }.ifBlank { null },
@@ -639,6 +651,8 @@ private fun DiscoverStackRow(
 	modifier: Modifier = Modifier
 ) {
 	val preferenceManager = koinInject<PreferenceManager>()
+	// B-517: at a large font the pill leaves the text's line and the reason takes the lines it needs.
+	val layout = stackRowLayout(LocalDensity.current.fontScale)
 	val reason = when (val r = entry.reason) {
 		DiscoverReason.Fresh -> stringResource(Res.string.discover_reason_fresh)
 		is DiscoverReason.Similar -> stringResource(Res.string.discover_reason_similar, r.seed)
@@ -679,13 +693,18 @@ private fun DiscoverStackRow(
 					reason,
 					style = MaterialTheme.typography.bodySmall,
 					color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-					// B-506: the ListenBrainz chart's reason says "not a recommendation"; it may take a second line.
-					maxLines = SECTION_REASON_MAX_LINES,
+					// B-506, B-517: the ListenBrainz chart's reason says "not a recommendation"; it is read whole.
+					maxLines = layout.reasonMaxLines,
 					overflow = TextOverflow.Ellipsis
 				)
+				if (!layout.pillAtEnd) {
+					SearchPill(stringResource(Res.string.label_not_in_library_short), Modifier.padding(top = 4.dp))
+				}
 			}
 		},
-		trailingContent = { SearchPill(stringResource(Res.string.label_not_in_library_short)) }
+		trailingContent = if (layout.pillAtEnd) {
+			{ SearchPill(stringResource(Res.string.label_not_in_library_short)) }
+		} else null
 	) {
 		Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
 	}

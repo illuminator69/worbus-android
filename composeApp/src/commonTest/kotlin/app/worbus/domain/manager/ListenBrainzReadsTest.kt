@@ -156,4 +156,21 @@ class ListenBrainzReadsTest {
 		// A hub without the route never answers.
 		assertFalse(popularityPending(supported = false, mbid = "m", loaded = false, remembered = false))
 	}
+
+	/*
+	 * Residual B-516: lb-bot tells the hub `playlistsScanned` when the weekly row's answer changes, and the hub
+	 * broadcasts it as a `library` frame naming no album. It re-reads the weekly row, and nothing of the
+	 * library: no ownership watermark, no Room sweep, no artist page's bump. A frame that does name a landing
+	 * is the library's as before, and the weekly row is re-read for it too (a filled album leaves the row).
+	 */
+	@Test
+	fun aPlaylistScanReReadsTheWeeklyRowAndNothingOfTheLibrary() {
+		assertEquals(LibraryFrameEffect(library = false, weeklyRow = true), libraryFrameEffect(EVENT_PLAYLISTS_SCANNED))
+		assertEquals("playlistsScanned", EVENT_PLAYLISTS_SCANNED)
+		assertEquals(LibraryFrameEffect(library = true, weeklyRow = true), libraryFrameEffect(EVENT_PLACED))
+		assertEquals(LibraryFrameEffect(library = true, weeklyRow = true), libraryFrameEffect(EVENT_INDEXED))
+		assertEquals(LibraryFrameEffect(library = true, weeklyRow = false), libraryFrameEffect(EVENT_ARTIST_SCANNED))
+		// An event from a newer lb-bot is the library's, as every unknown frame was.
+		assertEquals(LibraryFrameEffect(library = true, weeklyRow = true), libraryFrameEffect("somethingNew"))
+	}
 }
