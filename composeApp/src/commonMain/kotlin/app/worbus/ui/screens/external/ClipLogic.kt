@@ -1,6 +1,7 @@
 package app.worbus.ui.screens.external
 
 import app.worbus.domain.manager.ClipOutcome
+import app.worbus.domain.manager.LbTrack
 
 /*
  * Clips, stage B, Task A2: the album page's clip state and the main player's hand-off, pure
@@ -162,6 +163,13 @@ fun nextClipState(state: ClipState, event: ClipEvent): ClipStep = when (event) {
 		if (state.active && state.row == event.row) finish(state, ClipPhase.IDLE, resume = true)
 		else begin(state, event.row, null)
 }
+
+/**
+ * What a row is, for the reset on a new track list (the desktop's Q2): its position and title. A
+ * revalidated tracklist that differs only in another field (a duration the cached copy lacked) is the
+ * same rows, and must not stop a clip tapped in the first seconds (review finding 7).
+ */
+fun clipRowsKey(tracks: List<LbTrack>): List<Pair<Int, String>> = tracks.map { it.position to it.title }
 
 /**
  * Ruling 15 (the desktop's Q1): the clip gives the music back only to the player it paused, as it left

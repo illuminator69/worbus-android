@@ -10,9 +10,12 @@ import worbus.composeapp.generated.resources.clips_stop_all
 import worbus.composeapp.generated.resources.clips_source
 import app.worbus.ui.screens.external.components.ClipControl
 import app.worbus.ui.util.Fold
+import app.worbus.ui.util.rememberChangingConfigurations
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import kotlinx.coroutines.flow.StateFlow
 import worbus.composeapp.generated.resources.clip_could_not_check
 import worbus.composeapp.generated.resources.clip_failed
@@ -175,6 +178,7 @@ fun ExternalAlbumScreen(
 	var arrivalSearchAsked by rememberSaveable { mutableStateOf(false) }
 	// B-396 (review nit): another device's fill is read only while this page is started, not from the back stack.
 	val lifecycleOwner = LocalLifecycleOwner.current
+	val changingConfigurations = rememberChangingConfigurations()
 	LaunchedEffect(lifecycleOwner, viewModel) {
 		lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
 			viewModel.setStarted(true)
@@ -183,8 +187,9 @@ fun ExternalAlbumScreen(
 			} finally {
 				viewModel.setStarted(false)
 				// Clips (stage B): leaving in any way (Back, another page on top, the app in the
-				// background) stops a clip, and the music comes back if the clip paused it.
-				viewModel.stopClips()
+				// background) stops a clip, and the music comes back if the clip paused it. A rotation
+				// is not leaving: the view model and its clip outlive it (review finding 5).
+				if (!changingConfigurations()) viewModel.stopClips()
 			}
 		}
 	}
@@ -353,11 +358,7 @@ fun ExternalAlbumScreen(
 					// Album-level, on the routes that exist (lb-bot's wishlist is per
 					// release-group); only once the page knows where this album stands.
 					wishlisted = state.request.wishlisted,
-					onToggleWishlist = viewModel::toggleWishlist,
-					// Clips (stage B): offered with the rows' clips, once there are tracks.
-					clipsRunning = (clipState.walkCount != null && clipState.active)
-						.takeIf { clipsOffered && !state.loading && tracks.isNotEmpty() },
-					onPlayClips = viewModel::playClips
+					onToggleWishlist = viewModel::toggleWishlist
 				)
 			}
 			item(key = "request") {
@@ -420,6 +421,16 @@ fun ExternalAlbumScreen(
 				// The tracklist's waiting rows (audit L1-05: a spinner, then a hard cut).
 				rowPlaceholders("tracks", height = 64.dp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
 			} else {
+				// Clips (stage B): Play clips heads the track list it plays (review finding 2: not in the
+				// capsule row, which stays as it was). It folds in when clips turn out to be offered.
+				item(key = "clips-header") {
+					Fold(visible = clipsOffered && tracks.isNotEmpty()) {
+						PlayClipsButton(
+							running = clipState.walkCount != null && clipState.active,
+							onClick = viewModel::playClips
+						)
+					}
+				}
 				// No `present` counting anywhere: presenceKnown is false here by definition,
 				// so every row is just the canonical tracklist.
 				itemsIndexed(tracks, key = { _, track -> "t:${track.position}:${track.title}" }) { index, track ->
@@ -541,12 +552,9 @@ private fun ExternalAlbumHeading(
 private fun ExternalAlbumButtons(
 	onViewArtist: (() -> Unit)?,
 	wishlisted: Boolean?,
-	onToggleWishlist: () -> Unit,
-	/** Clips (stage B): Play clips is running (it reads Stop clips); null while clips are not offered. */
-	clipsRunning: Boolean? = null,
-	onPlayClips: () -> Unit = {}
+	onToggleWishlist: () -> Unit
 ) {
-	if (onViewArtist == null && wishlisted == null && clipsRunning == null) return
+	if (onViewArtist == null && wishlisted == null) return
 	Row(
 		modifier = Modifier.padding(horizontal = 31.dp, vertical = 10.dp),
 		verticalAlignment = Alignment.CenterVertically,
@@ -584,28 +592,6 @@ private fun ExternalAlbumButtons(
 				)
 				Text(
 					stringResource(if (listed) Res.string.request_on_wishlist else Res.string.title_wishlist),
-					maxLines = 1,
-					autoSize = TextAutoSize.StepBased(minFontSize = 1.sp, maxFontSize = 15.sp),
-					fontFamily = defaultFont(round = 100f)
-				)
-			}
-		}
-		// Play clips (design §4.1): every row's clip in order, skipping rows with none and stopping on
-		// the first that could not be checked; while it runs it is Stop clips.
-		clipsRunning?.let { running ->
-			OutlinedButton(
-				modifier = Modifier.weight(1f).height(44.dp),
-				onClick = onPlayClips,
-				shape = ContinuousCapsule,
-				colors = glassColors
-			) {
-				if (running) {
-					Box(Modifier.padding(end = 6.dp).size(10.dp).background(LocalContentColor.current, RoundedCornerShape(2.dp)))
-				} else {
-					Icon(Icons.Filled.Play, null, modifier = Modifier.size(22.dp).padding(end = 4.dp))
-				}
-				Text(
-					stringResource(if (running) Res.string.clips_stop_all else Res.string.clips_play_all),
 					maxLines = 1,
 					autoSize = TextAutoSize.StepBased(minFontSize = 1.sp, maxFontSize = 15.sp),
 					fontFamily = defaultFont(round = 100f)
@@ -716,6 +702,11 @@ private fun ExternalClipRow(
 	// Kept while the line folds away, so it does not empty first.
 	var said by remember { mutableStateOf(outcome) }
 	if (outcome != null) said = outcome
+	// Review finding 1 (the asks lane's Ruling 24): what TalkBack hears is one always-composed, polite
+	// live region, the row's title and, after a tap, what came of it. It changes while a clip loads (back
+	// to the title alone), so a retry that ends the same way is announced again. The visible line folds.
+	val outcomeText = outcome?.let { stringResource(it) }
+	val live = if (outcomeText != null) "${track.title}: $outcomeText" else track.title
 	SegmentedListItem(
 		modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.5.dp),
 		contentPadding = SongRowDefaults.ContentPadding,
@@ -734,15 +725,16 @@ private fun ExternalClipRow(
 			)
 		},
 		content = {
-			Column {
+			Column(
+				Modifier.clearAndSetSemantics {
+					contentDescription = live
+					liveRegion = LiveRegionMode.Polite
+				}
+			) {
 				Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
 				Fold(visible = outcome != null) {
 					said?.let { line ->
-						Text(
-							stringResource(line),
-							style = MaterialTheme.typography.bodySmall,
-							modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-						)
+						Text(stringResource(line), style = MaterialTheme.typography.bodySmall)
 					}
 				}
 			}
@@ -751,6 +743,35 @@ private fun ExternalClipRow(
 			ClipControl(phase = phase, progress = progress, title = track.title, onClick = onClip)
 		}
 	)
+}
+
+/**
+ * Play clips / Stop clips, at the head of the track list (design §4.1): every row's clip in order,
+ * skipping rows with none and stopping on the first that could not be checked. Its label wraps rather
+ * than shrinks at a large font scale.
+ */
+@Composable
+private fun PlayClipsButton(running: Boolean, onClick: () -> Unit) {
+	Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+		OutlinedButton(
+			modifier = Modifier.heightIn(min = 44.dp),
+			onClick = onClick,
+			shape = ContinuousCapsule,
+			colors = ButtonDefaults.outlinedButtonColors(
+				containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.5f)
+			)
+		) {
+			if (running) {
+				Box(Modifier.padding(end = 8.dp).size(10.dp).background(LocalContentColor.current, RoundedCornerShape(2.dp)))
+			} else {
+				Icon(Icons.Filled.Play, null, modifier = Modifier.size(22.dp).padding(end = 4.dp))
+			}
+			Text(
+				stringResource(if (running) Res.string.clips_stop_all else Res.string.clips_play_all),
+				fontFamily = defaultFont(round = 100f)
+			)
+		}
+	}
 }
 
 /** The request box's place in the page's list: after the heading and its buttons. */

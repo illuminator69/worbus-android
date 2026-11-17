@@ -11,14 +11,14 @@ import app.worbus.ui.screens.external.ClipSource
 import app.worbus.ui.screens.external.ClipState
 import app.worbus.ui.screens.external.ClipTrack
 import app.worbus.ui.screens.external.clipPausesMain
+import app.worbus.ui.screens.external.clipRowsKey
 import app.worbus.ui.screens.external.playingIdentity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
-import kotlin.time.Clock
+import kotlin.time.TimeSource
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -326,16 +326,16 @@ class ExternalAlbumViewModel(
 		override fun resume() = mediaPlayer.clipResumeLocal()
 
 		// The local player going from paused to playing (the notification, a headset button, a transfer
-		// here: correction 6), or another device taking the session.
-		override val takeovers: Flow<Unit> = merge(
-			mediaPlayer.localUiState
-				.map { !it.isPaused && it.currentSong != null }
-				.distinctUntilChanged()
-				.drop(1)
-				.filter { it }
-				.map { },
-			hubManager.isRemoteActive.drop(1).filter { it }.map { }
-		)
+		// here: correction 6).
+		override val localStarts: Flow<Unit> = mediaPlayer.localUiState
+			.map { !it.isPaused && it.currentSong != null }
+			.distinctUntilChanged()
+			.drop(1)
+			.filter { it }
+			.map { }
+
+		// Another device taking the session.
+		override val remoteTakeovers: Flow<Unit> = hubManager.isRemoteActive.drop(1).filter { it }.map { }
 	}
 
 	private val clipSource = object : ClipSource {
@@ -345,13 +345,16 @@ class ExternalAlbumViewModel(
 		override suspend fun audio(id: String) = lbBotManager.clipAudio(id)
 	}
 
+	/** The controller's clock: monotonic, so an NTP step cannot stretch or skip its grace. */
+	private val clipClock = TimeSource.Monotonic.markNow()
+
 	private val clips = ClipController(
 		scope = viewModelScope,
 		player = clipPlayer,
 		main = clipMain,
 		source = clipSource,
 		onNoClipsHere = lbBotManager::markNoClipsHere,
-		now = { Clock.System.now().toEpochMilliseconds() }
+		now = { clipClock.elapsedNow().inWholeMilliseconds }
 	)
 
 	val clipState: StateFlow<ClipState> = clips.state
@@ -378,9 +381,10 @@ class ExternalAlbumViewModel(
 				}
 			}
 		}
-		// Another edition's track list: row n is another track now (the desktop's Q2).
+		// Another edition's track list: row n is another track now (the desktop's Q2). Keyed on position
+		// and title only, so a revalidated copy of the same rows keeps a playing clip (review finding 7).
 		viewModelScope.launch {
-			_state.map { it.tracklist?.tracks.orEmpty() }.distinctUntilChanged().drop(1).collect { clips.reset() }
+			_state.map { clipRowsKey(it.tracklist?.tracks.orEmpty()) }.distinctUntilChanged().drop(1).collect { clips.reset() }
 		}
 		// Clips stopping being offered (the full preview arriving, the hub losing the routes): a playing
 		// clip would otherwise lose its control (the desktop's Q9).

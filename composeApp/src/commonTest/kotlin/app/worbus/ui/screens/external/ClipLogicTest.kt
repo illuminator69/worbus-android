@@ -1,6 +1,7 @@
 package app.worbus.ui.screens.external
 
 import app.worbus.domain.manager.ClipOutcome
+import app.worbus.domain.manager.LbTrack
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -363,5 +364,19 @@ class ClipLogicTest {
 		assertFalse(clipPausesMain(localPlaying = true, remoteActive = true))
 		assertFalse(clipPausesMain(localPlaying = false, remoteActive = false))
 		assertFalse(clipPausesMain(localPlaying = false, remoteActive = true))
+	}
+
+	// ---- Fix round 1: what a reset keys on (review finding 7) ------------------------------- //
+
+	@Test
+	fun theRowsKeyIsPositionAndTitleSoARevalidatedTracklistKeepsAPlayingClip() {
+		val cached = listOf(LbTrack(position = 1, title = "A"), LbTrack(position = 2, title = "B"))
+		// The revalidated answer carries durations the cached one (written before this build) lacked.
+		val fresh = listOf(LbTrack(position = 1, title = "A", duration = 201.5), LbTrack(position = 2, title = "B", duration = 180.0))
+		assertEquals(clipRowsKey(cached), clipRowsKey(fresh))
+		// Another edition: row 2 is another track.
+		assertTrue(clipRowsKey(cached) != clipRowsKey(listOf(LbTrack(1, "A"), LbTrack(2, "C"))))
+		assertTrue(clipRowsKey(cached) != clipRowsKey(listOf(LbTrack(1, "A"))))
+		assertTrue(clipRowsKey(cached) != clipRowsKey(listOf(LbTrack(2, "A"), LbTrack(1, "B"))))
 	}
 }

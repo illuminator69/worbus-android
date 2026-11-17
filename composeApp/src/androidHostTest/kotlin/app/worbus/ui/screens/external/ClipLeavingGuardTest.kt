@@ -42,4 +42,37 @@ class ClipLeavingGuardTest {
 		// Outside the queue: no media session or notification of its own.
 		assertTrue("MediaSession" !in player && "Notification" !in player, "the clip has no session or notification")
 	}
+
+	// ---- Fix round 1 ------------------------------------------------------------------------- //
+
+	private val screen get() = text("src/commonMain/kotlin/app/worbus/ui/screens/external/ExternalAlbumScreen.kt")
+
+	@Test
+	fun aRotationDoesNotStopTheClip() {
+		// Review finding 5: the view model and its clip outlive a configuration change.
+		val finallyBlock = screen.substringAfter("repeatOnLifecycle(Lifecycle.State.STARTED)").substringBefore("LaunchedEffect(findSources)")
+			.substringAfter("finally")
+		assertTrue(Regex("""if \(!changingConfigurations\(\)\) viewModel\.stopClips\(\)""").containsMatchIn(finallyBlock), finallyBlock)
+	}
+
+	@Test
+	fun playClipsIsNotInTheCapsuleRow() {
+		// Review finding 2: the capsule row stays as on the base; Play clips heads the track list.
+		val buttons = screen.substringAfter("private fun ExternalAlbumButtons(").substringBefore("\n}\n")
+		assertTrue("clips" !in buttons.lowercase(), "ExternalAlbumButtons names no clip")
+		assertTrue("item(key = \"clips-header\")" in screen, "Play clips heads the track list")
+	}
+
+	@Test
+	fun theOutcomeLineIsAnAlwaysComposedLiveRegion() {
+		// Review finding 1 (the asks lane's Ruling 24): a live region that appears is not announced.
+		val row = screen.substringAfter("private fun ExternalClipRow(").substringBefore("/** The request box's place")
+		val live = row.indexOf("liveRegion = LiveRegionMode.Polite")
+		val fold = row.indexOf("Fold(")
+		assertTrue(live >= 0 && fold >= 0, "the row has a live region and a fold")
+		assertTrue("clearAndSetSemantics" in row, "the visible line is not read twice")
+		// The live region is not inside the fold's content.
+		val foldBody = row.substring(fold)
+		assertTrue("liveRegion" !in foldBody.substringBefore("trailingContent"), "the live region sits outside the Fold")
+	}
 }

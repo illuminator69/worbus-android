@@ -47,8 +47,11 @@ interface ClipMain {
 	fun pause()
 	fun resume()
 
-	/** Emits when the local player starts (paused to playing) or another device takes the session. */
-	val takeovers: Flow<Unit>
+	/** Emits when the local player starts (paused to playing): the notification, a headset button, a transfer here. */
+	val localStarts: Flow<Unit>
+
+	/** Emits when another device takes the session. Never caused by the controller's own resume. */
+	val remoteTakeovers: Flow<Unit>
 }
 
 /**
@@ -72,6 +75,7 @@ class ClipController(
 	private val source: ClipSource,
 	/** A find answered 404: no clips on this server for the rest of the session. */
 	private val onNoClipsHere: () -> Unit,
+	/** Milliseconds on a monotonic clock (review finding 6: wall time jumps with NTP). */
 	private val now: () -> Long
 ) {
 	private val _state = MutableStateFlow(ClipState())
@@ -104,14 +108,20 @@ class ClipController(
 					is ClipPlayerEvent.FocusLost -> if (event.token == _state.value.token) dispatch(ClipEvent.TakenOver)
 					// Ruling 16: the screen went off or the phone locked: as leaving, the music comes back.
 					is ClipPlayerEvent.ScreenOff -> if (event.token == _state.value.token) dispatch(ClipEvent.Stop)
+					// Review finding 4: the headphones came out. Stop, and give nothing back to the loudspeaker.
+					is ClipPlayerEvent.BecameNoisy -> if (event.token == _state.value.token) dispatch(ClipEvent.TakenOver)
 				}
 			}
 		}
+		// The grace covers only the local start the controller's own resume causes (review finding 6).
 		scope.launch {
-			main.takeovers.collect {
+			main.localStarts.collect {
 				val own = ownResumeAt?.let { now() - it < OWN_RESUME_GRACE_MS } == true
 				if (!own) dispatch(ClipEvent.TakenOver)
 			}
+		}
+		scope.launch {
+			main.remoteTakeovers.collect { dispatch(ClipEvent.TakenOver) }
 		}
 	}
 
@@ -142,15 +152,18 @@ class ClipController(
 			fetched = null
 			player.stop()
 		}
-		if (step.pauseMain) {
+		// Review finding 11: the clip's focus is asked for BEFORE the main player is paused, so a refusal
+		// (a call) costs no pause/play pair. A refusal reads as "This clip couldn't be played".
+		val clip = step.play?.let { token -> fetched?.takeIf { it.token == token } }
+		val refused = step.play != null && (clip == null || !player.takeFocus())
+		if (step.play != null) fetched = null
+		if (step.pauseMain && !refused) {
 			pausedIdentity = main.identity()
 			main.pause()
 		}
 		step.play?.let { token ->
-			val clip = fetched?.takeIf { it.token == token }
-			fetched = null
-			if (clip != null) player.play(token, clip.audio, clip.seconds)
-			else dispatch(ClipEvent.DecodeFailed(token))
+			if (refused || clip == null) dispatch(ClipEvent.DecodeFailed(token))
+			else player.play(token, clip.audio, clip.seconds)
 		}
 		if (step.resumeMain) {
 			val allowed = resumeAllowed(pausedIdentity, main.identity(), main.pausedHere(), main.remoteActive())

@@ -39,6 +39,12 @@ class ClipControllerTest {
 		val played = mutableListOf<Int>()
 		var stops = 0
 		var released = false
+		var focusGranted = true
+		var focusAsks = 0
+		override fun takeFocus(): Boolean {
+			focusAsks++
+			return focusGranted
+		}
 		override fun play(token: Int, audio: ClipAudio, findSeconds: Double) {
 			played += token
 		}
@@ -57,7 +63,9 @@ class ClipControllerTest {
 		var pauses = 0
 		var resumes = 0
 		val starts = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
-		override val takeovers = starts
+		val remotes = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+		override val localStarts = starts
+		override val remoteTakeovers = remotes
 		override fun playingHere() = playing && !remote
 		override fun pausedHere() = !playing && id != null
 		override fun remoteActive() = remote
@@ -162,7 +170,55 @@ class ClipControllerTest {
 		playRow(0, "A", "dz:1")
 		player.emitted.tryEmit(ClipPlayerEvent.Started(1))
 		main.remote = true
-		main.starts.tryEmit(Unit)
+		main.remotes.tryEmit(Unit)
+		assertEquals(ClipPhase.IDLE, controller.state.value.phase)
+		assertEquals(0, main.resumes)
+	}
+
+	@Test
+	fun aRemoteTakeoverRightAfterTheControllersOwnResumeIsNotSwallowed() {
+		// Review finding 6: the grace is for the local start the resume itself causes, never a remote.
+		playRow(0, "A", "dz:1")
+		player.emitted.tryEmit(ClipPlayerEvent.Started(1))
+		player.emitted.tryEmit(ClipPlayerEvent.Ended(1))
+		assertEquals(1, main.resumes)
+		controller.tap(1)
+		clock += 300
+		main.remote = true
+		main.remotes.tryEmit(Unit)
+		assertEquals(ClipPhase.IDLE, controller.state.value.phase)
+	}
+
+	@Test
+	fun aRefusedFocusRequestCostsNoPauseAndSaysTheClipCouldNotPlay() {
+		// Review finding 11: the focus is asked for before the main player is paused.
+		player.focusGranted = false
+		playRow(1, "B", "dz:2")
+		assertEquals(1, player.focusAsks)
+		assertEquals(0, main.pauses)
+		assertEquals(0, main.resumes)
+		assertTrue(player.played.isEmpty())
+		assertEquals(ClipPhase.FAILED, controller.state.value.phase)
+		assertEquals(1, controller.state.value.row)
+	}
+
+	@Test
+	fun aRefusedFocusOnASecondClipGivesTheFirstOnesPauseBack() {
+		playRow(0, "A", "dz:1")
+		player.emitted.tryEmit(ClipPlayerEvent.Started(1))
+		player.focusGranted = false
+		playRow(1, "B", "dz:2")
+		assertEquals(1, main.pauses)
+		assertEquals(1, main.resumes)
+		assertEquals(ClipPhase.FAILED, controller.state.value.phase)
+	}
+
+	@Test
+	fun audioBecomingNoisyStopsTheClipAndResumesNothing() {
+		// Review finding 4: headphones out mid-clip; the main player must not start on the loudspeaker.
+		playRow(0, "A", "dz:1")
+		player.emitted.tryEmit(ClipPlayerEvent.Started(1))
+		player.emitted.tryEmit(ClipPlayerEvent.BecameNoisy(1))
 		assertEquals(ClipPhase.IDLE, controller.state.value.phase)
 		assertEquals(0, main.resumes)
 	}

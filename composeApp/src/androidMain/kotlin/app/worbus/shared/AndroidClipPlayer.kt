@@ -52,7 +52,18 @@ import kotlinx.coroutines.launch
  * see or drive. All calls on the main thread.
  */
 @OptIn(UnstableApi::class)
-class AndroidClipPlayer(private val context: Context, private val presence: AppPresence) : ClipPlayer {
+class AndroidClipPlayer(
+	private val context: Context,
+	private val presence: AppPresence,
+	/** The platform's API level; a parameter so the API 24-25 focus path is testable on one Robolectric SDK. */
+	private val sdkInt: Int = Build.VERSION.SDK_INT,
+	/**
+	 * How long bytes already in memory may take to start before the clip is "couldn't be played". A body
+	 * no extractor recognises left ExoPlayer buffering for ever with no error (seen under Robolectric with
+	 * the hub's JSON refusal as the body): without this the row would spin and the music stay paused.
+	 */
+	private val startTimeoutMs: Long = START_TIMEOUT_MS
+) : ClipPlayer {
 	private val audioManager = context.getSystemService(AudioManager::class.java)
 	private val main = Handler(Looper.getMainLooper())
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -70,16 +81,22 @@ class AndroidClipPlayer(private val context: Context, private val presence: AppP
 	private var started = false
 	private var findSeconds = 0.0
 	private var progressJob: Job? = null
+	private var startJob: Job? = null
 	private var focusRequest: AudioFocusRequest? = null
 	private var holdsFocus = false
 
 	private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
 		if (!active) return@OnAudioFocusChangeListener
-		if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-			Logger.i("Clips", "audio focus lost ($change): the clip stops")
-			val lost = token
-			finish()
-			_events.tryEmit(ClipPlayerEvent.FocusLost(lost))
+		when (change) {
+			AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+				Logger.i("Clips", "audio focus lost ($change): the clip stops")
+				val lost = token
+				finish()
+				_events.tryEmit(ClipPlayerEvent.FocusLost(lost))
+			}
+			// Before API 26 the system does not duck for the app (review finding 9): the clip lowers itself.
+			AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> if (sdkInt < Build.VERSION_CODES.O) player?.volume = DUCK_VOLUME
+			AudioManager.AUDIOFOCUS_GAIN -> player?.volume = 1f
 		}
 	}
 
@@ -101,23 +118,31 @@ class AndroidClipPlayer(private val context: Context, private val presence: AppP
 			if (!active) return
 			if (isPlaying && !started) {
 				started = true
+				startJob?.cancel()
 				_events.tryEmit(ClipPlayerEvent.Started(token))
 			}
 			if (isPlaying) followProgress()
 		}
 
+		// The desktop's Ruling 8: a body cut short before the hub plays its first second and ends cleanly.
+		// Judged as soon as the length is known (the timeline), and again when ready.
+		override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+			if (active) judgeLength()
+		}
+
+		/** Review finding 4: ExoPlayer pauses itself on "audio becoming noisy"; the clip stops instead. */
+		override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+			if (!active || playWhenReady || reason != Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) return
+			Logger.i("Clips", "audio became noisy: the clip stops")
+			val noisy = token
+			finish()
+			_events.tryEmit(ClipPlayerEvent.BecameNoisy(noisy))
+		}
+
 		override fun onPlaybackStateChanged(playbackState: Int) {
 			if (!active) return
-			val p = player ?: return
 			when (playbackState) {
-				Player.STATE_READY -> {
-					val duration = p.duration.takeIf { it != C.TIME_UNSET }
-					// The desktop's Ruling 8: a body cut short before the hub plays its first second and ends cleanly.
-					if (clipTooShort(duration, findSeconds)) {
-						Logger.w("Clips", "clip shorter than its find says: $duration ms of ${findSeconds}s")
-						fail()
-					}
-				}
+				Player.STATE_READY -> judgeLength()
 				Player.STATE_ENDED -> {
 					val ended = token
 					finish()
@@ -134,7 +159,23 @@ class AndroidClipPlayer(private val context: Context, private val presence: AppP
 		}
 	}
 
+	private fun judgeLength() {
+		val duration = loadedDurationMs() ?: return
+		if (clipTooShort(duration, findSeconds)) {
+			Logger.w("Clips", "clip shorter than its find says: $duration ms of ${findSeconds}s")
+			fail()
+		}
+	}
+
+	/** The loaded clip's length, once the player knows it. */
+	internal fun loadedDurationMs(): Long? = player?.duration?.takeIf { it != C.TIME_UNSET && it > 0 }
+
+	/** The clip's own volume (1, or [DUCK_VOLUME] while ducked before API 26). */
+	internal fun clipVolume(): Float = player?.volume ?: 1f
+
 	private fun build(): ExoPlayer = ExoPlayer.Builder(context)
+		// The main player sets it too; the clip must not go on aloud when the headphones come out.
+		.setHandleAudioBecomingNoisy(true)
 		.build()
 		.apply {
 			setAudioAttributes(
@@ -148,13 +189,18 @@ class AndroidClipPlayer(private val context: Context, private val presence: AppP
 		}
 		.also { player = it }
 
+	override fun takeFocus(): Boolean {
+		stopPlayback()
+		return holdsFocus || requestFocus()
+	}
+
 	override fun play(token: Int, audio: ClipAudio, findSeconds: Double) {
-		finish()
+		stopPlayback()
 		this.token = token
 		this.findSeconds = findSeconds
 		started = false
 		active = true
-		if (!requestFocus()) {
+		if (!holdsFocus && !requestFocus()) {
 			Logger.w("Clips", "audio focus refused: the clip does not play")
 			active = false
 			_events.tryEmit(ClipPlayerEvent.Failed(token))
@@ -172,6 +218,13 @@ class AndroidClipPlayer(private val context: Context, private val presence: AppP
 		p.setMediaSource(source)
 		p.prepare()
 		p.playWhenReady = true
+		startJob = scope.launch {
+			delay(startTimeoutMs)
+			if (active && !started && this@AndroidClipPlayer.token == token) {
+				Logger.w("Clips", "the clip did not start within ${startTimeoutMs} ms")
+				fail()
+			}
+		}
 	}
 
 	override fun stop() = finish()
@@ -189,16 +242,24 @@ class AndroidClipPlayer(private val context: Context, private val presence: AppP
 		_events.tryEmit(ClipPlayerEvent.Failed(failed))
 	}
 
-	/** Stop, drop the clip's bytes and give the focus back. Emits nothing. */
-	private fun finish() {
+	/** Stop and drop the clip's bytes, keeping any focus held for the next one. Emits nothing. */
+	private fun stopPlayback() {
 		active = false
 		progressJob?.cancel()
 		progressJob = null
+		startJob?.cancel()
+		startJob = null
 		_progress.value = 0f
 		player?.let {
 			it.stop()
 			it.clearMediaItems()
+			it.volume = 1f
 		}
+	}
+
+	/** Stop, drop the clip's bytes and give the focus back. Emits nothing. */
+	private fun finish() {
+		stopPlayback()
 		abandonFocus()
 	}
 
@@ -216,7 +277,7 @@ class AndroidClipPlayer(private val context: Context, private val presence: AppP
 
 	private fun requestFocus(): Boolean {
 		val manager = audioManager ?: return true
-		val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+		val granted = if (sdkInt >= Build.VERSION_CODES.O) {
 			val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
 				.setAudioAttributes(
 					android.media.AudioAttributes.Builder()
@@ -240,7 +301,7 @@ class AndroidClipPlayer(private val context: Context, private val presence: AppP
 		if (!holdsFocus) return
 		holdsFocus = false
 		val manager = audioManager ?: return
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+		if (sdkInt >= Build.VERSION_CODES.O) {
 			focusRequest?.let { manager.abandonAudioFocusRequest(it) }
 		} else {
 			@Suppress("DEPRECATION")
@@ -249,7 +310,13 @@ class AndroidClipPlayer(private val context: Context, private val presence: AppP
 		focusRequest = null
 	}
 
-	private companion object {
+	internal companion object {
 		const val PROGRESS_TICK_MS = 250L
+
+		/** The clip's volume while another app ducks it before API 26. */
+		const val DUCK_VOLUME = 0.2f
+
+		/** Bytes in memory start in well under a second; eight is a clip that will not. */
+		const val START_TIMEOUT_MS = 8_000L
 	}
 }

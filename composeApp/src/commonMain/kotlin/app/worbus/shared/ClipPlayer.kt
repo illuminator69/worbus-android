@@ -15,7 +15,13 @@ interface ClipPlayer {
 	/** The playing clip's position, 0 to 1; 0 while nothing plays. */
 	val progress: StateFlow<Float>
 
-	/** Take transient audio focus and play [audio]; anything playing before is dropped. */
+	/**
+	 * Stop whatever plays and take transient audio focus for the next clip. False when the system
+	 * refuses it (a call): the controller then pauses nothing (review finding 11).
+	 */
+	fun takeFocus(): Boolean
+
+	/** Play [audio], with the focus [takeFocus] took (asked for again if it was not); anything playing before is dropped. */
 	fun play(token: Int, audio: ClipAudio, findSeconds: Double)
 
 	/** Stop, drop the clip and give the audio focus back. Nothing is emitted. */
@@ -36,6 +42,9 @@ sealed interface ClipPlayerEvent {
 
 	/** Another app took the audio focus (a call, another player): the clip stopped. */
 	data class FocusLost(val token: Int) : ClipPlayerEvent
+
+	/** The headphones came out (or a Bluetooth headset dropped) mid-clip: it stopped rather than go on aloud. */
+	data class BecameNoisy(val token: Int) : ClipPlayerEvent
 
 	/** The screen went off or the phone locked while a clip played (`AppPresence.screenLocked`): it stopped. */
 	data class ScreenOff(val token: Int) : ClipPlayerEvent
