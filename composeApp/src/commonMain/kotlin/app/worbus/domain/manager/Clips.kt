@@ -106,7 +106,8 @@ fun durationMsOf(seconds: Double?): Long? =
 /**
  * The query of a clip find (`GET /lb/clip`). Today's four are always sent (`durationMs` empty when the length
  * is not known); each identity field is added only when it has a value (a non-blank MBID, a positive disc or
- * position), so a find with none is exactly the request an older app made.
+ * position), and disc and position only beside at least one MBID, so a find with none is exactly the request an
+ * older app made.
  */
 fun clipFindParams(
 	artist: String,
@@ -126,8 +127,11 @@ fun clipFindParams(
 	if (rgid.isNotBlank()) add("rgid" to rgid)
 	if (release.isNotBlank()) add("release" to release)
 	if (recording.isNotBlank()) add("recording" to recording)
-	if (disc > 0) add("disc" to disc.toString())
-	if (position > 0) add("position" to position.toString())
+	// Ruling D-1 (the desktop's, shared): the place is a tiebreak inside an identity, so it goes only beside one.
+	if (rgid.isNotBlank() || release.isNotBlank() || recording.isNotBlank()) {
+		if (disc > 0) add("disc" to disc.toString())
+		if (position > 0) add("position" to position.toString())
+	}
 }
 
 /** How a clip's body read ended: whole, broken off by an error, or stalled until the timeout. */

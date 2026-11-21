@@ -121,16 +121,18 @@ data class RequestUi(
 	val elsewhere: LbFillStatus? = null
 )
 
+/** A tracklist and the release (an edition's MBID) it was read from. */
+data class ShownTracklist(val release: String, val tracklist: LbTracklist)
+
 data class ExternalAlbumUi(
 	val loading: Boolean = true,
 	val detail: LbReleaseDetail? = null,
-	val tracklist: LbTracklist? = null,
 	/**
-	 * The release [tracklist] was read from (the picked edition's), "" with none: a clip find names it as
-	 * `release`. It moves with the tracklist, not with the pick, so while another edition's tracklist is on
-	 * its way the rows still name the release they are from.
+	 * The tracklist on screen and the release it was read from (the picked edition's), as ONE value, so the two
+	 * cannot be written apart: a clip find names the release it is from. It moves with the tracklist, not with
+	 * the pick, so while another edition's tracklist is on its way the rows still name the release they are from.
 	 */
-	val tracklistRelease: String = "",
+	val shown: ShownTracklist? = null,
 	/** The index row for this release-group, once lb-bot has one. Null while the
 	 *  artist has never been scanned, or while the single-release add is in flight. */
 	val indexed: LbRelease? = null,
@@ -153,7 +155,10 @@ data class ExternalAlbumUi(
 	/** lb-bot's About for the release-group (`/lb/meta/album`); null when it has none. */
 	val meta: LbMeta? = null,
 	val aboutOpen: Boolean = false
-)
+) {
+	/** The tracklist on screen, if any (the release it is from is [shown]'s). */
+	val tracklist: LbTracklist? get() = shown?.tracklist
+}
 
 /**
  * Where the artist credit on this page should lead.
@@ -347,7 +352,7 @@ class ExternalAlbumViewModel(
 				val artist = ui.detail?.artist.orEmpty().ifBlank { artistName }
 				val album = ui.detail?.releases?.getOrNull(ui.request.variantIndex)?.title?.ifBlank { null }
 					?: ui.detail?.title.orEmpty()
-				clips.tracks = externalClipTracks(artist, album, rgid, ui.tracklistRelease, ui.tracklist?.tracks.orEmpty())
+				clips.tracks = externalClipTracks(artist, album, rgid, ui.shown?.release.orEmpty(), ui.tracklist?.tracks.orEmpty())
 			}
 		}
 		// Another edition's track list: row n is another track now (the desktop's Q2). Keyed on position
@@ -452,17 +457,12 @@ class ExternalAlbumViewModel(
 				// back false with no Navidrome album ids supplied, which is the normal case here:
 				// every track is missing, and that is not an error and must not render as "0/12".
 				val edition = _state.value.request.editionMbid
-				val tracks = when {
+				val shown = when {
 					edition.isBlank() -> null
-					edition != tracklistFor -> followTracklist(edition)
-					else -> _state.value.tracklist
+					edition != tracklistFor -> followTracklist(edition)?.let { ShownTracklist(edition, it) }
+					else -> _state.value.shown
 				}
-				_state.value = _state.value.copy(
-					loading = false,
-					detail = detail,
-					tracklist = tracks,
-					tracklistRelease = if (tracks == null) "" else tracklistFor
-				)
+				_state.value = _state.value.copy(loading = false, detail = detail, shown = shown)
 				// Once: both only need the artist and the rgid, which a revalidated detail
 				// does not change — and the index-row add must not be pressed twice.
 				if (!resolved) {
@@ -591,7 +591,7 @@ class ExternalAlbumViewModel(
 		tracklistJob = viewModelScope.launch {
 			lbBotManager.tracklist(releaseMbid).collect { tracks ->
 				if (!first.complete(tracks)) {
-					_state.value = _state.value.copy(tracklist = tracks, tracklistRelease = releaseMbid)
+					_state.value = _state.value.copy(shown = tracks?.let { ShownTracklist(releaseMbid, it) })
 				}
 			}
 			first.complete(null)
@@ -652,7 +652,7 @@ class ExternalAlbumViewModel(
 		viewModelScope.launch {
 			val tracks = followTracklist(editionMbid)
 			if (_state.value.request.editionMbid == editionMbid) {
-				_state.value = _state.value.copy(tracklist = tracks, tracklistRelease = editionMbid)
+				_state.value = _state.value.copy(shown = tracks?.let { ShownTracklist(editionMbid, it) })
 			}
 		}
 	}

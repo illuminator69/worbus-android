@@ -179,8 +179,15 @@ class ClipControllerTest {
 
 	// ---- Clips by identity: the identity is not part of what a row is ------------------------------------ //
 
+	// What this pins: the CONTROLLER stops nothing and asks nothing when its track list is replaced by one that
+	// differs only in identity. It does not hold the key rule itself: the stop on a new list comes from
+	// `AlbumClips.resetOn` (keyed by `clipRowsKey`) and the move from `AlbumClips.follow` (keyed by `gapClipKeys`),
+	// and AlbumClips cannot be built here (it needs the real LbBotManager, HubManager and MediaPlayerViewModel).
+	// The key rule is held by `ClipLogicTest.theRowsKeyIgnoresIdentityArrivingLater`,
+	// `GapClipsTest.identityArrivingLaterDoesNotMoveTheKeys` and `...theRowsOfTwoReadsDifferingOnlyInIdentityShareTheirKeys`,
+	// and `ClipLeavingGuardTest.theViewModelResetsOnPositionAndTitleOnly`.
 	@Test
-	fun theSameRowsArrivingAgainWithTheirIdentityKeepAPlayingClipAndAskNothingMore() {
+	fun replacingTheTrackListWithTheSameRowsAndTheirIdentityTouchesNoPlayingClipAndAsksNothing() {
 		playRow(0, "A", "dz:1")
 		player.emitted.tryEmit(ClipPlayerEvent.Started(1))
 		val stops = player.stops

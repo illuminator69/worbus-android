@@ -2,6 +2,7 @@ package app.worbus.ui.screens.external
 
 import app.worbus.domain.manager.ClipOutcome
 import app.worbus.domain.manager.LbTrack
+import app.worbus.domain.manager.clipFindParams
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -416,8 +417,28 @@ class ClipLogicTest {
 	@Test
 	fun anOlderAnswerWithoutIdentityIsTodaysRow() {
 		val rows = externalClipTracks("Artist", "Album", rgid = "", release = "", tracks = listOf(LbTrack(position = 3, title = "A", duration = 100.0)))
-		assertEquals(listOf(ClipTrack("Artist", "A", "Album", 100_000, position = 3)), rows)
 		assertEquals("", rows[0].recording)
 		assertEquals(0, rows[0].disc)
+		// The row carries its position, but with no MBID the request is exactly today's (Ruling D-1).
+		val t = rows.single()
+		assertEquals(
+			listOf("artist" to "Artist", "title" to "A", "album" to "Album", "durationMs" to "100000"),
+			clipFindParams(t.artist, t.title, t.album, t.durationMs, t.rgid, t.release, t.recording, t.disc, t.position)
+		)
+	}
+
+	@Test
+	fun aTracklistBodyAsLbBotWritesItReachesTheFindAsRecordingAndDisc() {
+		// `GET /api/album/tracklist` at lb-bot 73d232f: the recording is `mbid`, the medium is `disc`; the rest is ignored.
+		val body = """{"release_mbid":"rel-9","presenceKnown":false,"tracks":[
+			{"title":"A","mbid":"rec-1","position":1,"duration":200.0,"disc":2,"disc_total":2,"disc_tracks":9,"track_id":"t-1"},
+			{"title":"B","mbid":"rec-2","position":2,"duration":180.5,"disc":2,"disc_total":2,"disc_tracks":9,"track_id":"t-2"}]}"""
+		val list = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<app.worbus.domain.manager.LbTracklist>(body)
+		assertEquals(listOf("rec-1", "rec-2"), list.tracks.map { it.mbid })
+		assertEquals(listOf(2, 2), list.tracks.map { it.disc })
+		val rows = externalClipTracks("Artist", "Album", rgid = "rg-1", release = "rel-9", tracks = list.tracks)
+		assertEquals(listOf("rec-1", "rec-2"), rows.map { it.recording })
+		assertEquals(listOf(2, 2), rows.map { it.disc })
+		assertEquals(listOf(1, 2), rows.map { it.position })
 	}
 }

@@ -289,7 +289,7 @@ class CollectionDetailViewModel(
 		}
 
 	/** The box's missing tracks as clip rows, with the keys that follow them from one poll to the next. */
-	val gapClipRows: StateFlow<ClipRows> = combine(gapRecord, gapTracklist, ::gapClipRows)
+	val gapClipRows: StateFlow<ClipRows> = combine(gapRecord, gapTracklist, _gap.map { it?.rgid.orEmpty() }.distinctUntilChanged(), ::gapClipRows)
 		.stateIn(viewModelScope, SharingStarted.Eagerly, ClipRows(emptyList(), emptyList(), ready = false))
 
 	init {

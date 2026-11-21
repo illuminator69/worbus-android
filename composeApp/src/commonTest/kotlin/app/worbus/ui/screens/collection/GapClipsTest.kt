@@ -114,6 +114,41 @@ class GapClipsTest {
 		assertEquals(listOf("", ""), rows.map { it.recording })
 		assertEquals(listOf(0, 0), rows.map { it.disc })
 		assertEquals(135_000L, rows[0].durationMs, "the length still comes by position")
+		// The request is exactly today's: the rows carry their position, but no MBID is there to go beside it.
+		rows.forEach { assertEquals(todaysQuery(it), query(it)) }
+	}
+
+	private fun query(t: ClipTrack) =
+		app.worbus.domain.manager.clipFindParams(t.artist, t.title, t.album, t.durationMs, t.rgid, t.release, t.recording, t.disc, t.position)
+
+	private fun todaysQuery(t: ClipTrack) =
+		listOf("artist" to t.artist, "title" to t.title, "album" to t.album, "durationMs" to (t.durationMs?.toString() ?: ""))
+
+	@Test
+	fun theRowsReleaseGroupIsTheGapsOwnElseThePagesFromTheMirror() {
+		val blank = json.decodeFromString<LbGap>(
+			"""{"id":"g-1","artist":"A","album":"Al","canonicalMbid":"rel-1","total":1,"tracks":[{"position":1,"title":"T","state":"missing","recordingMbid":"rec-1"}]}"""
+		)
+		// A group a library scan made: lb-bot's answer has no rgid, the page's index row has one.
+		assertEquals(listOf("rg-mirror"), gapClipTracks(blank, tracklist, rgid = "rg-mirror").map { it.rgid })
+		assertEquals(listOf(""), gapClipTracks(blank, tracklist).map { it.rgid }, "none anywhere is none")
+		// The gap's own wins.
+		val own = blank.copy(rgid = "rg-gap")
+		assertEquals(listOf("rg-gap"), gapClipTracks(own, tracklist, rgid = "rg-mirror").map { it.rgid })
+		assertEquals(listOf("rg-mirror"), gapClipRows(blank, GapTracklistRead(settled = true), rgid = "rg-mirror").tracks.map { it.rgid })
+	}
+
+	@Test
+	fun theRowsOfTwoReadsDifferingOnlyInIdentityShareTheirKeys() {
+		val before = gap(t(2, "Vordhosbn"), t(3, "Kladfvgbung Micshk"))
+		val after = before.copy(
+			rgid = "rg-9",
+			tracks = before.tracks.mapIndexed { i, tr -> tr.copy(recordingMbid = "rec-$i") }
+		)
+		val a = gapClipRows(before, GapTracklistRead(settled = true, tracks = tracklist))
+		val b = gapClipRows(after, GapTracklistRead(settled = true, tracks = tracklist), rgid = "rg-page")
+		assertEquals(a.keys, b.keys, "`follow` moves rows only when the keys differ")
+		assertTrue(a.tracks != b.tracks, "the tracks themselves do carry the identity")
 	}
 
 	@Test

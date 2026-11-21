@@ -198,6 +198,16 @@ class ClipsTest {
 	}
 
 	@Test
+	fun discAndPositionGoOnlyBesideAnMbid() {
+		// Ruling D-1 (the desktop's): a place is a tiebreak inside an identity, so alone it is not sent.
+		assertEquals(clipFindParams("AFX", "T", "Al", null), clipFindParams("AFX", "T", "Al", null, disc = 2, position = 5))
+		for (mbid in listOf(Triple("rg", "", ""), Triple("", "rel", ""), Triple("", "", "rec"))) {
+			val q = clipFindParams("AFX", "T", "Al", null, mbid.first, mbid.second, mbid.third, disc = 2, position = 5)
+			assertEquals(listOf("disc" to "2", "position" to "5"), q.takeLast(2), "$mbid")
+		}
+	}
+
+	@Test
 	fun aFindSendsEachIdentityFieldOnlyWhenItHasAValue() {
 		val all = clipFindParams("AFX", "T", "Al", 1000L, rgid = "rg", release = "rel", recording = "rec", disc = 2, position = 5)
 		assertEquals(

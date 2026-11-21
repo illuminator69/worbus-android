@@ -143,12 +143,25 @@ class ClipLeavingGuardTest {
 		// Clips by identity: the release is the tracklist's own (it moves with the tracklist, not with the pick), set
 		// wherever the tracklist is, and the find carries all five fields.
 		val vm = text("src/commonMain/kotlin/app/worbus/ui/screens/external/viewmodels/ExternalAlbumViewModel.kt")
-		assertTrue("externalClipTracks(artist, album, rgid, ui.tracklistRelease, ui.tracklist?.tracks.orEmpty())" in vm)
-		assertEquals(3, Regex("""tracklistRelease = """).findAll(vm).count(), "set with the tracklist at its three places")
+		assertTrue("externalClipTracks(artist, album, rgid, ui.shown?.release.orEmpty(), ui.tracklist?.tracks.orEmpty())" in vm)
+		// The tracklist and its release are ONE value, so they cannot be written apart: no field of its own, and
+		// every write is a `shown = ` built from the tracklist's own release (never the pick's).
+		assertTrue("tracklistRelease" !in vm, "no second field for the release")
+		assertTrue("copy(tracklist" !in vm && ", tracklist = " !in vm && "tracklist = tracks" !in vm, "no write of the tracklist alone")
+		assertTrue("val tracklist: LbTracklist? get() = shown?.tracklist" in vm)
+		assertTrue("edition != tracklistFor -> followTracklist(edition)?.let { ShownTracklist(edition, it) }" in vm)
+		assertTrue("copy(shown = tracks?.let { ShownTracklist(releaseMbid, it) })" in vm, "the follower pairs with its own release")
+		assertTrue("copy(shown = tracks?.let { ShownTracklist(editionMbid, it) })" in vm, "a pick pairs with the edition it asked for")
 		val find = albumClips.substringAfter("override suspend fun find(").substringBefore("override suspend fun audio(")
 		for (field in listOf("rgid", "release", "recording", "disc", "position")) {
 			assertTrue("$field = track.$field" in find, "the find sends $field")
 		}
+	}
+
+	@Test
+	fun theGapsBoxRowsTakeThePagesReleaseGroupWhenTheGapAnswerHasNone() {
+		val vm = text("src/commonMain/kotlin/app/worbus/ui/screens/collection/viewmodels/CollectionDetailViewModel.kt")
+		assertTrue("_gap.map { it?.rgid.orEmpty() }.distinctUntilChanged(), ::gapClipRows" in vm, "the mirror's rgid is the fallback")
 	}
 
 	// ---- Fix round 1 of gaps and clips (finding 3): the box's rows and gates are wired, not only declared ---- //
