@@ -4490,6 +4490,25 @@ class LbBotManager(
 			if (rgid.isBlank()) "" else
 				"https://coverartarchive.org/release-group/$rgid/front-$size"
 
+		/**
+		 * The cover URL of a Fresh row, once for every tile that shows one (Home's shelf, the Fresh page,
+		 * Discover's row and stack). `hasCover == false` is no URL at all: no request, the placeholder.
+		 * Otherwise the row's own URL, else the release group's front (an lb-bot from before the field
+		 * sends a blank URL for some rows and the group front is what was always drawn then); null when
+		 * there is nothing to build it from.
+		 */
+		fun freshCoverUrl(r: LbFreshRelease): String? =
+			if (r.hasCover == false) null
+			else r.coverUrl.ifBlank { caaCoverUrl(r.releaseGroupMbid) }.ifBlank { null }
+
+		/**
+		 * The cover URL of a browse tile (Discover's stack and row): `hasCover == false` is none (no request);
+		 * otherwise the row's URL, else the release group's front, else none.
+		 */
+		fun browseCoverUrl(a: LbBrowseAlbum): String? =
+			if (a.hasCover == false) null
+			else a.coverUrl.ifBlank { caaCoverUrl(a.rgid) }.ifBlank { null }
+
 		private const val KIND_ALBUM = "album"
 		private const val KIND_GAP = "gap"
 		private const val POLL_INTERVAL_MS = 5_000L
@@ -5156,7 +5175,13 @@ data class LbFreshRelease(
 	 * predates the rider sends no such field, and the "Artists you play" scope is then not
 	 * offered at all rather than offered empty.
 	 */
-	val artistPlays: Int? = null
+	val artistPlays: Int? = null,
+	/**
+	 * Cover design 2026-11-17: ListenBrainz knows a Cover Art Archive front image for this release
+	 * (lb-bot reads the row's `caa_id`). **Null is not false**: an lb-bot (or a cached body) from before
+	 * the field says nothing, and the cover is asked for as it always was. False: no art, ask for none.
+	 */
+	val hasCover: Boolean? = null
 )
 
 @Serializable
@@ -5452,7 +5477,9 @@ data class LbBrowseAlbum(
 	/** The Archive's front when [rgid] resolved, else Deezer's own cover. */
 	val coverUrl: String = "",
 	val releaseOwned: Boolean = false,
-	val releaseAlbumId: String = ""
+	val releaseAlbumId: String = "",
+	/** A ListenBrainz chart row's `hasCover` carried through [lbChartAlbums]; always null on Deezer's rows. */
+	val hasCover: Boolean? = null
 )
 
 /** One of Deezer's browse genres. `id` is what [LbBotManager.deezerChart] takes. */

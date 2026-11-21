@@ -3,6 +3,7 @@ package app.worbus.ui.screens.home
 import app.worbus.data.database.entities.SavedQueueEntity
 import worbus.composeapp.generated.resources.Res
 import worbus.composeapp.generated.resources.home_index_left
+import app.worbus.domain.manager.LbBotManager
 import app.worbus.domain.manager.LbFreshFeed
 import app.worbus.domain.manager.LbIndexProgress
 import app.worbus.ui.components.common.FillText
@@ -37,7 +38,8 @@ class HomeModelsTest {
 		title: String = "Title $rgid",
 		cover: String = "https://caa/$rgid",
 		date: String = "",
-		type: String = ""
+		type: String = "",
+		hasCover: Boolean? = null
 	) = LbFreshRelease(
 		releaseName = title,
 		artist = "Artist of $rgid",
@@ -49,7 +51,8 @@ class HomeModelsTest {
 		releaseOwned = releaseOwned,
 		releaseAlbumId = albumId,
 		releaseDate = date,
-		type = type
+		type = type,
+		hasCover = hasCover
 	)
 
 	private fun feed(vararg rows: LbFreshRelease) = LbFreshFeed(releases = rows.toList(), total = rows.size)
@@ -147,10 +150,48 @@ class HomeModelsTest {
 	}
 
 	@Test
-	fun aBlankCoverIsNoCover() {
-		val shelf = freshShelf(feed(release("a", cover = ""), release("b")))
-		assertNull(shelf[0].coverUrl)
-		assertEquals("https://caa/b", shelf[1].coverUrl)
+	fun aBlankCoverIsTheGroupFrontAndNoGroupIsNoCover() {
+		// the tile's URL is final now (it was the screen that rebuilt the group front): blank + a release
+		// group = the group's front, as the tile always drew; blank + a library album only = none
+		val shelf = freshShelf(feed(release("a", cover = ""), release("", cover = "", albumId = "al-1"), release("b")))
+		assertEquals(LbBotManager.caaCoverUrl("a"), shelf[0].coverUrl)
+		assertNull(shelf[1].coverUrl)
+		assertEquals("https://caa/b", shelf[2].coverUrl)
+	}
+
+	@Test
+	fun shelfSkipsReleasesWithoutArtInPageOrder() {
+		val shelf = freshShelf(
+			feed(release("a", hasCover = true), release("b", hasCover = false), release("c", hasCover = true), release("d")),
+			limit = 2
+		)
+		assertEquals(listOf("a", "c"), shelf.map { it.rgid })
+	}
+
+	@Test
+	fun shelfKeepsUnknownArt() {
+		// rows from an lb-bot (or a cached body) that predates the field: nothing is dropped
+		val shelf = freshShelf(feed(release("a"), release("b"), release("c")), limit = 2)
+		assertEquals(listOf("a", "b"), shelf.map { it.rgid })
+	}
+
+	@Test
+	fun shelfFallsBackWhenNoReleaseHasArt() {
+		// the Home row never vanishes because no release has art: the page's first rows, as before
+		val shelf = freshShelf(
+			feed(release("a", hasCover = false), release("b", hasCover = false), release("c", hasCover = false)),
+			limit = 2
+		)
+		assertEquals(listOf("a", "b"), shelf.map { it.rgid })
+		// ...and those tiles ask for no cover
+		assertEquals(listOf<String?>(null, null), shelf.map { it.coverUrl })
+	}
+
+	@Test
+	fun shelfReleasesFollowTheSameRule() {
+		// Discover's row and stack read this function, not the tiles
+		val rows = freshShelfReleases(feed(release("a", hasCover = false), release("b", hasCover = true)), limit = 1)
+		assertEquals(listOf("b"), rows.map { it.releaseGroupMbid })
 	}
 
 	@Test

@@ -453,7 +453,7 @@ private fun FreshTile(
 	onArtistClick: (() -> Unit)? = null,
 	modifier: Modifier = Modifier
 ) {
-	val cover = release.coverUrl.ifBlank { LbBotManager.caaCoverUrl(release.releaseGroupMbid) }
+	val cover = LbBotManager.freshCoverUrl(release)
 	val upcoming = FreshViewModel.daysSince(release.releaseDate)?.let { it < 0 } == true
 	// Only the exact release being on disk earns "in library": an owned artist with a brand-new
 	// album is still a download, and saying otherwise would mislabel most of this page.

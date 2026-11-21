@@ -13,6 +13,7 @@ import app.worbus.ui.screens.fresh.viewmodels.freshOrdered
 import androidx.compose.runtime.Immutable
 import androidx.navigation3.runtime.NavKey
 import app.worbus.data.database.entities.SavedQueueEntity
+import app.worbus.domain.manager.LbBotManager
 import app.worbus.domain.manager.LbFreshFeed
 import app.worbus.domain.manager.LbFreshRelease
 import app.worbus.ui.screens.fresh.freshAlbumTarget
@@ -64,7 +65,7 @@ internal fun freshShelf(
 				rgid = it.releaseGroupMbid,
 				title = it.releaseName,
 				artist = it.artist,
-				coverUrl = it.coverUrl.takeIf { url -> url.isNotBlank() },
+				coverUrl = LbBotManager.freshCoverUrl(it),
 				owned = it.releaseOwned,
 				albumId = it.releaseAlbumId.takeIf { id -> id.isNotBlank() },
 				artistMbid = it.artistMbids.firstOrNull()?.takeIf { id -> id.isNotBlank() },
@@ -84,11 +85,15 @@ internal fun freshShelfReleases(
 	filters: FreshFilters = FreshFilters(FreshScope.YOURS, FreshSort.DATE, FreshType.ALL)
 ): List<LbFreshRelease> {
 	val rows = feed?.releases ?: return emptyList()
-	return freshOrdered(rows, filters.scope, filters.sort, filters.type).asSequence()
+	val page = freshOrdered(rows, filters.scope, filters.sort, filters.type).asSequence()
 		.filter { it.releaseGroupMbid.isNotBlank() || it.releaseAlbumId.isNotBlank() }
 		.distinctBy { it.releaseGroupMbid.ifBlank { it.releaseAlbumId } }
-		.take(limit)
 		.toList()
+	// Cover design 2026-11-17: the shelf shows releases that have art, in the page's order and under its
+	// one-per-group rule. Unknown art (`hasCover` null: an older lb-bot or a cached body) counts as art.
+	// When no row has any the shelf is the page's first rows as before, so it never goes empty for that.
+	val withArt = page.filter { it.hasCover != false }
+	return (if (withArt.isEmpty()) page else withArt).take(limit)
 }
 
 /**

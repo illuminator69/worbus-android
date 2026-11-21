@@ -525,7 +525,7 @@ private const val FREQUENT_TAB = "homeFrequent"
  */
 @Composable
 private fun HomeFreshTile(tile: FreshTile, modifier: Modifier, onClick: () -> Unit) {
-	val cover = tile.coverUrl ?: tile.rgid.takeIf { it.isNotBlank() }?.let { LbBotManager.caaCoverUrl(it) }
+	val cover = tile.coverUrl // already final: `LbBotManager.freshCoverUrl` made it (no art: null)
 	ArtGridItem(
 		modifier = modifier,
 		onClick = onClick,

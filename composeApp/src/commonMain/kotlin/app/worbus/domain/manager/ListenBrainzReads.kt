@@ -68,7 +68,9 @@ data class LbListenBrainzChartAlbum(
 	/** By release-group id against lb-bot's index, in any state but missing. */
 	val releaseOwned: Boolean = false,
 	/** The library album, when the index knows it; may be blank on an owned row. */
-	val releaseAlbumId: String = ""
+	val releaseAlbumId: String = "",
+	/** As [LbFreshRelease.hasCover]: ListenBrainz knows art for this release group. Null is not false. */
+	val hasCover: Boolean? = null
 )
 
 @Serializable
@@ -141,9 +143,11 @@ fun lbChartAlbums(chart: LbListenBrainzChart?): List<LbBrowseAlbum> {
 			rgid = it.rgid,
 			title = it.title,
 			artist = it.artist,
-			coverUrl = it.coverUrl.ifBlank { LbBotManager.caaCoverUrl(it.rgid) },
+			// A row ListenBrainz has no art for keeps no URL: the group front would only be asked for and 404.
+			coverUrl = if (it.hasCover == false) "" else it.coverUrl.ifBlank { LbBotManager.caaCoverUrl(it.rgid) },
 			releaseOwned = it.releaseOwned,
-			releaseAlbumId = it.releaseAlbumId
+			releaseAlbumId = it.releaseAlbumId,
+			hasCover = it.hasCover
 		)
 	}
 }

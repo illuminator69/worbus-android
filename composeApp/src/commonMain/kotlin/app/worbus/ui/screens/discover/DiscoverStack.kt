@@ -75,7 +75,7 @@ fun discoverStack(ui: DiscoverUi, limit: Int = 10): List<DiscoverEntry> {
 				subtitle = it.artist,
 				reason = DiscoverReason.Fresh,
 				target = DiscoverTarget.Release(it),
-				art = it.coverUrl.ifBlank { LbBotManager.caaCoverUrl(it.releaseGroupMbid) },
+				art = LbBotManager.freshCoverUrl(it),
 				isArtist = false
 			)
 		}
@@ -105,7 +105,7 @@ fun discoverStack(ui: DiscoverUi, limit: Int = 10): List<DiscoverEntry> {
 				subtitle = it.artist,
 				reason = reason,
 				target = DiscoverTarget.Browse(it),
-				art = it.coverUrl.ifBlank { if (it.rgid.isNotBlank()) LbBotManager.caaCoverUrl(it.rgid) else null },
+				art = LbBotManager.browseCoverUrl(it),
 				isArtist = false
 			)
 		}
