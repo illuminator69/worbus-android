@@ -1514,7 +1514,8 @@ Rules, each with a reason:
   in the bundled font) and grows to the widest label plus an 8 dp gap at a large font (B-532: at font
   scale 2.0 "1-13" wrapped and the widest label touched its title). `GapRowLayout.numberColumnWidth` measures
   the labels as printed (`TextMeasurer`, the label's own `bodySmall`, the density's font scale) and every row
-  takes that one width; at font scale 1.0 it is still exactly 40 / 28 dp (`GapClipsTest`,
+  takes that one width; at font scale 1.0 it is still exactly 40 / 28 dp for "1-13" and "7" (a three-digit
+  label, "123" or "10-112", grows by its gap: about 1 dp) (`GapClipsTest`,
   `GapNumberColumnWiringTest` pins that `MissingTracks` asks for it). The canonical tracklist of `ExternalAlbumScreen` is another shape
   (`LbTrack`) and prints the bare position (its `disc` and `mbid` are read only by a clip find, never printed).
 - **A whole-album download asks a folder for the release's tracks; "Download all M files" is
