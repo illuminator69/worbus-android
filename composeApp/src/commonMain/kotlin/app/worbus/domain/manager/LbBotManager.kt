@@ -5474,7 +5474,7 @@ data class LbBrowseAlbum(
 	val artist: String = "",
 	/** Deezer's own id — the only stable identity an unresolved row has. */
 	val deezerId: String = "",
-	/** The Archive's front when [rgid] resolved, else Deezer's own cover. */
+	/** The Archive's front when [rgid] resolved, else Deezer's own cover; blank for a ListenBrainz chart row without art (`hasCover` false: no request, the placeholder). */
 	val coverUrl: String = "",
 	val releaseOwned: Boolean = false,
 	val releaseAlbumId: String = "",

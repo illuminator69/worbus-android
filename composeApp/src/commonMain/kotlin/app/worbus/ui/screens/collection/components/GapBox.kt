@@ -46,11 +46,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -432,14 +432,30 @@ object GapRowLayout {
 	/** The position column's least width: a bare position, and a disc-position ("2-15") at the default font size. */
 	val NumberMinWidth: Dp = 28.dp
 	val DiscNumberMinWidth: Dp = 40.dp
+	/** Between the widest label and its title (the title column has no start padding of its own). */
+	val NumberGap: Dp = 8.dp
 
 	/**
-	 * The position column's width (B-532): the old room, or the widest label's measured width when the font is
-	 * larger than that room (at font scale 2.0 "1-13" is wider than 40 dp and wrapped to "1-1 / 3"). Every row
-	 * takes the same width, so the titles still line up.
+	 * The position column's width (B-532): the old room, or the widest label plus [NumberGap] when the font is
+	 * larger than that room (at font scale 2.0 "1-13" was wider than 40 dp and wrapped to "1-1 / 3", and the widest
+	 * label sat against its title). Every row takes the same width, so the titles still line up. At the default
+	 * font size the labels plus the gap (a disc-position about 27 + 8, a bare two-digit position about 14 + 8) are
+	 * under the old room, so it is exactly 40 / 28 dp there; only a three-digit bare position outgrows 28.
 	 */
 	fun numberWidth(showDisc: Boolean, widestLabel: Dp): Dp =
-		maxOf(if (showDisc) DiscNumberMinWidth else NumberMinWidth, widestLabel)
+		maxOf(if (showDisc) DiscNumberMinWidth else NumberMinWidth, widestLabel + NumberGap)
+
+	/**
+	 * [numberWidth] for the rows shown: the widest of their labels as [gapPositionLabel] prints them, measured by
+	 * [measurePx] (the label's own text style, in pixels) and turned to dp by [pxToDp] (the current density, font
+	 * scale included). Pure, so a fake measure tests which labels are measured and that the widest wins.
+	 */
+	fun numberColumnWidth(
+		tracks: List<LbGapTrack>,
+		showDisc: Boolean,
+		measurePx: (String) -> Int,
+		pxToDp: (Int) -> Dp
+	): Dp = numberWidth(showDisc, pxToDp(tracks.maxOfOrNull { measurePx(gapPositionLabel(it, showDisc)) } ?: 0))
 }
 
 /** A non-admin's gaps ask (gaps and clips, 2026-11-17, Task A2); `gapAsk` decides [state]. */
@@ -529,8 +545,12 @@ private fun MissingTracks(tracks: List<LbGapTrack>, clips: GapBoxClips?) {
 	val measurer = rememberTextMeasurer()
 	val density = LocalDensity.current
 	val numberWidth = remember(tracks, showDisc, labelStyle, density) {
-		val widestPx = tracks.maxOfOrNull { measurer.measure(gapPositionLabel(it, showDisc), labelStyle, softWrap = false, maxLines = 1).size.width } ?: 0
-		GapRowLayout.numberWidth(showDisc, with(density) { widestPx.toDp() })
+		GapRowLayout.numberColumnWidth(
+			tracks,
+			showDisc,
+			measurePx = { measurer.measure(it, labelStyle, softWrap = false, maxLines = 1).size.width },
+			pxToDp = { with(density) { it.toDp() } }
+		)
 	}
 	val motion = rememberFoldMotion()
 	// The clip control's 48 dp node carries its own room at the end.

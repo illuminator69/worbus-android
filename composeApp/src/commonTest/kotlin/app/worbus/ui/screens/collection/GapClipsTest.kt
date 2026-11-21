@@ -240,13 +240,39 @@ class GapClipsTest {
 
 	@Test
 	fun thePositionColumnFitsItsWidestLabelAtAnyFontSize() {
-		// B-532: at font scale 2.0 "1-13" is wider than the 40 dp it was given and wrapped to "1-1 / 3".
-		// Where the label fits the old room the column is exactly what it was (font scale 1.0 looks as before)...
+		// B-532: at font scale 2.0 "1-13" was wider than the 40 dp it was given and wrapped to "1-1 / 3", and the
+		// widest label sat against its title. The column is the widest label plus an 8 dp gap, never less than before.
+		assertEquals(8.dp, GapRowLayout.NumberGap)
+		// Font scale 1.0: the labels (a disc-position about 27 dp, a bare "13" about 14 dp) plus the gap are under the
+		// old room, so the column is exactly 40 / 28 dp as it was.
 		assertEquals(40.dp, GapRowLayout.numberWidth(showDisc = true, widestLabel = 28.dp))
+		assertEquals(40.dp, GapRowLayout.numberWidth(showDisc = true, widestLabel = 32.dp))
 		assertEquals(28.dp, GapRowLayout.numberWidth(showDisc = false, widestLabel = 14.dp))
-		// ...and it grows to the widest label when the font does.
-		assertEquals(52.dp, GapRowLayout.numberWidth(showDisc = true, widestLabel = 52.dp))
-		assertEquals(36.dp, GapRowLayout.numberWidth(showDisc = false, widestLabel = 36.dp))
+		assertEquals(28.dp, GapRowLayout.numberWidth(showDisc = false, widestLabel = 20.dp))
+		// A larger font grows it, with the gap beside the widest label.
+		assertEquals(60.dp, GapRowLayout.numberWidth(showDisc = true, widestLabel = 52.dp))
+		assertEquals(34.dp, GapRowLayout.numberWidth(showDisc = false, widestLabel = 26.dp))
+	}
+
+	@Test
+	fun theColumnIsSizedFromTheWidestLabelOfTheRowsShown() {
+		// A fake measure: 10 px a character, 1 px = 1 dp. A two-disc gap prints "1-13" and "2-6" and "2-15".
+		fun gapTrack(disc: Int, position: Int) = LbGapTrack(title = "t$position", position = position, disc = disc)
+		val measured = mutableListOf<String>()
+		val measure = { label: String -> measured += label; label.length * 10 }
+		val toDp = { px: Int -> px.dp }
+		val tracks = listOf(gapTrack(1, 13), gapTrack(2, 6), gapTrack(2, 15))
+		// widest is "1-13" / "2-15" (4 chars = 40) + 8 = 48 > the 40 floor; "2-6" is not the one that counts
+		assertEquals(48.dp, GapRowLayout.numberColumnWidth(tracks, true, measure, toDp))
+		assertEquals(listOf("1-13", "2-6", "2-15"), measured, "every label is measured, as printed")
+		// one disc: bare positions, measured as such
+		assertEquals(28.dp, GapRowLayout.numberColumnWidth(listOf(gapTrack(1, 3), gapTrack(1, 13)), false, measure, toDp))
+		// a track whose disc is not known prints its bare position even in a disc gap
+		assertEquals(40.dp, GapRowLayout.numberColumnWidth(listOf(gapTrack(0, 3), gapTrack(2, 1)), true, measure, toDp))
+		// three digits at the default size overflow the 28 dp floor and get their gap
+		assertEquals(38.dp, GapRowLayout.numberColumnWidth(listOf(gapTrack(1, 100)), false, measure, toDp))
+		// nothing to measure: the floor
+		assertEquals(28.dp, GapRowLayout.numberColumnWidth(emptyList(), false, measure, toDp))
 	}
 
 	// ---- the lengths arrive before the controls (desktop review, finding 8's sibling) --------------- //
