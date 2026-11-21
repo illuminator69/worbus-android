@@ -379,4 +379,45 @@ class ClipLogicTest {
 		assertTrue(clipRowsKey(cached) != clipRowsKey(listOf(LbTrack(1, "A"))))
 		assertTrue(clipRowsKey(cached) != clipRowsKey(listOf(LbTrack(2, "A"), LbTrack(1, "B"))))
 	}
+
+	// ---- Clips by identity: the not-owned page's rows carry the album's and the track's identity ---- //
+
+	@Test
+	fun theRowsKeyIgnoresIdentityArrivingLater() {
+		val cached = listOf(LbTrack(position = 1, title = "A"), LbTrack(position = 2, title = "B"))
+		val fresh = listOf(LbTrack(position = 1, title = "A", mbid = "rec-1", disc = 1), LbTrack(position = 2, title = "B", mbid = "rec-2", disc = 1))
+		assertEquals(clipRowsKey(cached), clipRowsKey(fresh))
+	}
+
+	@Test
+	fun theNotOwnedPagesRowsCarryTheReleaseGroupTheShownReleaseAndEachRowsRecording() {
+		val list = listOf(
+			LbTrack(position = 1, title = "A", duration = 200.0, mbid = "rec-1", disc = 1),
+			LbTrack(position = 2, title = "B", duration = 180.0, mbid = "rec-2", disc = 2)
+		)
+		val rows = externalClipTracks("Artist", "Album", rgid = "rg-1", release = "rel-2", tracks = list)
+		assertEquals(
+			listOf(
+				ClipTrack("Artist", "A", "Album", 200_000, rgid = "rg-1", release = "rel-2", recording = "rec-1", disc = 1, position = 1),
+				ClipTrack("Artist", "B", "Album", 180_000, rgid = "rg-1", release = "rel-2", recording = "rec-2", disc = 2, position = 2)
+			),
+			rows
+		)
+	}
+
+	@Test
+	fun anotherEditionsTracklistCarriesThatEditionsRelease() {
+		val deluxe = listOf(LbTrack(position = 1, title = "A", mbid = "rec-1d"), LbTrack(position = 2, title = "Bonus", mbid = "rec-9"))
+		val rows = externalClipTracks("Artist", "Album (Deluxe)", rgid = "rg-1", release = "rel-deluxe", tracks = deluxe)
+		assertEquals(listOf("rel-deluxe", "rel-deluxe"), rows.map { it.release })
+		assertEquals(listOf("rec-1d", "rec-9"), rows.map { it.recording })
+	}
+
+	@Test
+	fun anOlderAnswerWithoutIdentityIsTodaysRow() {
+		val rows = externalClipTracks("Artist", "Album", rgid = "", release = "", tracks = listOf(LbTrack(position = 3, title = "A", duration = 100.0)))
+		assertEquals(listOf(ClipTrack("Artist", "A", "Album", 100_000, position = 3)), rows)
+		assertEquals("", rows[0].recording)
+		assertEquals(0, rows[0].disc)
+	}
 }

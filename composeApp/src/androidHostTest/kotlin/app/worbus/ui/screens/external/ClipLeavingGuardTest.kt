@@ -138,6 +138,19 @@ class ClipLeavingGuardTest {
 		assertTrue("keys.distinctUntilChanged().drop(1).collect { controller.reset() }" in albumClips.substringAfter("fun resetOn("))
 	}
 
+	@Test
+	fun theNotOwnedPagesRowsNameTheReleaseTheShownTracklistIsFromAndTheFindSendsIt() {
+		// Clips by identity: the release is the tracklist's own (it moves with the tracklist, not with the pick), set
+		// wherever the tracklist is, and the find carries all five fields.
+		val vm = text("src/commonMain/kotlin/app/worbus/ui/screens/external/viewmodels/ExternalAlbumViewModel.kt")
+		assertTrue("externalClipTracks(artist, album, rgid, ui.tracklistRelease, ui.tracklist?.tracks.orEmpty())" in vm)
+		assertEquals(3, Regex("""tracklistRelease = """).findAll(vm).count(), "set with the tracklist at its three places")
+		val find = albumClips.substringAfter("override suspend fun find(").substringBefore("override suspend fun audio(")
+		for (field in listOf("rgid", "release", "recording", "disc", "position")) {
+			assertTrue("$field = track.$field" in find, "the find sends $field")
+		}
+	}
+
 	// ---- Fix round 1 of gaps and clips (finding 3): the box's rows and gates are wired, not only declared ---- //
 
 	@Test

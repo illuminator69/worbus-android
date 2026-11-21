@@ -90,7 +90,11 @@ class AlbumClips(
 
 	private val source = object : ClipSource {
 		override suspend fun find(track: ClipTrack) =
-			lbBotManager.clipFind(track.artist, track.title, track.album, track.durationMs)
+			lbBotManager.clipFind(
+				track.artist, track.title, track.album, track.durationMs,
+				rgid = track.rgid, release = track.release, recording = track.recording,
+				disc = track.disc, position = track.position
+			)
 
 		override suspend fun audio(id: String) = lbBotManager.clipAudio(id)
 	}

@@ -2,6 +2,7 @@ package app.worbus.ui.screens.external
 
 import app.worbus.domain.manager.ClipOutcome
 import app.worbus.domain.manager.LbTrack
+import app.worbus.domain.manager.durationMsOf
 
 /*
  * Clips, stage B, Task A2: the album page's clip state and the main player's hand-off, pure
@@ -189,6 +190,25 @@ fun nextClipState(state: ClipState, event: ClipEvent): ClipStep = when (event) {
  * same rows, and must not stop a clip tapped in the first seconds (review finding 7).
  */
 fun clipRowsKey(tracks: List<LbTrack>): List<Pair<Int, String>> = tracks.map { it.position to it.title }
+
+/**
+ * The not-owned page's clip rows from the tracklist it shows: [release] is the release that tracklist was
+ * read from (the picked edition's), [rgid] the page's release group.
+ */
+fun externalClipTracks(artist: String, album: String, rgid: String, release: String, tracks: List<LbTrack>): List<ClipTrack> =
+	tracks.map {
+		ClipTrack(
+			artist = artist,
+			title = it.title,
+			album = album,
+			durationMs = durationMsOf(it.duration),
+			rgid = rgid,
+			release = release,
+			recording = it.mbid,
+			disc = it.disc,
+			position = it.position
+		)
+	}
 
 /**
  * Ruling 15 (the desktop's Q1): the clip gives the music back only to the player it paused, as it left

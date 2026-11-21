@@ -24,6 +24,8 @@ fun gapClipKeys(gap: LbGap): List<String> = gapTracksToFetch(gap).map(::gapClipK
  * The box's missing tracks as clip finds ask for them. The artist is the track's, else the album's; the
  * album is the gap's. The length comes from the release the gap is measured against ([LbGap.canonicalMbid]'s
  * tracklist): by position, and by title where the disc makes the position ambiguous; none when nothing fits.
+ * The identity (release group, release, the row's recording, disc and position) is what lb-bot's gap answer
+ * gives, "" and 0 where it gives none.
  */
 fun gapClipTracks(gap: LbGap, tracklist: List<LbTrack>): List<ClipTrack> {
 	// B-071: a multi-disc gap's positions start again on every disc; lb-bot's tracklist has no disc.
@@ -34,7 +36,13 @@ fun gapClipTracks(gap: LbGap, tracklist: List<LbTrack>): List<ClipTrack> {
 			artist = track.artist.ifBlank { gap.artist },
 			title = track.title,
 			album = gap.album,
-			durationMs = durationMsOf(match?.duration)
+			durationMs = durationMsOf(match?.duration),
+			// Clips by identity: the gap's release group and the release it is measured against, and the row's own.
+			rgid = gap.rgid,
+			release = gap.canonicalMbid,
+			recording = track.recordingMbid,
+			disc = track.disc,
+			position = track.position
 		)
 	}
 }

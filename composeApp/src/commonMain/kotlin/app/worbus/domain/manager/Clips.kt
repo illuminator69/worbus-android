@@ -103,6 +103,33 @@ fun clipRoutesAnnounced(routes: List<String>, proxyOff: Boolean): Boolean =
 fun durationMsOf(seconds: Double?): Long? =
 	seconds?.takeIf { it.isFinite() && it > 0 }?.let { (it * 1000).roundToLong() }
 
+/**
+ * The query of a clip find (`GET /lb/clip`). Today's four are always sent (`durationMs` empty when the length
+ * is not known); each identity field is added only when it has a value (a non-blank MBID, a positive disc or
+ * position), so a find with none is exactly the request an older app made.
+ */
+fun clipFindParams(
+	artist: String,
+	title: String,
+	album: String,
+	durationMs: Long?,
+	rgid: String = "",
+	release: String = "",
+	recording: String = "",
+	disc: Int = 0,
+	position: Int = 0
+): List<Pair<String, String>> = buildList {
+	add("artist" to artist)
+	add("title" to title)
+	add("album" to album)
+	add("durationMs" to (durationMs?.toString() ?: ""))
+	if (rgid.isNotBlank()) add("rgid" to rgid)
+	if (release.isNotBlank()) add("release" to release)
+	if (recording.isNotBlank()) add("recording" to recording)
+	if (disc > 0) add("disc" to disc.toString())
+	if (position > 0) add("position" to position.toString())
+}
+
 /** How a clip's body read ended: whole, broken off by an error, or stalled until the timeout. */
 enum class ClipBodyEnd { COMPLETE, BROKE_OFF, STALLED }
 

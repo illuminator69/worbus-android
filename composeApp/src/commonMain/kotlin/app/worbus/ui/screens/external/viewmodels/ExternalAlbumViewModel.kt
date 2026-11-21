@@ -4,10 +4,9 @@ import androidx.lifecycle.ViewModel
 import app.worbus.domain.manager.HubManager
 import app.worbus.domain.manager.clipOffered
 import app.worbus.ui.screens.clips.AlbumClips
-import app.worbus.domain.manager.durationMsOf
 import app.worbus.shared.ClipPlayer
 import app.worbus.ui.screens.external.ClipState
-import app.worbus.ui.screens.external.ClipTrack
+import app.worbus.ui.screens.external.externalClipTracks
 import app.worbus.ui.screens.external.clipRowsKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -126,6 +125,12 @@ data class ExternalAlbumUi(
 	val loading: Boolean = true,
 	val detail: LbReleaseDetail? = null,
 	val tracklist: LbTracklist? = null,
+	/**
+	 * The release [tracklist] was read from (the picked edition's), "" with none: a clip find names it as
+	 * `release`. It moves with the tracklist, not with the pick, so while another edition's tracklist is on
+	 * its way the rows still name the release they are from.
+	 */
+	val tracklistRelease: String = "",
 	/** The index row for this release-group, once lb-bot has one. Null while the
 	 *  artist has never been scanned, or while the single-release add is in flight. */
 	val indexed: LbRelease? = null,
@@ -342,9 +347,7 @@ class ExternalAlbumViewModel(
 				val artist = ui.detail?.artist.orEmpty().ifBlank { artistName }
 				val album = ui.detail?.releases?.getOrNull(ui.request.variantIndex)?.title?.ifBlank { null }
 					?: ui.detail?.title.orEmpty()
-				clips.tracks = ui.tracklist?.tracks.orEmpty().map { track ->
-					ClipTrack(artist = artist, title = track.title, album = album, durationMs = durationMsOf(track.duration))
-				}
+				clips.tracks = externalClipTracks(artist, album, rgid, ui.tracklistRelease, ui.tracklist?.tracks.orEmpty())
 			}
 		}
 		// Another edition's track list: row n is another track now (the desktop's Q2). Keyed on position
@@ -454,7 +457,12 @@ class ExternalAlbumViewModel(
 					edition != tracklistFor -> followTracklist(edition)
 					else -> _state.value.tracklist
 				}
-				_state.value = _state.value.copy(loading = false, detail = detail, tracklist = tracks)
+				_state.value = _state.value.copy(
+					loading = false,
+					detail = detail,
+					tracklist = tracks,
+					tracklistRelease = if (tracks == null) "" else tracklistFor
+				)
 				// Once: both only need the artist and the rgid, which a revalidated detail
 				// does not change — and the index-row add must not be pressed twice.
 				if (!resolved) {
@@ -583,7 +591,7 @@ class ExternalAlbumViewModel(
 		tracklistJob = viewModelScope.launch {
 			lbBotManager.tracklist(releaseMbid).collect { tracks ->
 				if (!first.complete(tracks)) {
-					_state.value = _state.value.copy(tracklist = tracks)
+					_state.value = _state.value.copy(tracklist = tracks, tracklistRelease = releaseMbid)
 				}
 			}
 			first.complete(null)
@@ -644,7 +652,7 @@ class ExternalAlbumViewModel(
 		viewModelScope.launch {
 			val tracks = followTracklist(editionMbid)
 			if (_state.value.request.editionMbid == editionMbid) {
-				_state.value = _state.value.copy(tracklist = tracks)
+				_state.value = _state.value.copy(tracklist = tracks, tracklistRelease = editionMbid)
 			}
 		}
 	}

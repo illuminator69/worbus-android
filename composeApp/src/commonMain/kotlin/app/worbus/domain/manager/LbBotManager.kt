@@ -1445,13 +1445,26 @@ class LbBotManager(
 
 	/**
 	 * `GET /lb/clip`: is there a clip of this track. [durationMs] is the track's MusicBrainz length, so
-	 * lb-bot can turn down a live or edited version; null sends none. A 404 is [LbError.RouteUnknown],
-	 * a 400 [LbError.Rejected], a 502 [LbError.Busy]: read by [clipFindOutcome].
+	 * lb-bot can turn down a live or edited version; null sends none. The identity ([rgid], [release],
+	 * [recording], [disc], [position]) says which album and which recording it is, so lb-bot can find the
+	 * clip by identity instead of by names; each goes only when it has a value ([clipFindParams]), and an
+	 * lb-bot or a hub from before ignores them. A 404 is [LbError.RouteUnknown], a 400 [LbError.Rejected],
+	 * a 502 [LbError.Busy]: read by [clipFindOutcome].
 	 */
-	suspend fun clipFind(artist: String, title: String, album: String, durationMs: Long?): LbResult<LbClip> =
+	suspend fun clipFind(
+		artist: String,
+		title: String,
+		album: String,
+		durationMs: Long?,
+		rgid: String = "",
+		release: String = "",
+		recording: String = "",
+		disc: Int = 0,
+		position: Int = 0
+	): LbResult<LbClip> =
 		getJson(
 			"/lb/clip",
-			listOf("artist" to artist, "title" to title, "album" to album, "durationMs" to (durationMs?.toString() ?: "")),
+			clipFindParams(artist, title, album, durationMs, rgid, release, recording, disc, position),
 			timeoutMs = CLIP_TIMEOUT_MS
 		)
 
@@ -5672,7 +5685,14 @@ data class LbTrack(
 	val present: Boolean = false,
 	/** The track's length on MusicBrainz, in seconds; null when it gives none. A clip find sends it as
 	 *  `durationMs` ([durationMsOf]), so lb-bot can turn down a live or edited version. */
-	val duration: Double? = null
+	val duration: Double? = null,
+	/**
+	 * The track's recording on MusicBrainz (lb-bot's `mbid`); "" from an lb-bot or a cached body from before.
+	 * A clip find sends it as `recording` (clips by identity).
+	 */
+	val mbid: String = "",
+	/** The disc [position] counts on; 0 is "not known". A clip find's tiebreak. */
+	val disc: Int = 0
 )
 
 /**
@@ -5971,7 +5991,9 @@ data class LbGapTrack(
 	val title: String = "",
 	val artist: String = "",
 	val state: String = "missing",
-	val downloadError: String = ""
+	val downloadError: String = "",
+	/** The track's recording on MusicBrainz; "" from an lb-bot that does not send it (clips by identity). */
+	val recordingMbid: String = ""
 )
 
 @Serializable

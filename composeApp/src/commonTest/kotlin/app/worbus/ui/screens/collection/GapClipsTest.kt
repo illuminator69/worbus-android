@@ -49,8 +49,9 @@ class GapClipsTest {
 	fun theAlbumIsTheGapsAndTheArtistTheTracksElseTheAlbums() {
 		val g = gap(t(2, "Vordhosbn", artist = "AFX"), t(3, "Kladfvgbung Micshk"))
 		val rows = gapClipTracks(g, tracklist)
-		assertEquals(ClipTrack(artist = "AFX", title = "Vordhosbn", album = "Drukqs", durationMs = 281_400), rows[0])
-		assertEquals(ClipTrack(artist = "Aphex Twin", title = "Kladfvgbung Micshk", album = "Drukqs", durationMs = 108_000), rows[1])
+		// Re-pointed (clips by identity): every row also names the gap's release ("rel-1", its canonicalMbid) now.
+		assertEquals(ClipTrack(artist = "AFX", title = "Vordhosbn", album = "Drukqs", durationMs = 281_400, release = "rel-1", position = 2), rows[0])
+		assertEquals(ClipTrack(artist = "Aphex Twin", title = "Kladfvgbung Micshk", album = "Drukqs", durationMs = 108_000, release = "rel-1", position = 3), rows[1])
 	}
 
 	@Test
@@ -78,6 +79,48 @@ class GapClipsTest {
 		)
 		val g = gap(t(2, "Alpha", disc = 1), t(1, "Beta", disc = 2), t(2, "Intro", disc = 2), t(3, "Gamma", disc = 2))
 		assertEquals(listOf(200_000L, 300_000L, 90_000L, null), gapClipTracks(g, list).map { it.durationMs })
+	}
+
+	// ---- clips by identity: the five fields -------------------------------------------------------- //
+
+	private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
+	@Test
+	fun aGapAnswerWithIdentityGivesEachRowItsFiveFields() {
+		val g = json.decodeFromString<LbGap>(
+			"""{"id":"g-1","artist":"Aphex Twin","album":"Drukqs","rgid":"rg-9","canonicalMbid":"rel-1","total":3,"tracks":[
+			{"position":1,"disc":1,"title":"Jynweythek","state":"present","recordingMbid":"rec-1"},
+			{"position":2,"disc":1,"title":"Vordhosbn","state":"missing","recordingMbid":"rec-2"},
+			{"position":1,"disc":2,"title":"Kladfvgbung Micshk","state":"missing","recordingMbid":"rec-3"}]}"""
+		)
+		val rows = gapClipTracks(g, tracklist)
+		assertEquals(listOf("rec-2", "rec-3"), rows.map { it.recording })
+		assertEquals(listOf("rg-9", "rg-9"), rows.map { it.rgid })
+		assertEquals(listOf("rel-1", "rel-1"), rows.map { it.release })
+		assertEquals(listOf(1, 2), rows.map { it.disc })
+		assertEquals(listOf(2, 1), rows.map { it.position })
+	}
+
+	@Test
+	fun aGapAnswerWithoutIdentityGivesTodaysRows() {
+		// An lb-bot from before: no rgid, no canonicalMbid, no recordingMbid, no disc on a row.
+		val g = json.decodeFromString<LbGap>(
+			"""{"id":"g-1","artist":"Aphex Twin","album":"Drukqs","total":2,"tracks":[
+			{"position":1,"title":"Jynweythek","state":"missing"},{"position":2,"title":"Vordhosbn","state":"missing"}]}"""
+		)
+		val rows = gapClipTracks(g, tracklist)
+		assertEquals(listOf("", ""), rows.map { it.rgid })
+		assertEquals(listOf("", ""), rows.map { it.release })
+		assertEquals(listOf("", ""), rows.map { it.recording })
+		assertEquals(listOf(0, 0), rows.map { it.disc })
+		assertEquals(135_000L, rows[0].durationMs, "the length still comes by position")
+	}
+
+	@Test
+	fun identityArrivingLaterDoesNotMoveTheKeys() {
+		val before = gap(t(2, "Vordhosbn"))
+		val after = before.copy(rgid = "rg-9", tracks = before.tracks.map { it.copy(recordingMbid = "rec-2") })
+		assertEquals(gapClipKeys(before), gapClipKeys(after), "a row's key is disc, position and title only")
 	}
 
 	// ---- the keys ------------------------------------------------------------------------------------ //

@@ -177,6 +177,42 @@ class ClipControllerTest {
 		assertEquals(1, main.resumes)
 	}
 
+	// ---- Clips by identity: the identity is not part of what a row is ------------------------------------ //
+
+	@Test
+	fun theSameRowsArrivingAgainWithTheirIdentityKeepAPlayingClipAndAskNothingMore() {
+		playRow(0, "A", "dz:1")
+		player.emitted.tryEmit(ClipPlayerEvent.Started(1))
+		val stops = player.stops
+		val asked = source.finds.size
+		// The tracklist revalidates a moment later and the rows now carry their recording and release.
+		controller.tracks = listOf("A", "B", "C", "D").mapIndexed { i, t ->
+			ClipTrack("Artist", t, "Album", 200_000, rgid = "rg-1", release = "rel-1", recording = "rec-$i", disc = 1, position = i + 1)
+		}
+		assertEquals(ClipPhase.PLAYING, controller.state.value.phase)
+		assertEquals(stops, player.stops, "the playing clip is not touched")
+		assertEquals(asked, source.finds.size, "no find is asked again")
+		assertEquals(0, main.resumes)
+	}
+
+	@Test
+	fun aFindAskedAfterTheIdentityArrivedCarriesIt() {
+		val seen = mutableListOf<ClipTrack>()
+		val recording = object : ClipSource {
+			override suspend fun find(track: ClipTrack): LbResult<LbClip> {
+				seen += track
+				return LbResult.Ok(LbClip(found = false))
+			}
+			override suspend fun audio(id: String) = source.audio(id)
+		}
+		val c = ClipController(scope, player, main, recording, onNoClipsHere = {}, now = { clock })
+		c.tracks = listOf(ClipTrack("Artist", "A", "Album", 200_000))
+		c.tracks = listOf(ClipTrack("Artist", "A", "Album", 200_000, rgid = "rg-1", release = "rel-1", recording = "rec-0", disc = 1, position = 1))
+		c.tap(0)
+		assertEquals("rec-0", seen.single().recording)
+		assertEquals("rg-1", seen.single().rgid)
+	}
+
 	@Test
 	fun theMainPlayerStartingStopsTheClipAndResumesNothing() {
 		playRow(0, "A", "dz:1")

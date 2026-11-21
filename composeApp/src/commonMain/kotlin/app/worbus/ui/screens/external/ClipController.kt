@@ -18,8 +18,24 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** One row's track as a clip find asks for it. */
-data class ClipTrack(val artist: String, val title: String, val album: String, val durationMs: Long?)
+/**
+ * One row's track as a clip find asks for it. The last five say which album and which recording it is, so
+ * lb-bot can find the clip by identity instead of by names (clips by identity, 2026-11-21): the release
+ * group, the release whose tracklist the row is from, the track's recording, and its disc and position as
+ * a tiebreak. "" and 0 are "not known" (an lb-bot or a tracklist from before); a find sends only what is
+ * known, and none of them is part of what a row *is* (the page's reset keys and the gaps box's keys).
+ */
+data class ClipTrack(
+	val artist: String,
+	val title: String,
+	val album: String,
+	val durationMs: Long?,
+	val rgid: String = "",
+	val release: String = "",
+	val recording: String = "",
+	val disc: Int = 0,
+	val position: Int = 0
+)
 
 /** The two clip routes (`LbBotManager.clipFind` / `clipAudio`), as the controller asks them. */
 interface ClipSource {

@@ -179,4 +179,35 @@ class ClipsTest {
 			assertEquals(ClipOutcome.PLAY, clipOutcome(found, clipAudioOf(ClipBody.WHOLE, ByteArray(3) { 1 }, type)), "'$type'")
 		}
 	}
+
+	// ---- Clips by identity: what the find sends ------------------------------------------------ //
+
+	@Test
+	fun aFindWithNoIdentityIsExactlyTodaysRequest() {
+		assertEquals(
+			listOf("artist" to "AFX", "title" to "T", "album" to "Al", "durationMs" to "281400"),
+			clipFindParams("AFX", "T", "Al", 281_400L)
+		)
+		assertEquals(
+			listOf("artist" to "AFX", "title" to "T", "album" to "Al", "durationMs" to ""),
+			clipFindParams("AFX", "T", "Al", null)
+		)
+		// Blank and zero are "no value": nothing is added.
+		assertEquals(clipFindParams("AFX", "T", "Al", null), clipFindParams("AFX", "T", "Al", null, rgid = "", release = "", recording = "", disc = 0, position = 0))
+		assertEquals(clipFindParams("AFX", "T", "Al", null), clipFindParams("AFX", "T", "Al", null, disc = -1, position = -3))
+	}
+
+	@Test
+	fun aFindSendsEachIdentityFieldOnlyWhenItHasAValue() {
+		val all = clipFindParams("AFX", "T", "Al", 1000L, rgid = "rg", release = "rel", recording = "rec", disc = 2, position = 5)
+		assertEquals(
+			listOf(
+				"artist" to "AFX", "title" to "T", "album" to "Al", "durationMs" to "1000",
+				"rgid" to "rg", "release" to "rel", "recording" to "rec", "disc" to "2", "position" to "5"
+			),
+			all
+		)
+		val some = clipFindParams("AFX", "T", "Al", null, rgid = "rg", recording = "rec", position = 5)
+		assertEquals(listOf("rgid" to "rg", "recording" to "rec", "position" to "5"), some.drop(4))
+	}
 }
