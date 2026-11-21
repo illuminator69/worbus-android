@@ -238,6 +238,17 @@ class GapClipsTest {
 		assertEquals(2, GapRowLayout.TITLE_MAX_LINES)
 	}
 
+	@Test
+	fun thePositionColumnFitsItsWidestLabelAtAnyFontSize() {
+		// B-532: at font scale 2.0 "1-13" is wider than the 40 dp it was given and wrapped to "1-1 / 3".
+		// Where the label fits the old room the column is exactly what it was (font scale 1.0 looks as before)...
+		assertEquals(40.dp, GapRowLayout.numberWidth(showDisc = true, widestLabel = 28.dp))
+		assertEquals(28.dp, GapRowLayout.numberWidth(showDisc = false, widestLabel = 14.dp))
+		// ...and it grows to the widest label when the font does.
+		assertEquals(52.dp, GapRowLayout.numberWidth(showDisc = true, widestLabel = 52.dp))
+		assertEquals(36.dp, GapRowLayout.numberWidth(showDisc = false, widestLabel = 36.dp))
+	}
+
 	// ---- the lengths arrive before the controls (desktop review, finding 8's sibling) --------------- //
 
 	@Test

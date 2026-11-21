@@ -47,6 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -426,6 +428,18 @@ object GapRowLayout {
 	val VerticalPadding: Dp = 10.dp
 	/** A long title takes a second line, then ends in an ellipsis. */
 	const val TITLE_MAX_LINES: Int = 2
+
+	/** The position column's least width: a bare position, and a disc-position ("2-15") at the default font size. */
+	val NumberMinWidth: Dp = 28.dp
+	val DiscNumberMinWidth: Dp = 40.dp
+
+	/**
+	 * The position column's width (B-532): the old room, or the widest label's measured width when the font is
+	 * larger than that room (at font scale 2.0 "1-13" is wider than 40 dp and wrapped to "1-1 / 3"). Every row
+	 * takes the same width, so the titles still line up.
+	 */
+	fun numberWidth(showDisc: Boolean, widestLabel: Dp): Dp =
+		maxOf(if (showDisc) DiscNumberMinWidth else NumberMinWidth, widestLabel)
 }
 
 /** A non-admin's gaps ask (gaps and clips, 2026-11-17, Task A2); `gapAsk` decides [state]. */
@@ -510,7 +524,14 @@ class GapBoxClips(
 private fun MissingTracks(tracks: List<LbGapTrack>, clips: GapBoxClips?) {
 	// B-071: a multi-disc gap numbers its rows "2-1", because the positions alone repeat.
 	val showDisc = gapShowsDisc(tracks)
-	val numberWidth = if (showDisc) 40.dp else 28.dp
+	// B-532: sized from the widest label at the current font scale, measured with the label's own style.
+	val labelStyle = MaterialTheme.typography.bodySmall
+	val measurer = rememberTextMeasurer()
+	val density = LocalDensity.current
+	val numberWidth = remember(tracks, showDisc, labelStyle, density) {
+		val widestPx = tracks.maxOfOrNull { measurer.measure(gapPositionLabel(it, showDisc), labelStyle, softWrap = false, maxLines = 1).size.width } ?: 0
+		GapRowLayout.numberWidth(showDisc, with(density) { widestPx.toDp() })
+	}
 	val motion = rememberFoldMotion()
 	// The clip control's 48 dp node carries its own room at the end.
 	Column(Modifier.padding(start = 16.dp, end = if (clips != null) 4.dp else 16.dp, top = 4.dp, bottom = 4.dp)) {
@@ -524,8 +545,10 @@ private fun MissingTracks(tracks: List<LbGapTrack>, clips: GapBoxClips?) {
 			) {
 				Text(
 					gapPositionLabel(track, showDisc),
-					style = MaterialTheme.typography.bodySmall,
+					style = labelStyle,
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					softWrap = false,
+					maxLines = 1,
 					modifier = Modifier.width(numberWidth)
 				)
 				Column(Modifier.weight(1f).padding(vertical = GapRowLayout.VerticalPadding)) {
