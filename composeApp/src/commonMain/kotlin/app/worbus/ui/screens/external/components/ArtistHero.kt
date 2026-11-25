@@ -27,10 +27,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalDensity
 import app.worbus.ui.screens.artist.components.HERO_NAME_ROW_MIN_DP
-import app.worbus.ui.screens.artist.components.heroBudget
-import app.worbus.ui.screens.artist.components.lineDp
+import app.worbus.ui.screens.artist.components.heroTextScroll
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -62,27 +60,16 @@ fun ArtistHero(
 	innerPadding: PaddingValues,
 	scrolled: Boolean,
 	modifier: Modifier = Modifier,
-	/** Follow an artist (I-007): the Follow control under the name (`FollowChip`), or none. */
+	/** Follow an artist (I-007): the Follow control at the end of the name's row (`FollowChip`, Ruling 20), or none. */
 	follow: (@Composable () -> Unit)? = null
 ) {
 	val layoutDirection = LocalLayoutDirection.current
-	val density = LocalDensity.current
 	val progress by animateFloatAsState(if (scrolled) 0f else 1f)
 	val page = MaterialTheme.colorScheme.surface
 	val nameStyle = MaterialTheme.typography.displaySmall
-	val pillStyle = MaterialTheme.typography.labelMedium
 	BoxWithConstraints(modifier.fillMaxWidth()) {
-		// Review I1: the pill goes before the text outgrows the hero (landscape at a large font).
-		val budget = with(density) {
-			heroBudget(
-				spaceDp = 400f / (maxWidth / 300.dp),
-				lineDp = 0f,
-				nameDp = lineDp(nameStyle),
-				pillDp = lineDp(pillStyle) + PILL_PADDING_DP,
-				teaser = false,
-				more = false
-			)
-		}
+		// Ruling 19: the status pill is never dropped; what does not fit scrolls inside the hero (heroTextScroll).
+		val textSpace = 400.dp / (maxWidth / 300.dp)
 		Box(
 			Modifier
 				.fillMaxWidth()
@@ -119,15 +106,14 @@ fun ArtistHero(
 					.align(Alignment.BottomStart)
 					.padding(horizontal = 20.dp)
 					.padding(start = innerPadding.calculateStartPadding(layoutDirection))
-					.padding(end = innerPadding.calculateEndPadding(layoutDirection)),
+					.padding(end = innerPadding.calculateEndPadding(layoutDirection))
+					.heroTextScroll(textSpace),
 				verticalArrangement = Arrangement.spacedBy(8.dp)
 			) {
-				if (budget.pill) {
-					StatePill(
-						if (scanning) Pill(FillText.Res(Res.string.artist_scanning), PillTone.RUN)
-						else Pill(FillText.Res(Res.string.title_missing_album), PillTone.MUTE)
-					)
-				}
+				StatePill(
+					if (scanning) Pill(FillText.Res(Res.string.artist_scanning), PillTone.RUN)
+					else Pill(FillText.Res(Res.string.title_missing_album), PillTone.MUTE)
+				)
 				// The name's row: the Follow control at its end, the row's height held (review I1).
 				Row(
 					modifier = Modifier.fillMaxWidth().heightIn(min = HERO_NAME_ROW_MIN_DP.dp),
@@ -152,6 +138,3 @@ fun ArtistHero(
 		}
 	}
 }
-
-/** StatePill's vertical padding, 4 dp above and below its label. */
-private const val PILL_PADDING_DP = 8f

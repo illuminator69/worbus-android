@@ -33,6 +33,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.LinkAnnotation
@@ -70,7 +73,7 @@ fun ArtistDetailScreenHeading(
 	/** Opens the full About section. Null when there is nothing more to show, in
 	 *  which case the teaser falls back to the Last.fm link as the only route out. */
 	onAboutClick: (() -> Unit)? = null,
-	/** Follow an artist (I-007): the Follow control under the name (`FollowChip`), or none. */
+	/** Follow an artist (I-007): the Follow control at the end of the name's row (`FollowChip`, Ruling 20), or none. */
 	follow: (@Composable () -> Unit)? = null
 ) {
 	val layoutDirection = LocalLayoutDirection.current
@@ -84,7 +87,6 @@ fun ArtistDetailScreenHeading(
 		// Review I1: the text must fit under the top bar whatever the width and the font scale.
 		val heroSpace = artistHeroHeight(maxWidth, innerPadding) - innerPadding.calculateTopPadding()
 		val teaser = subtitle?.let { teaserText(it, ARTIST_TEASER_LIMIT) }
-		val hasMore = teaser?.endsWith("\u2026") == true && (onAboutClick != null || lastfm != null)
 		val budget = with(density) {
 			heroBudget(
 				spaceDp = heroSpace.value,
@@ -92,7 +94,8 @@ fun ArtistDetailScreenHeading(
 				nameDp = lineDp(nameStyle),
 				pillDp = 0f,
 				teaser = teaser != null,
-				more = hasMore
+				truncated = teaser?.endsWith("\u2026") == true,
+				about = onAboutClick != null || lastfm != null
 			)
 		}
 		Box(
@@ -125,17 +128,19 @@ fun ArtistDetailScreenHeading(
 					.align(Alignment.BottomStart)
 					.padding(horizontal = 20.dp)
 					.padding(start = innerPadding.calculateStartPadding(layoutDirection))
-					.padding(end = innerPadding.calculateEndPadding(layoutDirection)),
+					.padding(end = innerPadding.calculateEndPadding(layoutDirection))
+					.heroTextScroll(heroSpace),
 				verticalArrangement = Arrangement.spacedBy(8.dp)
 			) {
-				teaser?.takeIf { budget.teaserLines > 0 }?.let { teaser ->
+				teaser?.takeIf { budget.teaserLines > 0 || budget.more }?.let { teaser ->
 					// HTML is stripped and the cut lands on a word boundary. Both matter:
 					// the old `take(200)` rendered a *short* Last.fm bio as the literal
 					// `<a href="https://www.last.fm/...">` markup, because nothing here
 					// ever stripped it, and cut a long one mid-word.
 					val truncated = budget.more
 					Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-						Text(
+						// Ruling 18: with no line left the More link stands alone.
+						if (budget.teaserLines > 0) Text(
 							text = teaser,
 							style = MaterialTheme.typography.bodySmall,
 							color = onAmbientColor(ambientColor, MaterialTheme.colorScheme),
@@ -207,17 +212,21 @@ fun ArtistDetailScreenHeading(
 }
 
 /**
- * What the artist heroes' text may hold (follow an artist, review I1). Both heroes are a fixed height with their
- * text anchored at the bottom, so nothing may push the name up under the top bar: the name's row (the name, and the
- * Follow control at its end) is always at least [HERO_NAME_ROW_MIN_DP] tall, so the control coming, going or
- * changing never moves the name; the teaser gives up lines (and, cut short, its "More" goes with it, so a teaser
- * never ends without the way to the rest), and the not-owned page's pill goes, before the text outgrows the hero.
+ * What the artist heroes' text may hold (follow an artist, review I1, controller rulings 18 and 19). Both heroes are
+ * a fixed height with their text anchored at the bottom. The name's row (the name, and the Follow control at its end)
+ * is always at least [HERO_NAME_ROW_MIN_DP] tall, so the control coming, going or changing never moves the name. The
+ * teaser gives up lines first. Its "More", the only way to the About sheet, is kept whenever there is a bio and a
+ * sheet to open (Ruling 18): a teaser cut short keeps it, and with no line left it stands alone. The not-owned page's
+ * status pill is never dropped (Ruling 19). What still does not fit is [fits] false, and the hero's text then scrolls
+ * inside the hero (`heroTextScroll`), never under the top bar.
  */
-data class HeroBudget(val teaserLines: Int, val more: Boolean, val pill: Boolean) {
+data class HeroBudget(val teaserLines: Int, val more: Boolean, val pill: Boolean, val fits: Boolean = true) {
 	/** The text's height (dp) for these choices: the name's row, the teaser block and the pill, 8 dp apart. */
 	fun heightDp(lineDp: Float, nameRowDp: Float, pillDp: Float): Float {
+		var block = teaserLines * lineDp
+		if (more) block += (if (teaserLines > 0) HERO_MORE_GAP_DP else 0f) + lineDp
 		var h = nameRowDp
-		if (teaserLines > 0) h += HERO_GAP_DP + teaserLines * lineDp + if (more) HERO_MORE_GAP_DP + lineDp else 0f
+		if (block > 0f) h += HERO_GAP_DP + block
 		if (pill) h += HERO_GAP_DP + pillDp
 		return h
 	}
@@ -230,19 +239,41 @@ private const val HERO_MORE_GAP_DP = 2f
 private const val HERO_TEASER_LINES = 3
 
 /**
- * The most the hero's [spaceDp] (its height under the top bar) holds: [teaser] lines of [lineDp] with "More" when
- * [more], or a pill of [pillDp] (0: none), under a name of [nameDp]. Never more than three teaser lines.
+ * The most the hero's [spaceDp] (its height under the top bar) holds, under a name of [nameDp]: up to three [teaser]
+ * lines of [lineDp], "More" when there is an About sheet ([about]) and the teaser is cut ([truncated] at its 220
+ * characters, or by fewer lines here), and the pill of [pillDp] (0: none) always.
  */
-fun heroBudget(spaceDp: Float, lineDp: Float, nameDp: Float, pillDp: Float, teaser: Boolean, more: Boolean): HeroBudget {
+fun heroBudget(
+	spaceDp: Float,
+	lineDp: Float,
+	nameDp: Float,
+	pillDp: Float,
+	teaser: Boolean,
+	truncated: Boolean,
+	about: Boolean
+): HeroBudget {
 	val nameRow = maxOf(nameDp, HERO_NAME_ROW_MIN_DP)
-	val lines = if (!teaser) 0 else (HERO_TEASER_LINES downTo 1).firstOrNull { n ->
-		HeroBudget(n, more, pill = false).heightDp(lineDp, nameRow, 0f) <= spaceDp
-	} ?: 0
-	val shownMore = more && lines > 0
-	val pill = pillDp > 0f && HeroBudget(lines, shownMore, pill = true).heightDp(lineDp, nameRow, pillDp) <= spaceDp
-	return HeroBudget(lines, shownMore, pill)
+	val pill = pillDp > 0f
+	val counts = if (teaser) (HERO_TEASER_LINES downTo 0) else (0..0)
+	var last = HeroBudget(0, more = false, pill = pill)
+	for (n in counts) {
+		val more = teaser && about && (truncated || n < HERO_TEASER_LINES)
+		val budget = HeroBudget(n, more, pill)
+		if (budget.heightDp(lineDp, nameRow, pillDp) <= spaceDp) return budget
+		last = budget
+	}
+	return last.copy(fits = false)
 }
 
 /** A style's line height in dp at this density and font scale (its size × 1.2 when it names none). */
 internal fun Density.lineDp(style: TextStyle): Float =
 	(if (style.lineHeight.isSpecified) style.lineHeight else style.fontSize * 1.2f).toDp().value
+
+/**
+ * Ruling 19's last resort: the heroes' text is never taller than the hero under the top bar. What still does not fit
+ * after [heroBudget] (the not-owned pill and name at landscape font 2.0) scrolls inside the hero, opened at its
+ * bottom (the name), never under the top bar. Content that fits has nothing to scroll, so a drag goes to the page.
+ */
+@Composable
+internal fun Modifier.heroTextScroll(space: Dp): Modifier =
+	heightIn(max = space).verticalScroll(rememberScrollState(), reverseScrolling = true)
