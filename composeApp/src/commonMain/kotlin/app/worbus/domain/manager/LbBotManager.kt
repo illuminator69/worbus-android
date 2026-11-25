@@ -438,6 +438,8 @@ class LbBotManager(
 
 	/** Set by [HubManager] with the roles. */
 	fun applyAccount(name: String) {
+		// Follow an artist: the follows answer is the caller's own, so another account never sees it.
+		if (name != _account.value) forgetFollows()
 		_account.value = name
 	}
 
@@ -784,6 +786,8 @@ class LbBotManager(
 		}
 		if (fromHub && changed) setAccess(LbAccess.OPEN)
 		if (changed) publishAllSupport()
+		// Follow an artist: what adding by itself would do (`autoMeans`) depends on the role.
+		if (changed && fromHub) requestFollowsRefresh()
 	}
 
 	/** A new hub connection: lb-bot's last word about the previous one's user does not carry over. */
@@ -1344,6 +1348,10 @@ class LbBotManager(
 		// Follow-up 2026-11-14: Source history's badge counts lb-bot's list too, so it is read with the advert
 		// (once a start, then at most every 30 s), not first when the page is opened.
 		if (available) requestActivityRefresh()
+		// Follow an artist: a new advert is how a server that answered "no such route" is asked again, and a
+		// welcome is when the caller's follows are read (they may have changed on another device).
+		_followRoutesMissing.value = false
+		if (available) requestFollowsRefresh()
 	}
 
 	/**
@@ -1441,6 +1449,147 @@ class LbBotManager(
 		if (_noClipsHere.value) return
 		Logger.i("LbBotManager", "a clip find answered 404: no clips on this server")
 		_noClipsHere.value = true
+	}
+
+	// ----- follow an artist (I-007, discovery stage 3) ------------------------------------------------ //
+
+	/** A follow route answered as missing (a code-less 404, a 405): hidden until the next advert. */
+	private val _followRoutesMissing = MutableStateFlow(false)
+
+	/**
+	 * The hub NAMES the three follow routes ([followRoutesAnnounced], strict like [clipsAnnounced]) and none
+	 * answered as missing since the last advert. The Follow control, Fresh's scope and the Following link read it.
+	 */
+	val followsAnnounced: StateFlow<Boolean> =
+		combine(_hubRoutes, _hubSaysNoLbBot, _followRoutesMissing) { routes, off, missing ->
+			followRoutesAnnounced(routes, off, missing)
+		}.stateIn(
+			scope, SharingStarted.Eagerly,
+			followRoutesAnnounced(_hubRoutes.value, _hubSaysNoLbBot.value, _followRoutesMissing.value)
+		)
+
+	/** [followsAnnounced] read now (the flow follows an advert a moment later). */
+	val supportsFollows: Boolean
+		get() = followRoutesAnnounced(_hubRoutes.value, hubProxyOff, _followRoutesMissing.value)
+
+	private val _follows = MutableStateFlow<LbFollows?>(null)
+
+	/**
+	 * The caller's follows and recorded releases, as lb-bot last answered (a read or a write's echo). Null before
+	 * the first answer for this account. In memory only, never on disk or shared: the answer is the caller's own,
+	 * and an account switch drops it ([applyAccount]).
+	 */
+	val follows: StateFlow<LbFollows?> = _follows.asStateFlow()
+
+	private val _followsReadFailed = MutableStateFlow(false)
+
+	/** The last read got no answer (the last answer, if any, is still [follows]). */
+	val followsReadFailed: StateFlow<Boolean> = _followsReadFailed.asStateFlow()
+
+	/** Bumped on an account switch: a read or a write that left for the previous account is dropped. */
+	@Volatile
+	private var followsEpoch = 0L
+
+	/** Bumped by every applied write: a read that left before it does not paint over the write's answer. */
+	@Volatile
+	private var followsWrites = 0L
+
+	private val followsLock = Mutex()
+
+	@Volatile
+	private var followsAgain = false
+
+	private fun forgetFollows() {
+		followsEpoch++
+		_follows.value = null
+		_followsReadFailed.value = false
+	}
+
+	private fun noteFollowsAnswer(read: FollowsRead) {
+		when (read) {
+			is FollowsRead.Answer -> {
+				_follows.value = read.follows
+				_followsReadFailed.value = false
+			}
+			FollowsRead.Older -> {
+				Logger.i("LbBotManager", "a follow route answered as missing: no follows until the next advert")
+				_followRoutesMissing.value = true
+				_follows.value = null
+			}
+			FollowsRead.Unavailable -> _followsReadFailed.value = true
+		}
+	}
+
+	/**
+	 * Read `GET /lb/follows` (never cached, by the hub or here). Called on every advert where lb-bot is there
+	 * (`welcome`, `lb` frames), on each Fresh visit, on each artist page opened, and after a role change. One read
+	 * at a time; one asked while another is out runs once after it.
+	 */
+	suspend fun refreshFollows() {
+		if (!isConfigured || !supportsFollows) return
+		if (!followsLock.tryLock()) {
+			followsAgain = true
+			return
+		}
+		try {
+			val epoch = followsEpoch
+			val writes = followsWrites
+			val text = getText(ROUTE_FOLLOWS_PATH, emptyList(), failure = ::followFailureFor)
+			val read = when (text) {
+				is LbResult.Ok -> followsAnswerOf(text.value)?.let { FollowsRead.Answer(it) } ?: FollowsRead.Unavailable
+				is LbResult.Failed -> followsReadOf(text)
+			}
+			if (epoch == followsEpoch && writes == followsWrites) noteFollowsAnswer(read)
+		} finally {
+			followsLock.unlock()
+		}
+		if (followsAgain) {
+			followsAgain = false
+			refreshFollows()
+		}
+	}
+
+	/** [refreshFollows] from somewhere that is not a coroutine (a frame, a screen's visit). */
+	fun requestFollowsRefresh() {
+		if (!supportsFollows) return
+		scope.launch { refreshFollows() }
+	}
+
+	private fun followFailureFor(status: Int, path: String, raw: String): LbResult.Failed {
+		followFailureOf(status, raw)?.let { return LbResult.Failed(it) }
+		if (status == 404) followCodedNotFound(raw)?.let { return LbResult.Failed(it) }
+		return failureFor(status, path, raw)
+	}
+
+	/** Follow [mbid] with lb-bot's defaults (Albums and EPs, adding off). [name] is kept by lb-bot. */
+	suspend fun follow(mbid: String, name: String): FollowWrite =
+		followWrite(ROUTE_FOLLOWS_PATH, followRequest(mbid, name))
+
+	/** Change only what is given: the types, or the follow's own switch. */
+	suspend fun updateFollow(mbid: String, types: List<String>? = null, auto: Boolean? = null): FollowWrite =
+		followWrite(ROUTE_FOLLOWS_PATH, updateFollowRequest(mbid, types, auto))
+
+	/** Unfollow; lb-bot keeps the releases it recorded. */
+	suspend fun unfollow(mbid: String): FollowWrite =
+		followWrite("$ROUTE_FOLLOWS_PATH/remove", LbFollowRemoveRequest(mbid))
+
+	private suspend inline fun <reified B> followWrite(path: String, body: B): FollowWrite {
+		if (!isConfigured) return FollowWrite.Failed(LbError.NotConfigured)
+		val epoch = followsEpoch
+		val write = followWriteOf(postJson<B, LbFollows>(path, body, failure = ::followFailureFor))
+		if (epoch != followsEpoch) return write
+		when (write) {
+			is FollowWrite.Done -> {
+				followsWrites++
+				noteFollowsAnswer(FollowsRead.Answer(write.follows))
+				// The hub flushes its Fresh copy on a follow write (lb-bot's cut keeps every followed artist's
+				// rows), so this device's copy is read again on the next Fresh visit too.
+				markLibraryStale()
+			}
+			is FollowWrite.Failed -> if (write.error == LbError.RouteUnknown) noteFollowsAnswer(FollowsRead.Older)
+			is FollowWrite.Refused -> Unit
+		}
+		return write
 	}
 
 	/**
@@ -5594,7 +5743,12 @@ data class LbWishlistItem(
 	 * Gaps and clips (2026-11-17): what the row asks for, [WISHLIST_KIND_ALBUM] (the whole album) or
 	 * [WISHLIST_KIND_GAPS] (an owned album's missing tracks). Absent on an lb-bot from before: an album row.
 	 */
-	val kind: String = WISHLIST_KIND_ALBUM
+	val kind: String = WISHLIST_KIND_ALBUM,
+	/**
+	 * Follow an artist (I-007): lb-bot's watcher made this row for its adder, who follows the artist. Absent (an
+	 * older lb-bot) reads false; old apps ignore it.
+	 */
+	val viaFollow: Boolean = false
 ) {
 	/** A gaps ask: the missing tracks of an album the library holds in part. Any other kind is an album row. */
 	val isGaps: Boolean get() = kind == WISHLIST_KIND_GAPS
