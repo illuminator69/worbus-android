@@ -103,7 +103,8 @@ fun placeFollows(placed: List<String>, current: List<LbFollow>): List<String> {
  * (unfollowed on another device) is not drawn.
  */
 fun followsShown(current: List<LbFollow>, gone: Map<String, GoneFollow>, placed: List<String>): List<FollowShown> {
-	val byMbid = current.associateBy { it.mbid }
+	// The first of a repeated MBID: a lazy list throws on a repeated key (review M7).
+	val byMbid = LinkedHashMap<String, LbFollow>().apply { current.forEach { putIfAbsent(it.mbid, it) } }
 	return placeFollows(placed, current).mapNotNull { mbid ->
 		byMbid[mbid]?.let { FollowShown(it, gone = false) }
 			?: gone[mbid]?.let { FollowShown(it.follow, gone = true) }
@@ -135,4 +136,20 @@ fun followsPage(announced: Boolean, answer: LbFollows?, readFailed: Boolean, has
 	answer == null -> if (readFailed) FollowsPage.Unavailable else FollowsPage.Loading
 	answer.follows.isEmpty() && !hasGone -> FollowsPage.Empty
 	else -> FollowsPage.Content
+}
+
+/** One release row as the page draws it. */
+data class FollowsReleaseRow(val release: LbFollowRelease, val text: FollowReleaseText)
+
+/** The Recent releases rows: lb-bot's order, one per release group (review M7), each in its words. */
+fun followsReleaseRows(answer: LbFollows?, wishlist: Map<String, WishlistState>): List<FollowsReleaseRow> =
+	answer?.releases.orEmpty().distinctBy { it.rgid }.map { FollowsReleaseRow(it, followReleaseWords(it, wishlist[it.rgid])) }
+
+/**
+ * One visit of the page (review M3): the rows' order ([placeFollows]) and the rows unfollowed here. When the answer
+ * goes (an account switch drops it) the visit starts again, so the next account never sees the last one's rows.
+ */
+data class FollowsVisit(val placed: List<String> = emptyList(), val gone: Map<String, GoneFollow> = emptyMap()) {
+	fun after(answer: LbFollows?): FollowsVisit =
+		if (answer == null) FollowsVisit() else copy(placed = placeFollows(placed, answer.follows))
 }

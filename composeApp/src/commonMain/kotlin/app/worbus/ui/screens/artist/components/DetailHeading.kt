@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +30,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
@@ -68,10 +74,27 @@ fun ArtistDetailScreenHeading(
 	follow: (@Composable () -> Unit)? = null
 ) {
 	val layoutDirection = LocalLayoutDirection.current
+	val density = LocalDensity.current
 	val progress by animateFloatAsState(if (scrolled) 0f else 1f)
+	val lineStyle = MaterialTheme.typography.bodySmall
+	val nameStyle = MaterialTheme.typography.displaySmall
 	BoxWithConstraints(
 		modifier = Modifier.fillMaxWidth()
 	) {
+		// Review I1: the text must fit under the top bar whatever the width and the font scale.
+		val heroSpace = artistHeroHeight(maxWidth, innerPadding) - innerPadding.calculateTopPadding()
+		val teaser = subtitle?.let { teaserText(it, ARTIST_TEASER_LIMIT) }
+		val hasMore = teaser?.endsWith("\u2026") == true && (onAboutClick != null || lastfm != null)
+		val budget = with(density) {
+			heroBudget(
+				spaceDp = heroSpace.value,
+				lineDp = lineDp(lineStyle),
+				nameDp = lineDp(nameStyle),
+				pillDp = 0f,
+				teaser = teaser != null,
+				more = hasMore
+			)
+		}
 		Box(
 			modifier = Modifier
 				.fillMaxWidth()
@@ -105,19 +128,18 @@ fun ArtistDetailScreenHeading(
 					.padding(end = innerPadding.calculateEndPadding(layoutDirection)),
 				verticalArrangement = Arrangement.spacedBy(8.dp)
 			) {
-				subtitle?.let { subtitle ->
+				teaser?.takeIf { budget.teaserLines > 0 }?.let { teaser ->
 					// HTML is stripped and the cut lands on a word boundary. Both matter:
 					// the old `take(200)` rendered a *short* Last.fm bio as the literal
 					// `<a href="https://www.last.fm/...">` markup, because nothing here
 					// ever stripped it, and cut a long one mid-word.
-					val teaser = teaserText(subtitle, ARTIST_TEASER_LIMIT)
-					val truncated = teaser.endsWith("\u2026")
+					val truncated = budget.more
 					Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
 						Text(
 							text = teaser,
 							style = MaterialTheme.typography.bodySmall,
 							color = onAmbientColor(ambientColor, MaterialTheme.colorScheme),
-							maxLines = 3,
+							maxLines = budget.teaserLines,
 							overflow = TextOverflow.Ellipsis,
 							modifier = Modifier.widthIn(max = 500.dp)
 						)
@@ -159,19 +181,68 @@ fun ArtistDetailScreenHeading(
 						}
 					}
 				}
-				MarqueeText(
-					text = artistName,
-					style = MaterialTheme.typography.displaySmall.copy(
-						fontWeight = FontWeight.Bold,
-						color = MaterialTheme.colorScheme.primary,
-					),
-					modifier = Modifier
-						.fillMaxWidth()
-						.alpha(progress)
-						.scale(progress)
-				)
-				follow?.invoke()
+				// The name's row: the Follow control at its end, the row's height held (review I1).
+				Row(
+					modifier = Modifier.fillMaxWidth().heightIn(min = HERO_NAME_ROW_MIN_DP.dp),
+					verticalAlignment = Alignment.CenterVertically
+				) {
+					MarqueeText(
+						text = artistName,
+						style = nameStyle.copy(
+							fontWeight = FontWeight.Bold,
+							color = MaterialTheme.colorScheme.primary,
+						),
+						modifier = Modifier
+							.weight(1f)
+							.alpha(progress)
+							.scale(progress)
+					)
+					follow?.let { control ->
+						Box(Modifier.padding(start = 8.dp).alpha(progress)) { control() }
+					}
+				}
 			}
 		}
 	}
 }
+
+/**
+ * What the artist heroes' text may hold (follow an artist, review I1). Both heroes are a fixed height with their
+ * text anchored at the bottom, so nothing may push the name up under the top bar: the name's row (the name, and the
+ * Follow control at its end) is always at least [HERO_NAME_ROW_MIN_DP] tall, so the control coming, going or
+ * changing never moves the name; the teaser gives up lines (and, cut short, its "More" goes with it, so a teaser
+ * never ends without the way to the rest), and the not-owned page's pill goes, before the text outgrows the hero.
+ */
+data class HeroBudget(val teaserLines: Int, val more: Boolean, val pill: Boolean) {
+	/** The text's height (dp) for these choices: the name's row, the teaser block and the pill, 8 dp apart. */
+	fun heightDp(lineDp: Float, nameRowDp: Float, pillDp: Float): Float {
+		var h = nameRowDp
+		if (teaserLines > 0) h += HERO_GAP_DP + teaserLines * lineDp + if (more) HERO_MORE_GAP_DP + lineDp else 0f
+		if (pill) h += HERO_GAP_DP + pillDp
+		return h
+	}
+}
+
+/** The name's row is never shorter than the control's 48 dp target, so the control never changes its height. */
+const val HERO_NAME_ROW_MIN_DP = 48f
+private const val HERO_GAP_DP = 8f
+private const val HERO_MORE_GAP_DP = 2f
+private const val HERO_TEASER_LINES = 3
+
+/**
+ * The most the hero's [spaceDp] (its height under the top bar) holds: [teaser] lines of [lineDp] with "More" when
+ * [more], or a pill of [pillDp] (0: none), under a name of [nameDp]. Never more than three teaser lines.
+ */
+fun heroBudget(spaceDp: Float, lineDp: Float, nameDp: Float, pillDp: Float, teaser: Boolean, more: Boolean): HeroBudget {
+	val nameRow = maxOf(nameDp, HERO_NAME_ROW_MIN_DP)
+	val lines = if (!teaser) 0 else (HERO_TEASER_LINES downTo 1).firstOrNull { n ->
+		HeroBudget(n, more, pill = false).heightDp(lineDp, nameRow, 0f) <= spaceDp
+	} ?: 0
+	val shownMore = more && lines > 0
+	val pill = pillDp > 0f && HeroBudget(lines, shownMore, pill = true).heightDp(lineDp, nameRow, pillDp) <= spaceDp
+	return HeroBudget(lines, shownMore, pill)
+}
+
+/** A style's line height in dp at this density and font scale (its size × 1.2 when it names none). */
+internal fun Density.lineDp(style: TextStyle): Float =
+	(if (style.lineHeight.isSpecified) style.lineHeight else style.fontSize * 1.2f).toDp().value

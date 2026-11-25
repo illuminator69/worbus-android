@@ -77,9 +77,11 @@ fun wishlistControl(
 	item: LbWishlistItem?,
 	admin: Boolean,
 	asksNeedApproval: Boolean,
-	downloadsOn: Boolean
+	downloadsOn: Boolean,
+	/** The signed-in account's name, for whose follow added the row (Ruling 16). */
+	me: String = ""
 ): WishlistControl =
-	controlFor(item, admin, asksNeedApproval, downloadsOn).copy(followLine = item?.let(::wishlistFollowLine))
+	controlFor(item, admin, asksNeedApproval, downloadsOn).copy(followLine = item?.let { wishlistFollowLine(it, me) })
 
 private fun controlFor(
 	item: LbWishlistItem?,

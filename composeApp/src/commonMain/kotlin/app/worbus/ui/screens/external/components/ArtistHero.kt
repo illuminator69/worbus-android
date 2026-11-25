@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +27,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
+import app.worbus.ui.screens.artist.components.HERO_NAME_ROW_MIN_DP
+import app.worbus.ui.screens.artist.components.heroBudget
+import app.worbus.ui.screens.artist.components.lineDp
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -60,9 +66,23 @@ fun ArtistHero(
 	follow: (@Composable () -> Unit)? = null
 ) {
 	val layoutDirection = LocalLayoutDirection.current
+	val density = LocalDensity.current
 	val progress by animateFloatAsState(if (scrolled) 0f else 1f)
 	val page = MaterialTheme.colorScheme.surface
+	val nameStyle = MaterialTheme.typography.displaySmall
+	val pillStyle = MaterialTheme.typography.labelMedium
 	BoxWithConstraints(modifier.fillMaxWidth()) {
+		// Review I1: the pill goes before the text outgrows the hero (landscape at a large font).
+		val budget = with(density) {
+			heroBudget(
+				spaceDp = 400f / (maxWidth / 300.dp),
+				lineDp = 0f,
+				nameDp = lineDp(nameStyle),
+				pillDp = lineDp(pillStyle) + PILL_PADDING_DP,
+				teaser = false,
+				more = false
+			)
+		}
 		Box(
 			Modifier
 				.fillMaxWidth()
@@ -102,23 +122,36 @@ fun ArtistHero(
 					.padding(end = innerPadding.calculateEndPadding(layoutDirection)),
 				verticalArrangement = Arrangement.spacedBy(8.dp)
 			) {
-				StatePill(
-					if (scanning) Pill(FillText.Res(Res.string.artist_scanning), PillTone.RUN)
-					else Pill(FillText.Res(Res.string.title_missing_album), PillTone.MUTE)
-				)
-				MarqueeText(
-					text = name,
-					style = MaterialTheme.typography.displaySmall.copy(
-						fontWeight = FontWeight.Bold,
-						color = MaterialTheme.colorScheme.primary
-					),
-					modifier = Modifier
-						.fillMaxWidth()
-						.alpha(progress)
-						.scale(progress)
-				)
-				follow?.invoke()
+				if (budget.pill) {
+					StatePill(
+						if (scanning) Pill(FillText.Res(Res.string.artist_scanning), PillTone.RUN)
+						else Pill(FillText.Res(Res.string.title_missing_album), PillTone.MUTE)
+					)
+				}
+				// The name's row: the Follow control at its end, the row's height held (review I1).
+				Row(
+					modifier = Modifier.fillMaxWidth().heightIn(min = HERO_NAME_ROW_MIN_DP.dp),
+					verticalAlignment = Alignment.CenterVertically
+				) {
+					MarqueeText(
+						text = name,
+						style = nameStyle.copy(
+							fontWeight = FontWeight.Bold,
+							color = MaterialTheme.colorScheme.primary
+						),
+						modifier = Modifier
+							.weight(1f)
+							.alpha(progress)
+							.scale(progress)
+					)
+					follow?.let { control ->
+						Box(Modifier.padding(start = 8.dp).alpha(progress)) { control() }
+					}
+				}
 			}
 		}
 	}
 }
+
+/** StatePill's vertical padding, 4 dp above and below its label. */
+private const val PILL_PADDING_DP = 8f

@@ -50,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
+import app.worbus.domain.manager.FOLLOWS_MAX_DEFAULT
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -388,8 +389,9 @@ private fun FreshScopeChips(state: FreshUi, onScope: (FreshScope) -> Unit) {
 private fun FollowingLink(count: Int?, onClick: () -> Unit) {
 	val label = if (count == null) stringResource(Res.string.follows_link)
 	else stringResource(Res.string.follows_link_count, count)
-	// The width the count will take is held from the first frame, so the link does not grow when it lands.
-	val reserve = if (count == null) stringResource(Res.string.follows_link_count, 0) else label
+	// The width of three digits (lb-bot's cap, 500, as the desktop's sizer) is held from the first frame, so the link
+	// does not grow when the count lands (Ruling 17).
+	val reserve = stringResource(Res.string.follows_link_count, FOLLOWS_MAX_DEFAULT)
 	val description = label + ", " + stringResource(Res.string.follows_link_description)
 	TextButton(
 		onClick = onClick,

@@ -400,7 +400,11 @@ private fun ReleaseRow(row: FollowsReleaseRow, index: Int, count: Int, onOpen: (
 	}
 	LibraryRow(
 		title = release.title.ifBlank { release.rgid },
-		line = listOfNotNull(release.artist.ifBlank { null }, release.releaseDate.ifBlank { null }, words, row.text.note.ifBlank { null })
+		// Review M6: the type after the date, as the desktop's row.
+		line = listOfNotNull(
+			release.artist.ifBlank { null }, release.releaseDate.ifBlank { null }, release.type.ifBlank { null },
+			words, row.text.note.ifBlank { null }
+		)
 			.joinToString(" · "),
 		onClick = onOpen,
 		shapes = segmentedShapes(index, count),

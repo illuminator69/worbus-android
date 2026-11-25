@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import app.worbus.data.database.dao.ArtistDao
 import app.worbus.domain.manager.FollowWrite
 import app.worbus.domain.manager.LbBotManager
-import app.worbus.domain.manager.LbFollowRelease
 import app.worbus.domain.manager.LbFollows
 import app.worbus.domain.manager.WishlistState
 import app.worbus.domain.manager.FOLLOW_DEFAULT_TYPES
@@ -18,10 +17,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-/** One release row as the page draws it. */
-@Immutable
-data class FollowsReleaseRow(val release: LbFollowRelease, val text: FollowReleaseText)
 
 @Immutable
 data class FollowsUi(
@@ -49,20 +44,18 @@ class FollowsViewModel(
 	private val lbBotManager: LbBotManager,
 	private val artistDao: ArtistDao
 ) : ViewModel() {
-	private val gone = MutableStateFlow<Map<String, GoneFollow>>(emptyMap())
-
-	/** The visit's order of the rows ([placeFollows], Ruling 14). */
-	private val placed = MutableStateFlow<List<String>>(emptyList())
+	/** The visit: the rows' order (Ruling 14) and the rows unfollowed here ([FollowsVisit]). */
+	private val visit = MutableStateFlow(FollowsVisit())
 	private val wishlistStates = MutableStateFlow<Map<String, WishlistState>>(emptyMap())
 	private val artistArt = MutableStateFlow<Map<String, String?>>(emptyMap())
 	private val busy = MutableStateFlow<Set<String>>(emptySet())
 	private val error = MutableStateFlow<String?>(null)
 
 	private val inputs = combine(
-		lbBotManager.followsAnnounced, lbBotManager.follows, lbBotManager.followsReadFailed, gone, wishlistStates
-	) { announced, answer, failed, gone, wishlist -> Inputs(announced, answer, failed, gone, wishlist) }
+		lbBotManager.followsAnnounced, lbBotManager.follows, lbBotManager.followsReadFailed, visit, wishlistStates
+	) { announced, answer, failed, visit, wishlist -> Inputs(announced, answer, failed, visit, wishlist) }
 
-	private val extras = combine(artistArt, busy, error, placed) { art, busy, error, placed -> Extras(art, busy, error, placed) }
+	private val extras = combine(artistArt, busy, error) { art, busy, error -> Extras(art, busy, error) }
 
 	val state: StateFlow<FollowsUi> = combine(inputs, extras) { input, extra ->
 		val art = extra.art
@@ -70,10 +63,10 @@ class FollowsViewModel(
 		val error = extra.error
 		val answer = input.answer
 		FollowsUi(
-			page = followsPage(input.announced, answer, input.failed, input.gone.isNotEmpty()),
+			page = followsPage(input.announced, answer, input.failed, input.visit.gone.isNotEmpty()),
 			answer = answer,
-			rows = followsShown(answer?.follows.orEmpty(), input.gone, extra.placed),
-			releases = answer?.releases.orEmpty().map { FollowsReleaseRow(it, followReleaseWords(it, input.wishlist[it.rgid])) },
+			rows = followsShown(answer?.follows.orEmpty(), input.visit.gone, input.visit.placed),
+			releases = followsReleaseRows(answer, input.wishlist),
 			status = answer?.let(::followsStatus) ?: FollowsStatus.None,
 			serverStop = answer?.autoAddOn == false,
 			artistArt = art,
@@ -85,15 +78,14 @@ class FollowsViewModel(
 	private data class Extras(
 		val art: Map<String, String?>,
 		val busy: Set<String>,
-		val error: String?,
-		val placed: List<String>
+		val error: String?
 	)
 
 	private data class Inputs(
 		val announced: Boolean,
 		val answer: LbFollows?,
 		val failed: Boolean,
-		val gone: Map<String, GoneFollow>,
+		val visit: FollowsVisit,
 		val wishlist: Map<String, WishlistState>
 	)
 
@@ -101,7 +93,12 @@ class FollowsViewModel(
 		// The first read is the screen's (each visit: FollowsScreen's LaunchedEffect).
 		viewModelScope.launch {
 			lbBotManager.follows.collect { answer ->
-				if (answer != null) placed.update { placeFollows(it, answer.follows) }
+				visit.update { it.after(answer) }
+				// Review M3: an account switch drops the answer; nothing of the last account's stays.
+				if (answer == null) {
+					wishlistStates.value = emptyMap()
+					artistArt.value = emptyMap()
+				}
 				readArt(answer)
 			}
 		}
@@ -133,8 +130,8 @@ class FollowsViewModel(
 	/** Unfollow, keeping the row where it is with "Follow again". */
 	fun unfollow(shown: FollowShown) {
 		val follow = shown.follow
-		gone.update { it + (follow.mbid to GoneFollow(follow)) }
-		write(follow.mbid, onFailure = { gone.update { it - follow.mbid } }) { lbBotManager.unfollow(follow.mbid) }
+		visit.update { it.copy(gone = it.gone + (follow.mbid to GoneFollow(follow))) }
+		write(follow.mbid, onFailure = { visit.update { it.copy(gone = it.gone - follow.mbid) } }) { lbBotManager.unfollow(follow.mbid) }
 	}
 
 	/** Follow again with what the follow had (its types and its own switch). */

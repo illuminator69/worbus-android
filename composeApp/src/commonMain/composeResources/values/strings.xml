@@ -886,6 +886,7 @@
 	<string name="action_open_artist">Open artist</string>
 	<string name="follow_state_following">Following</string>
 	<string name="follow_state_not_following">Not following</string>
+	<string name="follow_action_change">Change following</string>
 	<string name="follow_switch">Add new albums by itself</string>
 	<string name="follow_switch_add">Each new album goes on the wishlist on its release day.</string>
 	<string name="follow_switch_ask">Each new album is asked for on its release day. An admin approves it.</string>

@@ -234,6 +234,7 @@ fun ExternalAlbumScreen(
 	val downloads by lbBot.downloads.collectAsState()
 	val downloadsAccess by lbBot.downloadsAccess.collectAsState()
 	val roles by lbBot.roles.collectAsState()
+	val wishlistReader by lbBot.wishlistReader.collectAsState()
 	// Non-admin asks: the wishlist control, once the page knows where the album stands and who is asking
 	// (before the welcome says, nothing: an admin is never shown "Ask for this album").
 	val wishlistUi = state.request.wishlist?.takeIf { roles.known }?.let { held ->
@@ -241,7 +242,8 @@ fun ExternalAlbumScreen(
 			item = held.entry(rgid),
 			admin = roles.admin,
 			asksNeedApproval = held.read?.asksNeedApproval == true,
-			downloadsOn = downloadsAccess != DownloadsAccess.SERVER_OFF
+			downloadsOn = downloadsAccess != DownloadsAccess.SERVER_OFF,
+			me = wishlistReader.account
 		)
 	}
 

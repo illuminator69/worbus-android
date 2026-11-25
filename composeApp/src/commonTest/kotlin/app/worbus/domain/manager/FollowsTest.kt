@@ -33,7 +33,7 @@ class FollowsTest {
 		{"rgid":"rg-3","artistMbid":"aaaaaaaa-0000-0000-0000-000000000001","title":"Odd","artist":"Band A",
 		 "releaseDate":"2026-11-10","type":"Album","coverUrl":"","state":"something-new","note":""}],
 		"max":500,"checkedAt":1764100000.25,"lastError":"ListenBrainz timed out","lastErrorAt":1764090000,
-		"autoAddOn":false,"autoMeans":"list","intervalSeconds":86400}"""
+		"autoAddOn":false,"autoMeans":"list","intervalSeconds":86400.0}"""
 
 	@Test
 	fun aFullBodyDecodes() {
@@ -53,13 +53,34 @@ class FollowsTest {
 		assertEquals(3, body.releases.size)
 		assertEquals(FollowReleaseState.WAITING, body.releases[1].releaseState)
 		assertEquals("Couldn't read the library.", body.releases[1].note)
-		assertEquals(500, body.max)
+		assertEquals(500, body.limit)
 		assertEquals(1764100000.25, body.checkedAt)
 		assertEquals("ListenBrainz timed out", body.lastError)
 		assertEquals(1764090000.0, body.lastErrorAt)
 		assertFalse(body.autoAddOn)
 		assertEquals(FollowAutoMeans.LIST, body.autoMeansOf)
-		assertEquals(86400, body.intervalSeconds)
+		assertEquals(86400.0, body.intervalSeconds)
+	}
+
+	@Test
+	fun everyNumberIsReadLeniently() {
+		// Review C1 / Ruling 15: lb-bot is Python; an integer, a float or a quoted number all read, and a value that
+		// is not a number reads as the field's absence instead of failing the whole body.
+		val ints = read("""{"follows":[{"mbid":"m","followedAt":1764000000}],"max":500,"checkedAt":1764000000,
+			"lastErrorAt":1764000001,"intervalSeconds":86400}""")
+		assertEquals(1764000000.0, ints.follows.single().followedAt)
+		assertEquals(500, ints.limit)
+		assertEquals(1764000000.0, ints.checkedAt)
+		assertEquals(1764000001.0, ints.lastErrorAt)
+		assertEquals(86400.0, ints.intervalSeconds)
+		val odd = read("""{"follows":[{"mbid":"m","followedAt":"1764000000.5"}],"max":"500.0","checkedAt":"soon",
+			"lastErrorAt":null,"intervalSeconds":true}""")
+		assertEquals(1764000000.5, odd.follows.single().followedAt)
+		assertEquals(500, odd.limit)
+		assertNull(odd.checkedAt)
+		assertNull(odd.lastErrorAt)
+		assertEquals(0.0, odd.intervalSeconds)
+		assertEquals(500, read("""{"follows":[],"max":0}""").limit, "a cap that is not positive reads lb-bot's 500")
 	}
 
 	@Test
@@ -94,7 +115,7 @@ class FollowsTest {
 		val body = read("""{"follows":[{"mbid":"m"}]}""")
 		assertTrue(body.autoAddOn, "absent autoAddOn reads on")
 		assertEquals(FollowAutoMeans.ADD, body.autoMeansOf, "absent autoMeans reads add")
-		assertEquals(500, body.max)
+		assertEquals(500, body.limit)
 		assertEquals(listOf("Album", "EP"), body.follows.single().types)
 		assertFalse(body.follows.single().auto)
 		assertEquals(FollowAutoMeans.ADD, followAutoMeansOf("whatever"))

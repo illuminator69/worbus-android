@@ -262,6 +262,17 @@ class FreshScopeTest {
 	}
 
 	@Test
+	fun theShelfWaitsForTheFollowsToo() {
+		// Review M2: Home's shelf and Discover's rows read the same rule as the page: a stored Following scope shows
+		// nothing while the first follows read is out, never "Your artists" first.
+		val feed = LbFreshFeed(
+			releases = listOf(byArtists("mine", "m-other", owned = true), byArtists("followed", "m-followed"))
+		)
+		val pending = FreshFilters(FreshScope.FOLLOWING, FreshSort.DATE, FreshType.ALL, emptySet(), followsPending = true)
+		assertEquals(emptyList(), freshShelfReleases(feed, 12, pending))
+	}
+
+	@Test
 	fun theScopeIsStoredByNameAndAnUnknownOneFallsBack() {
 		assertEquals(FreshScope.FOLLOWING, freshScopeOf("FOLLOWING"))
 		assertEquals(FreshScope.PLAYED, freshScopeOf("PLAYED"))

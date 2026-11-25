@@ -52,21 +52,28 @@ class FollowControlTest {
 
 	@Test
 	fun theWishlistSaysWhyAFollowAddedARow() {
-		val mine = LbWishlistItem(rgid = "r", viaFollow = true, mine = true)
-		assertEquals(WishlistFollowLine.Mine, wishlistFollowLine(mine))
-		// An admin on another user's row (only an admin's answer names `addedBy`).
+		// Ruling 16: lb-bot sends viaFollow per caller (the adder through a follow, or an admin); the line is "you follow"
+		// with no addedBy or addedBy being me, "for <addedBy>" when another user's follow added it.
+		val own = LbWishlistItem(rgid = "r", viaFollow = true, mine = true)
+		assertEquals(WishlistFollowLine.Mine, wishlistFollowLine(own, me = "bob"))
+		assertEquals(WishlistFollowLine.Mine, wishlistFollowLine(own.copy(addedBy = "bob"), me = "bob"))
+		assertEquals(WishlistFollowLine.Mine, wishlistFollowLine(own.copy(addedBy = "Bob"), me = "bob"), "names are the same user whatever the case")
 		assertEquals(
 			WishlistFollowLine.For("bob"),
-			wishlistFollowLine(LbWishlistItem(rgid = "r", viaFollow = true, mine = false, addedBy = "bob"))
+			wishlistFollowLine(LbWishlistItem(rgid = "r", viaFollow = true, mine = false, addedBy = "bob"), me = "ann")
 		)
-		assertNull(wishlistFollowLine(LbWishlistItem(rgid = "r", viaFollow = true, mine = false)))
-		assertNull(wishlistFollowLine(LbWishlistItem(rgid = "r", viaFollow = false, mine = true)))
+		// carol asked for the album bob's follow added: `mine` is hers too, but the follow is bob's.
+		assertEquals(
+			WishlistFollowLine.For("bob"),
+			wishlistFollowLine(LbWishlistItem(rgid = "r", viaFollow = true, mine = true, addedBy = "bob"), me = "carol")
+		)
+		assertNull(wishlistFollowLine(LbWishlistItem(rgid = "r", viaFollow = false, mine = true), me = "bob"))
 	}
 
 	@Test
 	fun theAlbumPagesControlCarriesTheLine() {
 		val row = LbWishlistItem(rgid = "r", state = "wanted", mine = true, viaFollow = true)
-		val control = app.worbus.ui.screens.external.wishlistControl(row, admin = false, asksNeedApproval = true, downloadsOn = true)
+		val control = app.worbus.ui.screens.external.wishlistControl(row, admin = false, asksNeedApproval = true, downloadsOn = true, me = "bob")
 		assertEquals(WishlistFollowLine.Mine, control.followLine)
 		assertNull(app.worbus.ui.screens.external.wishlistControl(null, admin = false, asksNeedApproval = true, downloadsOn = true).followLine)
 	}

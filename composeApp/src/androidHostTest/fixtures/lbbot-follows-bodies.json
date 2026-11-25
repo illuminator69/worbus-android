@@ -1,0 +1,818 @@
+{
+ "admin_empty": {
+  "autoAddOn": true,
+  "autoMeans": "add",
+  "checkedAt": 1795632124.1622972,
+  "follows": [],
+  "intervalSeconds": 86400.0,
+  "lastError": "timed out",
+  "lastErrorAt": 1795632124.1634965,
+  "max": 500,
+  "releases": []
+ },
+ "bob": {
+  "autoAddOn": true,
+  "autoMeans": "ask",
+  "checkedAt": 1795632124.1622972,
+  "follows": [
+   {
+    "artistId": "",
+    "auto": false,
+    "followedAt": 1795632124.1555102,
+    "last": {
+     "releaseDate": "2026-11-23",
+     "rgid": "rg-co",
+     "state": "out",
+     "title": "Title rg-co",
+     "type": "Album"
+    },
+    "mbid": "cccccccc-3333-4333-8333-000000000003",
+    "name": "Band C",
+    "types": [
+     "Album",
+     "EP",
+     "Single"
+    ]
+   },
+   {
+    "artistId": "",
+    "auto": true,
+    "followedAt": 1795632124.1533232,
+    "last": {
+     "releaseDate": "2026-11-28",
+     "rgid": "rg-up",
+     "state": "upcoming",
+     "title": "Title rg-up",
+     "type": "Album"
+    },
+    "mbid": "aaaaaaaa-1111-4111-8111-000000000001",
+    "name": "Band A",
+    "types": [
+     "Album",
+     "EP"
+    ]
+   }
+  ],
+  "intervalSeconds": 86400.0,
+  "lastError": "timed out",
+  "lastErrorAt": 1795632124.1634965,
+  "max": 500,
+  "releases": [
+   {
+    "artist": "Band",
+    "artistMbid": "aaaaaaaa-1111-4111-8111-000000000001",
+    "coverUrl": "https://coverartarchive.org/release-group/rg-up/front-250",
+    "note": "",
+    "releaseDate": "2026-11-28",
+    "rgid": "rg-up",
+    "state": "upcoming",
+    "title": "Title rg-up",
+    "type": "Album"
+   },
+   {
+    "artist": "Band",
+    "artistMbid": "aaaaaaaa-1111-4111-8111-000000000001",
+    "coverUrl": "https://coverartarchive.org/release-group/rg-add/front-250",
+    "note": "",
+    "releaseDate": "2026-11-24",
+    "rgid": "rg-add",
+    "state": "added",
+    "title": "Title rg-add",
+    "type": "Album"
+   },
+   {
+    "artist": "B & C",
+    "artistMbid": "cccccccc-3333-4333-8333-000000000003",
+    "coverUrl": "https://coverartarchive.org/release-group/rg-co/front-250",
+    "note": "",
+    "releaseDate": "2026-11-23",
+    "rgid": "rg-co",
+    "state": "out",
+    "title": "Title rg-co",
+    "type": "Album"
+   },
+   {
+    "artist": "Band",
+    "artistMbid": "aaaaaaaa-1111-4111-8111-000000000001",
+    "coverUrl": "https://coverartarchive.org/release-group/rg-held/front-250",
+    "note": "",
+    "releaseDate": "2026-11-22",
+    "rgid": "rg-held",
+    "state": "owned",
+    "title": "Title rg-held",
+    "type": "Album"
+   }
+  ]
+ },
+ "dave": {
+  "autoAddOn": true,
+  "autoMeans": "ask",
+  "checkedAt": 1795632124.1622972,
+  "follows": [
+   {
+    "artistId": "",
+    "auto": true,
+    "followedAt": 1795632124.1611087,
+    "last": {
+     "releaseDate": "2026-11-28",
+     "rgid": "rg-up",
+     "state": "upcoming",
+     "title": "Title rg-up",
+     "type": "Album"
+    },
+    "mbid": "aaaaaaaa-1111-4111-8111-000000000001",
+    "name": "Band A",
+    "types": [
+     "Album",
+     "EP"
+    ]
+   }
+  ],
+  "intervalSeconds": 86400.0,
+  "lastError": "timed out",
+  "lastErrorAt": 1795632124.1634965,
+  "max": 500,
+  "releases": [
+   {
+    "artist": "Band",
+    "artistMbid": "aaaaaaaa-1111-4111-8111-000000000001",
+    "coverUrl": "https://coverartarchive.org/release-group/rg-up/front-250",
+    "note": "",
+    "releaseDate": "2026-11-28",
+    "rgid": "rg-up",
+    "state": "upcoming",
+    "title": "Title rg-up",
+    "type": "Album"
+   },
+   {
+    "artist": "Band",
+    "artistMbid": "aaaaaaaa-1111-4111-8111-000000000001",
+    "coverUrl": "https://coverartarchive.org/release-group/rg-add/front-250",
+    "note": "already_on_list",
+    "releaseDate": "2026-11-24",
+    "rgid": "rg-add",
+    "state": "added",
+    "title": "Title rg-add",
+    "type": "Album"
+   },
+   {
+    "artist": "Band",
+    "artistMbid": "aaaaaaaa-1111-4111-8111-000000000001",
+    "coverUrl": "https://coverartarchive.org/release-group/rg-held/front-250",
+    "note": "",
+    "releaseDate": "2026-11-22",
+    "rgid": "rg-held",
+    "state": "owned",
+    "title": "Title rg-held",
+    "type": "Album"
+   }
+  ]
+ },
+ "wishlist_admin": {
+  "asksNeedApproval": true,
+  "asksWaiting": 21,
+  "asksWaitingMax": 20,
+  "cooldownSeconds": 43200.0,
+  "intervalSeconds": 21600.0,
+  "total": 21,
+  "wishlist": [
+   {
+    "addedAt": 1795632124.1605623,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1605623,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-19",
+    "state": "asked",
+    "title": "T19",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1604512,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1604512,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-18",
+    "state": "asked",
+    "title": "T18",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1603374,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1603374,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-17",
+    "state": "asked",
+    "title": "T17",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1602328,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1602328,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-16",
+    "state": "asked",
+    "title": "T16",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1601143,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1601143,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-15",
+    "state": "asked",
+    "title": "T15",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1599853,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1599853,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-14",
+    "state": "asked",
+    "title": "T14",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1598845,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1598845,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-13",
+    "state": "asked",
+    "title": "T13",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.159784,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.159784,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-12",
+    "state": "asked",
+    "title": "T12",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.159676,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.159676,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-11",
+    "state": "asked",
+    "title": "T11",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1595676,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1595676,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-10",
+    "state": "asked",
+    "title": "T10",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1594682,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1594682,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-9",
+    "state": "asked",
+    "title": "T9",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1593692,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1593692,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-8",
+    "state": "asked",
+    "title": "T8",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.159262,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.159262,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-7",
+    "state": "asked",
+    "title": "T7",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1591098,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1591098,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-6",
+    "state": "asked",
+    "title": "T6",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1589363,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1589363,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-5",
+    "state": "asked",
+    "title": "T5",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.158794,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.158794,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-4",
+    "state": "asked",
+    "title": "T4",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1586373,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1586373,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-3",
+    "state": "asked",
+    "title": "T3",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1584926,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1584926,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-2",
+    "state": "asked",
+    "title": "T2",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1583447,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1583447,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-1",
+    "state": "asked",
+    "title": "T1",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1581628,
+    "addedBy": "dave",
+    "artist": "X",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1581628,
+      "user": "dave"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-ask-0",
+    "state": "asked",
+    "title": "T0",
+    "viaFollow": false
+   },
+   {
+    "addedAt": 1795632124.1574981,
+    "addedBy": "bob",
+    "artist": "Band",
+    "askedAt": 0.0,
+    "askers": [
+     {
+      "askedAt": 1795632124.1574981,
+      "user": "bob"
+     }
+    ],
+    "attempts": 0,
+    "decidedAt": 0.0,
+    "decidedBy": "",
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": false,
+    "note": "",
+    "rgid": "rg-add",
+    "state": "asked",
+    "title": "Title rg-add",
+    "viaFollow": true
+   }
+  ]
+ },
+ "wishlist_bob": {
+  "asksNeedApproval": true,
+  "asksWaiting": 1,
+  "asksWaitingMax": 20,
+  "cooldownSeconds": 43200.0,
+  "intervalSeconds": 21600.0,
+  "total": 1,
+  "wishlist": [
+   {
+    "addedAt": 1795632124.1574981,
+    "artist": "Band",
+    "askedAt": 1795632124.1574981,
+    "attempts": 0,
+    "kind": "album",
+    "lastReason": "",
+    "lastTriedAt": 0.0,
+    "mine": true,
+    "note": "",
+    "rgid": "rg-add",
+    "state": "asked",
+    "title": "Title rg-add",
+    "viaFollow": true
+   }
+  ]
+ },
+ "write": {
+  "autoAddOn": true,
+  "autoMeans": "ask",
+  "checkedAt": 1795632124.1622972,
+  "followed": "bbbbbbbb-2222-4222-8222-000000000002",
+  "follows": [
+   {
+    "artistId": "",
+    "auto": false,
+    "followedAt": 1795632124.1688488,
+    "last": null,
+    "mbid": "bbbbbbbb-2222-4222-8222-000000000002",
+    "name": "Band B",
+    "types": [
+     "Album",
+     "EP"
+    ]
+   },
+   {
+    "artistId": "",
+    "auto": false,
+    "followedAt": 1795632124.1555102,
+    "last": {
+     "releaseDate": "2026-11-23",
+     "rgid": "rg-co",
+     "state": "out",
+     "title": "Title rg-co",
+     "type": "Album"
+    },
+    "mbid": "cccccccc-3333-4333-8333-000000000003",
+    "name": "Band C",
+    "types": [
+     "Album",
+     "EP",
+     "Single"
+    ]
+   },
+   {
+    "artistId": "",
+    "auto": true,
+    "followedAt": 1795632124.1533232,
+    "last": {
+     "releaseDate": "2026-11-28",
+     "rgid": "rg-up",
+     "state": "upcoming",
+     "title": "Title rg-up",
+     "type": "Album"
+    },
+    "mbid": "aaaaaaaa-1111-4111-8111-000000000001",
+    "name": "Band A",
+    "types": [
+     "Album",
+     "EP"
+    ]
+   }
+  ],
+  "intervalSeconds": 86400.0,
+  "lastError": "timed out",
+  "lastErrorAt": 1795632124.1634965,
+  "max": 500,
+  "ok": true,
+  "releases": [
+   {
+    "artist": "Band",
+    "artistMbid": "aaaaaaaa-1111-4111-8111-000000000001",
+    "coverUrl": "https://coverartarchive.org/release-group/rg-up/front-250",
+    "note": "",
+    "releaseDate": "2026-11-28",
+    "rgid": "rg-up",
+    "state": "upcoming",
+    "title": "Title rg-up",
+    "type": "Album"
+   },
+   {
+    "artist": "Band",
+    "artistMbid": "aaaaaaaa-1111-4111-8111-000000000001",
+    "coverUrl": "https://coverartarchive.org/release-group/rg-add/front-250",
+    "note": "",
+    "releaseDate": "2026-11-24",
+    "rgid": "rg-add",
+    "state": "added",
+    "title": "Title rg-add",
+    "type": "Album"
+   },
+   {
+    "artist": "B & C",
+    "artistMbid": "cccccccc-3333-4333-8333-000000000003",
+    "coverUrl": "https://coverartarchive.org/release-group/rg-co/front-250",
+    "note": "",
+    "releaseDate": "2026-11-23",
+    "rgid": "rg-co",
+    "state": "out",
+    "title": "Title rg-co",
+    "type": "Album"
+   },
+   {
+    "artist": "Band",
+    "artistMbid": "aaaaaaaa-1111-4111-8111-000000000001",
+    "coverUrl": "https://coverartarchive.org/release-group/rg-held/front-250",
+    "note": "",
+    "releaseDate": "2026-11-22",
+    "rgid": "rg-held",
+    "state": "owned",
+    "title": "Title rg-held",
+    "type": "Album"
+   }
+  ]
+ }
+}

@@ -150,4 +150,26 @@ class FollowsModelTest {
 		)
 		assertIs<FollowsPage.Content>(content)
 	}
+
+	@Test
+	fun theVisitStartsAgainWhenTheAnswerGoes() {
+		// Review M3: an account switch drops the answer (null): the last account's unfollowed rows and order go too.
+		val visit = FollowsVisit(placed = listOf("a", "b"), gone = mapOf("b" to GoneFollow(follow("b"))))
+		assertEquals(FollowsVisit(), visit.after(null))
+		val next = visit.after(LbFollows(follows = listOf(follow("c"), follow("a"))))
+		assertEquals(listOf("a", "b", "c"), next.placed)
+		assertEquals(setOf("b"), next.gone.keys)
+	}
+
+	@Test
+	fun aRepeatedKeyIsDrawnOnce() {
+		// Review M7: a lazy list throws on a repeated key; lb-bot's keys make one impossible today.
+		val a = follow("a")
+		assertEquals(listOf("a"), followsShown(listOf(a, a), emptyMap(), emptyList()).map { it.follow.mbid })
+		val rows = followsReleaseRows(
+			LbFollows(releases = listOf(release("out").copy(rgid = "x"), release("added").copy(rgid = "x"), release("out").copy(rgid = "y"))),
+			emptyMap()
+		)
+		assertEquals(listOf("x", "y"), rows.map { it.release.rgid })
+	}
 }

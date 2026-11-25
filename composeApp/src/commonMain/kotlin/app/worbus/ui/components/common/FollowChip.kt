@@ -25,10 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -45,6 +44,7 @@ import app.worbus.domain.manager.wishlistFollowLine
 import app.worbus.domain.manager.followChipState
 import app.worbus.domain.manager.followSwitchLine
 import app.worbus.domain.manager.toggledTypes
+import app.worbus.di.LocalSnackBarState
 import app.worbus.ui.components.sheets.ModalBottomSheet
 import app.worbus.ui.components.sheets.SheetHeader
 import kotlinx.coroutines.launch
@@ -54,6 +54,7 @@ import worbus.composeapp.generated.resources.Res
 import worbus.composeapp.generated.resources.action_follow_artist
 import worbus.composeapp.generated.resources.action_following_artist
 import worbus.composeapp.generated.resources.action_unfollow_artist
+import worbus.composeapp.generated.resources.follow_action_change
 import worbus.composeapp.generated.resources.follow_state_following
 import worbus.composeapp.generated.resources.follow_state_not_following
 import worbus.composeapp.generated.resources.follow_switch
@@ -91,8 +92,10 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier) {
 	val scope = rememberCoroutineScope()
 	var busy by remember { mutableStateOf(false) }
 	var sheetOpen by remember { mutableStateOf(false) }
-	// A refusal in lb-bot's words ("" for the generic sentence); null with nothing to say.
-	var error by remember { mutableStateOf<String?>(null) }
+	// Review I1: a refusal is said in the app's snackbar (the desktop's toast), never as a line in the hero that would
+	// move the name.
+	val snackBar = LocalSnackBarState.current
+	val failedWords = stringResource(Res.string.follows_write_failed)
 
 	LaunchedEffect(mbid) { if (mbid.isNotBlank()) lbBot.refreshFollows() }
 
@@ -102,17 +105,17 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier) {
 	fun run(call: suspend () -> FollowWrite) {
 		if (busy) return
 		busy = true
-		error = null
 		scope.launch {
-			try {
-				error = when (val result = call()) {
+			val said = try {
+				when (val result = call()) {
 					is FollowWrite.Done -> null
-					is FollowWrite.Refused -> result.message
-					is FollowWrite.Failed -> ""
+					is FollowWrite.Refused -> result.message.ifBlank { failedWords }
+					is FollowWrite.Failed -> failedWords
 				}
 			} finally {
 				busy = false
 			}
+			if (said != null) snackBar.showSnackbar(said)
 		}
 	}
 
@@ -121,14 +124,18 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier) {
 	val followLabel = stringResource(Res.string.action_follow_artist)
 	val followingLabel = stringResource(Res.string.action_following_artist)
 	val stateWords = stringResource(if (following) Res.string.follow_state_following else Res.string.follow_state_not_following)
-	Column(modifier) {
+	// Review M9: the action is said apart from the state ("Following, Switch, double tap to change following").
+	val actionWords = stringResource(if (following) Res.string.follow_action_change else Res.string.action_follow_artist)
+	val tap: () -> Unit = {
+		if (shown != null && !busy) {
+			if (following) sheetOpen = true else run { lbBot.follow(mbid, name) }
+		}
+	}
+	Box(modifier) {
 		FilterChip(
 			selected = following,
 			enabled = shown != null,
-			onClick = {
-				if (shown == null || busy) return@FilterChip
-				if (following) sheetOpen = true else run { lbBot.follow(mbid, name) }
-			},
+			onClick = tap,
 			label = {
 				// Both labels are laid out, one is drawn: one width whatever the state.
 				Box(contentAlignment = Alignment.Center) {
@@ -145,18 +152,10 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier) {
 					else Modifier.semantics {
 						role = Role.Switch
 						stateDescription = stateWords
+						onClick(label = actionWords) { tap(); true }
 					}
 				)
 		)
-		val message = error
-		if (message != null) {
-			Text(
-				if (message.isBlank()) stringResource(Res.string.follows_write_failed) else message,
-				style = MaterialTheme.typography.bodySmall,
-				color = MaterialTheme.colorScheme.error,
-				modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-			)
-		}
 	}
 
 	val follow = shown?.follow
@@ -278,7 +277,8 @@ private fun FollowSheet(
  */
 @Composable
 fun WishlistFollowLine(item: LbWishlistItem, modifier: Modifier = Modifier) {
-	val line = wishlistFollowLine(item) ?: return
+	val reader by koinInject<LbBotManager>().wishlistReader.collectAsState()
+	val line = wishlistFollowLine(item, reader.account) ?: return
 	Text(
 		when (line) {
 			WishlistFollowLine.Mine -> stringResource(Res.string.wishlist_via_follow_mine)

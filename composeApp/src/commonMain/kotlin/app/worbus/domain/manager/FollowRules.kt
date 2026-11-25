@@ -86,10 +86,14 @@ sealed interface WishlistFollowLine {
 	data class For(val addedBy: String) : WishlistFollowLine
 }
 
-/** The caller's own row, or (an admin) another user's, which only an admin's answer names. */
-fun wishlistFollowLine(item: LbWishlistItem): WishlistFollowLine? = when {
-	!item.viaFollow -> null
-	item.mine -> WishlistFollowLine.Mine
-	item.addedBy.isNotBlank() -> WishlistFollowLine.For(item.addedBy)
-	else -> null
+/**
+ * Controller Ruling 16: lb-bot sends `viaFollow` per caller (true for the row's adder through a follow, or for an
+ * admin). The line is "you follow" when no `addedBy` is named (a non-admin's answer names nobody) or it names [me],
+ * "for <addedBy>" when it names another user. Not `mine`: that is true for an asker too, who may follow nobody.
+ */
+fun wishlistFollowLine(item: LbWishlistItem, me: String): WishlistFollowLine? {
+	if (!item.viaFollow) return null
+	val by = item.addedBy.trim()
+	return if (by.isBlank() || by.equals(me.trim(), ignoreCase = true)) WishlistFollowLine.Mine
+	else WishlistFollowLine.For(by)
 }

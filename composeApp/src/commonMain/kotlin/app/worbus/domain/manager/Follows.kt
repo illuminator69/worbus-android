@@ -1,7 +1,17 @@
 package app.worbus.domain.manager
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.nullable
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 
 /*
  * Discovery stage 3, follow an artist (I-007; PROTOCOL §15 "Follows"). `GET /lb/follows` answers the caller's
@@ -9,6 +19,38 @@ import kotlinx.serialization.Serializable
  * the same body plus `ok`. Never cached here or on disk: the answer is the caller's own (LbBotManager drops it
  * on an account switch). These types only read what lb-bot says; the rules about a Fresh row are FollowRules.kt.
  */
+
+/*
+ * Review C1, controller Ruling 15: every number the follows routes send is read leniently. lb-bot is Python, and
+ * `intervalSeconds` went out as `86400.0` (a float) where the first cut declared an `Int`: no body ever decoded.
+ * A number of any kind (an integer, a float, a quoted number) reads as a Double; anything else reads as the
+ * field's absence. `FollowsRealBodiesTest` decodes lb-bot's own test bodies.
+ */
+
+/** A number of any kind; a value that is not one reads 0. */
+object LenientDoubleSerializer : KSerializer<Double> {
+	override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("app.worbus.LenientDouble", PrimitiveKind.DOUBLE)
+	override fun deserialize(decoder: Decoder): Double = lenientNumber(decoder) ?: 0.0
+	override fun serialize(encoder: Encoder, value: Double) = encoder.encodeDouble(value)
+}
+
+/** [LenientDoubleSerializer] for a field that may be null; a value that is not a number reads null. */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+object LenientNullableDoubleSerializer : KSerializer<Double?> {
+	override val descriptor: SerialDescriptor =
+		PrimitiveSerialDescriptor("app.worbus.LenientNullableDouble", PrimitiveKind.DOUBLE).nullable
+	override fun deserialize(decoder: Decoder): Double? = lenientNumber(decoder)
+	override fun serialize(encoder: Encoder, value: Double?) {
+		if (value == null) encoder.encodeNull() else encoder.encodeDouble(value)
+	}
+}
+
+private fun lenientNumber(decoder: Decoder): Double? {
+	val json = decoder as? JsonDecoder ?: return decoder.decodeDouble()
+	val element = json.decodeJsonElement()
+	if (element is JsonNull || element !is JsonPrimitive) return null
+	return element.content.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+}
 
 /** A recorded release's state. Missing or unknown reads [OUT] ([followReleaseStateOf]). */
 enum class FollowReleaseState { UPCOMING, OUT, WAITING, ADDED, REMOVED, OWNED }
@@ -58,7 +100,7 @@ data class LbFollow(
 	val name: String = "",
 	val types: List<String> = FOLLOW_DEFAULT_TYPES,
 	val auto: Boolean = false,
-	val followedAt: Double = 0.0,
+	@Serializable(with = LenientDoubleSerializer::class) val followedAt: Double = 0.0,
 	/** The Navidrome artist id for [mbid], "" when the library has none. */
 	val artistId: String = "",
 	val last: LbFollowLast? = null
@@ -86,22 +128,30 @@ data class LbFollowRelease(
 data class LbFollows(
 	val follows: List<LbFollow> = emptyList(),
 	val releases: List<LbFollowRelease> = emptyList(),
-	val max: Int = 500,
+	/** lb-bot's cap on follows ([limit] reads it). */
+	@Serializable(with = LenientDoubleSerializer::class) val max: Double = FOLLOWS_MAX_DEFAULT.toDouble(),
 	/** The end of the last pass that read a fresh feed (seconds); null before the first since lb-bot started. */
-	val checkedAt: Double? = null,
+	@Serializable(with = LenientNullableDoubleSerializer::class) val checkedAt: Double? = null,
 	val lastError: String = "",
 	/** When the last failed pass happened (seconds); null when [lastError] is "". */
-	val lastErrorAt: Double? = null,
+	@Serializable(with = LenientNullableDoubleSerializer::class) val lastErrorAt: Double? = null,
 	/** The server-wide stop (`followsAutoAdd`); absent reads on. */
 	val autoAddOn: Boolean = true,
 	@SerialName("autoMeans") val autoMeans: String = "",
-	val intervalSeconds: Int = 86400,
+	/** The longest gap between the watcher's checks (seconds). Unread by the app; decoded so it never fails a body. */
+	@Serializable(with = LenientDoubleSerializer::class) val intervalSeconds: Double = 86400.0,
 	val ok: Boolean = false,
 	val followed: String = "",
 	val removed: Boolean = false
 ) {
 	val autoMeansOf: FollowAutoMeans get() = followAutoMeansOf(autoMeans)
+
+	/** [max] as a count; one that is not a positive number reads lb-bot's 500. */
+	val limit: Int get() = max.toInt().takeIf { it > 0 } ?: FOLLOWS_MAX_DEFAULT
 }
+
+/** lb-bot's `FOLLOWS_MAX`. */
+const val FOLLOWS_MAX_DEFAULT = 500
 
 /** One write's body: only the keys given are sent ([lbWireJson] leaves a null out). */
 @Serializable
