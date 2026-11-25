@@ -102,5 +102,15 @@ class FollowHeroTest {
 		assertEquals(FollowSheetState(), open.closed())
 		assertEquals(FollowSheetState(open = true), FollowSheetState(message = "old").opened())
 	}
+
+	@Test
+	fun aHiddenChipNeverReopensItsSheet() {
+		// Re-review 3: lb-bot gone (or the routes missing) hides the chip with its sheet open; when the chip comes back
+		// the sheet must not open by itself.
+		val open = FollowSheetState(open = true, message = "x")
+		assertEquals(FollowSheetState(), open.afterChip(app.worbus.domain.manager.FollowChipState.Hidden))
+		assertEquals(open, open.afterChip(app.worbus.domain.manager.FollowChipState.Reserved))
+		assertEquals(open, open.afterChip(app.worbus.domain.manager.FollowChipState.Shown(following = true, follow = null)))
+	}
 }
 

@@ -42,7 +42,10 @@ class FollowHeroGuardTest {
 		// Re-review 2, Q2 and Q3: no tap and no focus while not live, and no colour pop as the hero fades.
 		assertTrue("enabled = live," in chip, "FollowChip must use enabled = live")
 		assertTrue("disabledContainerColor = enabledColors.containerColor" in chip)
-		assertTrue("disabledLabelColor = enabledColors.labelColor" in chip)
+		// Re-review 3: M3 1.5.0-alpha27 reads disabledLabelColor for any disabled chip, selected or not.
+		assertTrue("disabledLabelColor = if (following) enabledColors.selectedLabelColor else enabledColors.labelColor" in chip)
+		assertTrue("disabledLeadingIconColor = if (following) enabledColors.selectedLeadingIconColor else enabledColors.leadingIconColor" in chip)
+		assertTrue("colors = colors," in chip, "the chip must be given those colours")
 		assertTrue("disabledSelectedContainerColor = enabledColors.selectedContainerColor" in chip)
 		assertTrue("filterChipBorder(enabled = true" in chip)
 	}
@@ -53,5 +56,10 @@ class FollowHeroGuardTest {
 		val screen = sourceFile("src/commonMain/kotlin/app/worbus/ui/screens/artist/ArtistDetailScreen.kt").readText()
 		assertTrue("fallbackBio = artistAboutFallbackBio(state.artist.biography, headerBio)" in screen)
 	}
-}
 
+	@Test
+	fun aHiddenChipResetsItsSheet() {
+		// Re-review 3: the early return for Hidden would skip the sheet's own close; the state is reset there.
+		assertTrue("sheet = sheet.afterChip(state)" in chip)
+	}
+}

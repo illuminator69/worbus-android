@@ -107,7 +107,12 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier, active
 	LaunchedEffect(mbid) { if (mbid.isNotBlank()) lbBot.refreshFollows() }
 
 	val state = followChipState(announced, mbid, answer, readFailed)
-	if (state == FollowChipState.Hidden) return
+	if (state == FollowChipState.Hidden) {
+		// Re-review 3: hidden with its sheet open (lb-bot gone, the routes missing), the sheet is reset, so it never
+		// opens by itself when the chip comes back.
+		if (sheet != FollowSheetState()) LaunchedEffect(Unit) { sheet = sheet.afterChip(state) }
+		return
+	}
 
 	fun run(call: suspend () -> FollowWrite) {
 		if (busy) return
@@ -142,9 +147,11 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier, active
 	val enabledColors = FilterChipDefaults.filterChipColors()
 	val colors = enabledColors.copy(
 		disabledContainerColor = enabledColors.containerColor,
-		disabledLabelColor = enabledColors.labelColor,
-		disabledLeadingIconColor = enabledColors.leadingIconColor,
-		disabledTrailingIconColor = enabledColors.trailingIconColor,
+		// Re-review 3: Material3 1.5.0-alpha27's SelectableChipColors read disabledLabelColor (and the disabled icon
+		// colours) for any disabled chip, selected or not, so these follow the selection.
+		disabledLabelColor = if (following) enabledColors.selectedLabelColor else enabledColors.labelColor,
+		disabledLeadingIconColor = if (following) enabledColors.selectedLeadingIconColor else enabledColors.leadingIconColor,
+		disabledTrailingIconColor = if (following) enabledColors.selectedTrailingIconColor else enabledColors.trailingIconColor,
 		disabledSelectedContainerColor = enabledColors.selectedContainerColor
 	)
 	Box(modifier.padding(start = 8.dp)) {
@@ -336,6 +343,9 @@ fun followWriteMessage(write: FollowWrite, sheetOpen: Boolean, generic: String):
 data class FollowSheetState(val open: Boolean = false, val message: String = "") {
 	fun opened(): FollowSheetState = FollowSheetState(open = true)
 	fun closed(): FollowSheetState = FollowSheetState()
+
+	/** The chip hidden (lb-bot gone, the routes missing): the sheet is reset, so it never reopens by itself. */
+	fun afterChip(chip: FollowChipState): FollowSheetState = if (chip == FollowChipState.Hidden) closed() else this
 
 	/** The caller's follow of the artist, as now read: gone elsewhere, the sheet closes and forgets its line. */
 	fun afterFollow(follow: LbFollow?): FollowSheetState = if (open && follow == null) closed() else this
