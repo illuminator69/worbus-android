@@ -1,5 +1,7 @@
 package app.worbus.ui.screens.external
 
+import app.worbus.domain.manager.WishlistFollowLine
+import app.worbus.domain.manager.wishlistFollowLine
 import app.worbus.domain.manager.LbWishlist
 import app.worbus.domain.manager.LbWishlistItem
 import app.worbus.domain.manager.WishlistState
@@ -59,7 +61,9 @@ data class WishlistControl(
 	val action: WishlistAction? = null,
 	val sentence: WishlistSentence? = null,
 	/** An admin's decline note, verbatim ("" when there is none). */
-	val note: String = ""
+	val note: String = "",
+	/** Follow an artist: lb-bot's watcher made the row ("Added by itself…"), or null. */
+	val followLine: WishlistFollowLine? = null
 ) {
 	/** The capsule acts (add, ask, or today's remove); otherwise it shows the state. */
 	val capsuleActs: Boolean get() = action != null && action != WishlistAction.WITHDRAW
@@ -70,6 +74,14 @@ data class WishlistControl(
  * mode (not folded by role): with it off nothing looks for a wanted row, so it is "saved for later".
  */
 fun wishlistControl(
+	item: LbWishlistItem?,
+	admin: Boolean,
+	asksNeedApproval: Boolean,
+	downloadsOn: Boolean
+): WishlistControl =
+	controlFor(item, admin, asksNeedApproval, downloadsOn).copy(followLine = item?.let(::wishlistFollowLine))
+
+private fun controlFor(
 	item: LbWishlistItem?,
 	admin: Boolean,
 	asksNeedApproval: Boolean,

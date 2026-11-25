@@ -63,7 +63,9 @@ fun ArtistDetailScreenHeading(
 	ambientColor: Color,
 	/** Opens the full About section. Null when there is nothing more to show, in
 	 *  which case the teaser falls back to the Last.fm link as the only route out. */
-	onAboutClick: (() -> Unit)? = null
+	onAboutClick: (() -> Unit)? = null,
+	/** Follow an artist (I-007): the Follow control under the name (`FollowChip`), or none. */
+	follow: (@Composable () -> Unit)? = null
 ) {
 	val layoutDirection = LocalLayoutDirection.current
 	val progress by animateFloatAsState(if (scrolled) 0f else 1f)
@@ -168,6 +170,7 @@ fun ArtistDetailScreenHeading(
 						.alpha(progress)
 						.scale(progress)
 				)
+				follow?.invoke()
 			}
 		}
 	}

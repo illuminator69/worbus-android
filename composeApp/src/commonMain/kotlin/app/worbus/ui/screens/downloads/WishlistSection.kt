@@ -127,6 +127,7 @@ import app.worbus.ui.components.common.RemoteCoverArt
 import app.worbus.ui.components.common.SegmentedListButton
 import app.worbus.ui.components.common.SegmentedListButtonDefaults
 import app.worbus.ui.components.common.SegmentedListItem
+import app.worbus.ui.components.common.WishlistFollowLine
 import app.worbus.ui.components.common.SegmentedListItemDefaults.segmentedShapes
 import app.worbus.ui.components.common.SongRowDefaults
 import app.worbus.ui.components.common.SwipeToDismissBox
@@ -543,6 +544,8 @@ private fun WishlistRow(
 			supportingContent = {
 				Column {
 					Text(item.artist, maxLines = 1, overflow = TextOverflow.Ellipsis)
+					// Follow an artist: a row lb-bot's watcher made says so.
+					WishlistFollowLine(item)
 					// Gaps and clips (2026-11-17, Ruling 4): a gaps ask wears a "Missing tracks" pill beside the row's
 					// state words, in every section (the admin's Asked for too), never in their place.
 					val gapsAsk = wishlistRowSaysMissingTracks(item)

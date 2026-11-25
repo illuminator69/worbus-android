@@ -55,7 +55,9 @@ fun ArtistHero(
 	scanning: Boolean,
 	innerPadding: PaddingValues,
 	scrolled: Boolean,
-	modifier: Modifier = Modifier
+	modifier: Modifier = Modifier,
+	/** Follow an artist (I-007): the Follow control under the name (`FollowChip`), or none. */
+	follow: (@Composable () -> Unit)? = null
 ) {
 	val layoutDirection = LocalLayoutDirection.current
 	val progress by animateFloatAsState(if (scrolled) 0f else 1f)
@@ -115,6 +117,7 @@ fun ArtistHero(
 						.alpha(progress)
 						.scale(progress)
 				)
+				follow?.invoke()
 			}
 		}
 	}

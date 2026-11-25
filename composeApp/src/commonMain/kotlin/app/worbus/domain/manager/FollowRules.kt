@@ -39,3 +39,57 @@ const val ROUTE_FOLLOWS_REMOVE = "POST /lb/follows/remove"
 fun followRoutesAnnounced(routes: List<String>, proxyOff: Boolean, missing: Boolean): Boolean =
 	!proxyOff && !missing &&
 		ROUTE_FOLLOWS_GET in routes && ROUTE_FOLLOWS_SET in routes && ROUTE_FOLLOWS_REMOVE in routes
+
+// --- the artist page's Follow control and the wishlist line (Task A3) ------------------------------------------
+
+/** What the artist page's Follow control is. */
+sealed interface FollowChipState {
+	/** No control and no gap: an older server, no MusicBrainz id, or a first read that failed. */
+	data object Hidden : FollowChipState
+
+	/** The follows read is out: the control's place is held so the hero does not move when it lands. */
+	data object Reserved : FollowChipState
+
+	/** "Follow" or "Following"; [follow] is the caller's follow of this artist when [following]. */
+	data class Shown(val following: Boolean, val follow: LbFollow?) : FollowChipState
+}
+
+fun followChipState(announced: Boolean, mbid: String, answer: LbFollows?, readFailed: Boolean): FollowChipState {
+	if (!announced || mbid.isBlank()) return FollowChipState.Hidden
+	if (answer == null) return if (followsPendingOf(announced, null, readFailed)) FollowChipState.Reserved else FollowChipState.Hidden
+	val key = mbid.trim().lowercase()
+	val follow = answer.follows.firstOrNull { it.mbid.trim().lowercase() == key }
+	return FollowChipState.Shown(following = follow != null, follow = follow)
+}
+
+/** The sheet's line under "Add new albums by itself" (contract copy, by `autoMeans`), or the server stop. */
+enum class FollowSwitchLine { ADD, ASK, LIST, STOPPED }
+
+fun followSwitchLine(answer: LbFollows): FollowSwitchLine = when {
+	!answer.autoAddOn -> FollowSwitchLine.STOPPED
+	else -> when (answer.autoMeansOf) {
+		FollowAutoMeans.ADD -> FollowSwitchLine.ADD
+		FollowAutoMeans.ASK -> FollowSwitchLine.ASK
+		FollowAutoMeans.LIST -> FollowSwitchLine.LIST
+	}
+}
+
+/** [types] with [type] ticked or unticked, in the sheet's order; null when that would leave none (lb-bot's 400). */
+fun toggledTypes(types: List<String>, type: String): List<String>? {
+	val next = if (type in types) types - type else types + type
+	return FOLLOW_TYPES.filter { it in next }.ifEmpty { null }
+}
+
+/** Why a follow put a wishlist row there: "Added by itself: you follow this artist." / "Added by itself for <addedBy>." */
+sealed interface WishlistFollowLine {
+	data object Mine : WishlistFollowLine
+	data class For(val addedBy: String) : WishlistFollowLine
+}
+
+/** The caller's own row, or (an admin) another user's, which only an admin's answer names. */
+fun wishlistFollowLine(item: LbWishlistItem): WishlistFollowLine? = when {
+	!item.viaFollow -> null
+	item.mine -> WishlistFollowLine.Mine
+	item.addedBy.isNotBlank() -> WishlistFollowLine.For(item.addedBy)
+	else -> null
+}

@@ -4,6 +4,7 @@ package app.worbus.ui.screens.external
 
 import app.worbus.ui.components.common.ROW_PLACEHOLDERS
 import app.worbus.ui.components.common.RowPlaceholder
+import app.worbus.ui.components.common.FollowChip
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
@@ -180,7 +181,8 @@ fun ExternalArtistScreen(artistMbid: String, name: String) {
 					name = artistName,
 					scanning = page == ArtistPageState.Scanning,
 					innerPadding = innerPadding,
-					scrolled = scrolled
+					scrolled = scrolled,
+					follow = { FollowChip(mbid = artistMbid, name = artistName) }
 				)
 				// lb-bot's About, the only one an unowned artist can have. Absent when lb-bot has
 				// none; an article that arrives later rolls in rather than pushing the page down.

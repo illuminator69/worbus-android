@@ -2,6 +2,9 @@
 
 package app.worbus.ui.screens.external
 
+import app.worbus.domain.manager.WishlistFollowLine
+import worbus.composeapp.generated.resources.wishlist_via_follow_for
+import worbus.composeapp.generated.resources.wishlist_via_follow_mine
 import app.worbus.ui.components.common.rowPlaceholders
 import androidx.compose.foundation.background
 import worbus.composeapp.generated.resources.clips_source
@@ -645,7 +648,12 @@ private fun WishlistLine(control: WishlistControl, refusal: WishlistWrite.Refuse
 	val refused = refusal?.let { it.message.ifBlank { stringResource(Res.string.wishlist_write_try_again) } }
 	val sentence = control.sentence?.let { stringResource(wishlistSentenceRes(it)) }
 	val withdraw = control.action == WishlistAction.WITHDRAW
-	val lines = listOfNotNull(refused, sentence, control.note.ifBlank { null })
+	val followLine = when (val f = control.followLine) {
+		null -> null
+		WishlistFollowLine.Mine -> stringResource(Res.string.wishlist_via_follow_mine)
+		is WishlistFollowLine.For -> stringResource(Res.string.wishlist_via_follow_for, "\u2068${f.addedBy}\u2069")
+	}
+	val lines = listOfNotNull(refused, sentence, control.note.ifBlank { null }, followLine)
 	// Residual (finding 4's fallback): the line is always composed, empty when there is nothing to say, so a refusal
 	// appearing is a change inside an existing live region, which TalkBack speaks.
 	Row(

@@ -1,0 +1,292 @@
+package app.worbus.ui.components.common
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import app.worbus.domain.manager.FOLLOW_TYPES
+import app.worbus.domain.manager.FollowChipState
+import app.worbus.domain.manager.FollowSwitchLine
+import app.worbus.domain.manager.FollowWrite
+import app.worbus.domain.manager.LbBotManager
+import app.worbus.domain.manager.LbFollow
+import app.worbus.domain.manager.LbWishlistItem
+import app.worbus.domain.manager.WishlistFollowLine
+import app.worbus.domain.manager.wishlistFollowLine
+import app.worbus.domain.manager.followChipState
+import app.worbus.domain.manager.followSwitchLine
+import app.worbus.domain.manager.toggledTypes
+import app.worbus.ui.components.sheets.ModalBottomSheet
+import app.worbus.ui.components.sheets.SheetHeader
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
+import worbus.composeapp.generated.resources.Res
+import worbus.composeapp.generated.resources.action_follow_artist
+import worbus.composeapp.generated.resources.action_following_artist
+import worbus.composeapp.generated.resources.action_unfollow_artist
+import worbus.composeapp.generated.resources.follow_state_following
+import worbus.composeapp.generated.resources.follow_state_not_following
+import worbus.composeapp.generated.resources.follow_switch
+import worbus.composeapp.generated.resources.follow_switch_add
+import worbus.composeapp.generated.resources.follow_switch_ask
+import worbus.composeapp.generated.resources.follow_switch_list
+import worbus.composeapp.generated.resources.follow_type_albums
+import worbus.composeapp.generated.resources.follow_type_eps
+import worbus.composeapp.generated.resources.follow_type_singles
+import worbus.composeapp.generated.resources.follows_server_stop
+import worbus.composeapp.generated.resources.follows_write_failed
+import worbus.composeapp.generated.resources.wishlist_via_follow_for
+import worbus.composeapp.generated.resources.wishlist_via_follow_mine
+
+/**
+ * Follow an artist (I-007), Task A3: the one Follow control under the artist's name, in both heroes (the owned
+ * page's `ArtistDetailScreenHeading`, the unowned page's `ArtistHero`). [mbid] is the effective MusicBrainz id
+ * (the owned page's `artistMbid.effective`, the unowned page's route key).
+ *
+ * - Shown while the hub names the routes and the id exists; its place is held while the follows read is out
+ *   ([FollowChipState.Reserved]) and absent when a first read failed (no blank gap). One width for both labels
+ *   (both are laid out, one is drawn), so it never changes size, and it is ONE node whose label changes, so focus
+ *   and TalkBack stay on it across Follow and Following. 48 dp target, a switch's role and state.
+ * - "Follow" follows with lb-bot's defaults at once; "Following" opens a sheet (one resting place, fully shown)
+ *   with the types, the switch and its line, and Unfollow.
+ * - The follows are read when the control first composes for an artist (each artist page opened).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier) {
+	val lbBot = koinInject<LbBotManager>()
+	val announced by lbBot.followsAnnounced.collectAsState()
+	val answer by lbBot.follows.collectAsState()
+	val readFailed by lbBot.followsReadFailed.collectAsState()
+	val scope = rememberCoroutineScope()
+	var busy by remember { mutableStateOf(false) }
+	var sheetOpen by remember { mutableStateOf(false) }
+	// A refusal in lb-bot's words ("" for the generic sentence); null with nothing to say.
+	var error by remember { mutableStateOf<String?>(null) }
+
+	LaunchedEffect(mbid) { if (mbid.isNotBlank()) lbBot.refreshFollows() }
+
+	val state = followChipState(announced, mbid, answer, readFailed)
+	if (state == FollowChipState.Hidden) return
+
+	fun run(call: suspend () -> FollowWrite) {
+		if (busy) return
+		busy = true
+		error = null
+		scope.launch {
+			try {
+				error = when (val result = call()) {
+					is FollowWrite.Done -> null
+					is FollowWrite.Refused -> result.message
+					is FollowWrite.Failed -> ""
+				}
+			} finally {
+				busy = false
+			}
+		}
+	}
+
+	val shown = state as? FollowChipState.Shown
+	val following = shown?.following == true
+	val followLabel = stringResource(Res.string.action_follow_artist)
+	val followingLabel = stringResource(Res.string.action_following_artist)
+	val stateWords = stringResource(if (following) Res.string.follow_state_following else Res.string.follow_state_not_following)
+	Column(modifier) {
+		FilterChip(
+			selected = following,
+			enabled = shown != null,
+			onClick = {
+				if (shown == null || busy) return@FilterChip
+				if (following) sheetOpen = true else run { lbBot.follow(mbid, name) }
+			},
+			label = {
+				// Both labels are laid out, one is drawn: one width whatever the state.
+				Box(contentAlignment = Alignment.Center) {
+					Text(followingLabel, modifier = Modifier.alpha(if (following) 1f else 0f).hiddenUnless(following), maxLines = 1)
+					Text(followLabel, modifier = Modifier.alpha(if (following) 0f else 1f).hiddenUnless(!following), maxLines = 1)
+				}
+			},
+			modifier = Modifier
+				.heightIn(min = 48.dp)
+				// The held place is the control, invisible and silent.
+				.alpha(if (shown == null) 0f else 1f)
+				.then(
+					if (shown == null) Modifier.clearAndSetSemantics {}
+					else Modifier.semantics {
+						role = Role.Switch
+						stateDescription = stateWords
+					}
+				)
+		)
+		val message = error
+		if (message != null) {
+			Text(
+				if (message.isBlank()) stringResource(Res.string.follows_write_failed) else message,
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.error,
+				modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+			)
+		}
+	}
+
+	val follow = shown?.follow
+	if (sheetOpen && follow != null) {
+		FollowSheet(
+			name = name,
+			follow = follow,
+			switchLine = answer?.let(::followSwitchLine) ?: FollowSwitchLine.ADD,
+			busy = busy,
+			onTypes = { types -> run { lbBot.updateFollow(mbid, types = types) } },
+			onAuto = { auto -> run { lbBot.updateFollow(mbid, auto = auto) } },
+			onUnfollow = {
+				sheetOpen = false
+				run { lbBot.unfollow(mbid) }
+			},
+			onDismiss = { sheetOpen = false }
+		)
+	} else if (sheetOpen) {
+		// Unfollowed elsewhere while the sheet was open.
+		LaunchedEffect(Unit) { sheetOpen = false }
+	}
+}
+
+/** The label not drawn is not read either. */
+private fun Modifier.hiddenUnless(shown: Boolean): Modifier = if (shown) this else this.clearAndSetSemantics {}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FollowSheet(
+	name: String,
+	follow: LbFollow,
+	switchLine: FollowSwitchLine,
+	busy: Boolean,
+	onTypes: (List<String>) -> Unit,
+	onAuto: (Boolean) -> Unit,
+	onUnfollow: () -> Unit,
+	onDismiss: () -> Unit
+) {
+	ModalBottomSheet(onDismissRequest = onDismiss) {
+		SheetHeader(name)
+		Column(
+			Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+			verticalArrangement = Arrangement.spacedBy(SegmentedListItemDefaults.SegmentedGap)
+		) {
+			FOLLOW_TYPES.forEachIndexed { index, type ->
+				val checked = type in follow.types
+				val next = toggledTypes(follow.types, type)
+				val label = stringResource(
+					when (type) {
+						"Album" -> Res.string.follow_type_albums
+						"EP" -> Res.string.follow_type_eps
+						else -> Res.string.follow_type_singles
+					}
+				)
+				Row(
+					Modifier
+						.fillMaxWidth()
+						.heightIn(min = 48.dp)
+						.toggleable(
+							value = checked,
+							enabled = !busy && next != null,
+							role = Role.Checkbox,
+							onValueChange = { next?.let(onTypes) }
+						),
+					verticalAlignment = Alignment.CenterVertically
+				) {
+					Checkbox(checked = checked, onCheckedChange = null, enabled = !busy && next != null)
+					Text(label, modifier = Modifier.padding(start = 12.dp))
+				}
+			}
+			val stopped = switchLine == FollowSwitchLine.STOPPED
+			Row(
+				Modifier
+					.fillMaxWidth()
+					.heightIn(min = 48.dp)
+					.padding(top = 8.dp)
+					.toggleable(
+						value = follow.auto && !stopped,
+						enabled = !busy && !stopped,
+						role = Role.Switch,
+						onValueChange = onAuto
+					),
+				verticalAlignment = Alignment.CenterVertically
+			) {
+				Column(Modifier.weight(1f)) {
+					Text(stringResource(Res.string.follow_switch), style = MaterialTheme.typography.bodyLarge)
+					Text(
+						stringResource(
+							when (switchLine) {
+								FollowSwitchLine.ADD -> Res.string.follow_switch_add
+								FollowSwitchLine.ASK -> Res.string.follow_switch_ask
+								FollowSwitchLine.LIST -> Res.string.follow_switch_list
+								FollowSwitchLine.STOPPED -> Res.string.follows_server_stop
+							}
+						),
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+				}
+				Switch(checked = follow.auto && !stopped, onCheckedChange = null, enabled = !busy && !stopped)
+			}
+			SegmentedListButton(
+				modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+				onClick = onUnfollow,
+				enabled = !busy,
+				colors = SegmentedListButtonDefaults.colors(),
+				shapes = SegmentedListButtonDefaults.shapes(index = 0, count = 1)
+			) {
+				Text(stringResource(Res.string.action_unfollow_artist))
+			}
+		}
+	}
+}
+
+/**
+ * Why a follow put a wishlist row there (Task A3, contract copy): "Added by itself: you follow this artist." on the
+ * caller's own row, "Added by itself for <addedBy>." on another user's (an admin's answer only names them). Draws
+ * nothing for any other row, or an lb-bot from before (`viaFollow` absent).
+ */
+@Composable
+fun WishlistFollowLine(item: LbWishlistItem, modifier: Modifier = Modifier) {
+	val line = wishlistFollowLine(item) ?: return
+	Text(
+		when (line) {
+			WishlistFollowLine.Mine -> stringResource(Res.string.wishlist_via_follow_mine)
+			// Names are bidi-isolated where they are put into a sentence (as the ask lines).
+			is WishlistFollowLine.For -> stringResource(Res.string.wishlist_via_follow_for, "⁨${line.addedBy}⁩")
+		},
+		style = MaterialTheme.typography.bodySmall,
+		maxLines = 2,
+		modifier = modifier
+	)
+}

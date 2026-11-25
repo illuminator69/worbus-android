@@ -70,6 +70,7 @@ import androidx.compose.ui.draw.clip
 import app.worbus.ui.screens.artist.components.DiscographyScanAction
 import app.worbus.ui.components.common.SegmentedListItemDefaults.segmentedShapes
 import app.worbus.ui.components.common.SongRowDefaults
+import app.worbus.ui.components.common.FollowChip
 import app.worbus.ui.screens.artist.viewmodels.DiscographySection
 import app.worbus.ui.screens.external.components.ReleaseRows
 import org.jetbrains.compose.resources.pluralStringResource
@@ -401,6 +402,10 @@ fun ArtistDetailScreen(
 								{ viewModel.openAbout() }
 							} else {
 								null
+							},
+							// Follow an artist: under the effective MBID (the override, else Navidrome's tag).
+							follow = artistMbid.effective.takeIf { it.isNotBlank() }?.let { mbid ->
+								{ FollowChip(mbid = mbid, name = state.artist.name) }
 							}
 						)
 						if (aboutOpen) {
