@@ -99,6 +99,22 @@ class DiscoverStackTest {
 		assertEquals(listOf("fresh:rg-ok", "similar:mb-new", "chart:c-new"), discoverStack(ui).map { it.key })
 	}
 
+	/*
+	 * Follow an artist (I-007): a fresh release by a followed artist is in the stack whether or not the library has
+	 * the artist (the Following scope's rows reach it through the Fresh filters), and it says why in its own words.
+	 */
+	@Test
+	fun aFollowedArtistsReleaseSaysSoAndNeedNotBeOwned() {
+		val followedRow = fresh("followed", artistOwned = false).copy(artistMbids = listOf("other", "m-f"))
+		val ui = DiscoverUi(
+			fresh = listOf(followedRow, fresh("mine"), fresh("stranger", artistOwned = false)),
+			followed = setOf("m-f")
+		)
+		val stack = discoverStack(ui)
+		assertEquals(listOf("fresh:rg-followed", "fresh:rg-mine"), stack.map { it.key })
+		assertEquals(listOf(DiscoverReason.FreshFollowed, DiscoverReason.Fresh), stack.map { it.reason })
+	}
+
 	@Test
 	fun anEmptySourceLeavesNoHole() {
 		val ui = full.copy(fresh = emptyList(), charts = emptyList(), lbCharts = emptyList())

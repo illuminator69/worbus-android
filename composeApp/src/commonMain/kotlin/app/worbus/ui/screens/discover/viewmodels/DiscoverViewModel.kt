@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import app.worbus.data.database.dao.ArtistDao
 import app.worbus.data.database.dao.PlaylistDao
@@ -34,6 +35,8 @@ import app.worbus.domain.manager.LbDeezerGenre
 import app.worbus.domain.manager.WeeklyMissing
 import app.worbus.domain.manager.lbChartAlbums
 import app.worbus.domain.manager.weeklyMissingOf
+import app.worbus.domain.manager.followedMbids
+import app.worbus.domain.manager.followsPendingOf
 import app.worbus.domain.manager.PreferenceManager
 import app.worbus.domain.manager.LbSimilarArtist
 import app.worbus.domain.manager.RediscoveryPlaylists
@@ -122,7 +125,9 @@ data class DiscoverUi(
 	 * address.
 	 */
 	val genres: List<LbDeezerGenre> = emptyList(),
-	val genre: String = DEEZER_GENRE_ALL
+	val genre: String = DEEZER_GENRE_ALL,
+	/** Follow an artist: the caller's followed MusicBrainz ids (the stack's "New from artists you follow"). */
+	val followed: Set<String> = emptySet()
 )
 
 /**
@@ -177,6 +182,9 @@ class DiscoverViewModel(
 	 *  it would run afterwards and null out the job `init` had just stored. */
 	private var loadJob: Job? = null
 
+	/** The last Fresh feed read, so the rows can be drawn again when the follows answer moves. */
+	private var lastFreshFeed: LbFreshFeed? = null
+
 	init {
 		load()
 		// The one row that is not a snapshot. Every other row here is loaded once per
@@ -190,7 +198,25 @@ class DiscoverViewModel(
 				_state.update { it.copy(mixes = mixes) }
 			}
 		}
+		// Follow an artist: the Fresh rows under a stored "Artists you follow" scope, and the stack's reason.
+		viewModelScope.launch {
+			combine(lbBotManager.follows, lbBotManager.followsReadFailed) { a, b -> a to b }.collect {
+				val followed = followedNow()
+				val rows = lastFreshFeed?.let { feed ->
+					discoverFreshRows(feed, ROW_LIMIT, FreshFilters.of(preferenceManager, followed, followsPendingNow()))
+				}
+				_state.update { ui -> ui.copy(followed = followed, fresh = rows ?: ui.fresh) }
+			}
+		}
 	}
+
+
+	private fun followsPendingNow(): Boolean = followsPendingOf(
+		lbBotManager.followsAnnounced.value, lbBotManager.follows.value, lbBotManager.followsReadFailed.value
+	)
+
+	private fun followedNow(): Set<String> =
+		if (lbBotManager.followsAnnounced.value) followedMbids(lbBotManager.follows.value) else emptySet()
 
 	/** A full load: both capability probes, then every row. Pull-to-refresh is [refresh]. */
 	fun load(policy: LbCachePolicy = LbCachePolicy.NORMAL) = start(policy, reprobeClap = true, quiet = false)
@@ -389,7 +415,8 @@ class DiscoverViewModel(
 	 */
 	private suspend fun loadFresh(policy: LbCachePolicy) {
 		lbBotManager.freshReleases(preferenceManager.freshDays, policy = policy).collect { feed ->
-			val rows = discoverFreshRows(feed, ROW_LIMIT, FreshFilters.of(preferenceManager))
+			if (feed != null) lastFreshFeed = feed
+			val rows = discoverFreshRows(feed, ROW_LIMIT, FreshFilters.of(preferenceManager, followedNow(), followsPendingNow()))
 			_state.update { it.copy(fresh = rows) }
 		}
 	}

@@ -3,6 +3,7 @@ package app.worbus.ui.screens.discover
 import app.worbus.domain.manager.LbBotManager
 import app.worbus.domain.manager.LbBrowseAlbum
 import app.worbus.domain.manager.LbFreshRelease
+import app.worbus.domain.manager.isFollowed
 import app.worbus.ui.screens.discover.viewmodels.DiscoverUi
 
 /*
@@ -30,6 +31,8 @@ fun stackRowLayout(fontScale: Float): StackRowLayout =
 /** Why a row is in the stack. [Similar] names the one artist the similar-artists merge was seeded by. */
 sealed interface DiscoverReason {
 	data object Fresh : DiscoverReason
+	/** Follow an artist: a fresh release by an artist the caller follows ("New from artists you follow"). */
+	data object FreshFollowed : DiscoverReason
 	data class Similar(val seed: String) : DiscoverReason
 	data object Chart : DiscoverReason
 	/** Discovery stage 2: ListenBrainz's sitewide chart — popularity, not a recommendation. */
@@ -65,7 +68,9 @@ data class DiscoverEntry(
  */
 fun discoverStack(ui: DiscoverUi, limit: Int = 10): List<DiscoverEntry> {
 	val fresh = ui.fresh
-		.filter { it.artistOwned && !it.releaseOwned && it.releaseGroupMbid.isNotBlank() }
+		.filter {
+			(it.artistOwned || isFollowed(it, ui.followed)) && !it.releaseOwned && it.releaseGroupMbid.isNotBlank()
+		}
 		.distinctBy { it.releaseGroupMbid }
 		.take(3)
 		.map {
@@ -73,7 +78,7 @@ fun discoverStack(ui: DiscoverUi, limit: Int = 10): List<DiscoverEntry> {
 				key = "fresh:${it.releaseGroupMbid}",
 				title = it.releaseName,
 				subtitle = it.artist,
-				reason = DiscoverReason.Fresh,
+				reason = if (isFollowed(it, ui.followed)) DiscoverReason.FreshFollowed else DiscoverReason.Fresh,
 				target = DiscoverTarget.Release(it),
 				art = LbBotManager.freshCoverUrl(it),
 				isArtist = false

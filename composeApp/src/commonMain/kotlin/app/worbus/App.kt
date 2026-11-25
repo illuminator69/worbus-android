@@ -147,6 +147,7 @@ import app.worbus.ui.screens.downloads.DownloadsSection
 import app.worbus.domain.manager.MatchesSection
 import app.worbus.ui.screens.wishlist.SourceHistoryOrWishlist
 import app.worbus.ui.screens.wishlist.WishlistScreen
+import app.worbus.ui.screens.follows.FollowsScreen
 import app.worbus.domain.manager.SourceHistorySection
 import app.worbus.ui.screens.settings.PendingActionsScreen
 import app.worbus.ui.screens.settings.SettingsDataStorageScreen
@@ -732,6 +733,9 @@ private fun entryProvider(
 		}
 		entry<Screen.Wishlist> {
 			Washed { WishlistScreen() }
+		}
+		entry<Screen.Follows> {
+			Washed { FollowsScreen() }
 		}
 		entry<Screen.SavedQueues> {
 			Washed { SavedQueuesScreen() }

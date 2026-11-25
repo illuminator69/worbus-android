@@ -49,6 +49,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,6 +65,15 @@ import worbus.composeapp.generated.resources.fresh_chip_in_library
 import worbus.composeapp.generated.resources.fresh_chip_upcoming
 import worbus.composeapp.generated.resources.fresh_empty_all
 import worbus.composeapp.generated.resources.fresh_empty_played
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import worbus.composeapp.generated.resources.fresh_empty_following
+import worbus.composeapp.generated.resources.fresh_scope_following
+import worbus.composeapp.generated.resources.follows_link
+import worbus.composeapp.generated.resources.follows_link_count
+import worbus.composeapp.generated.resources.follows_link_description
 import worbus.composeapp.generated.resources.fresh_empty_type
 import worbus.composeapp.generated.resources.fresh_empty_yours
 import worbus.composeapp.generated.resources.fresh_failed
@@ -152,6 +163,11 @@ fun FreshScreen(nested: Boolean = false) {
 	// The order and the window are upstream's sort sheet, as every library list's are; the
 	// scope and the type stay chips, being what the page is OF rather than how it is ordered.
 	val actions: @Composable RowScope.() -> Unit = {
+		// Follow an artist: the followed artists' page, shown wherever the hub names the routes (also with
+		// no follows: the page says how to follow).
+		if (state.followsAnnounced) {
+			FollowingLink(count = state.followCount, onClick = { backStack.add(Screen.Follows) })
+		}
 		FreshSortButton(
 			nested = nested,
 			state = state,
@@ -208,7 +224,7 @@ fun FreshScreen(nested: Boolean = false) {
 					)
 				}
 
-				if (state.groups.isEmpty() && state.loading) {
+				if (state.groups.isEmpty() && (state.loading || state.followsPending)) {
 					artGridPlaceholder()
 					return@ArtGrid
 				}
@@ -228,8 +244,10 @@ fun FreshScreen(nested: Boolean = false) {
 										state.type != FreshType.ALL -> Res.string.fresh_empty_type
 										state.scope == FreshScope.YOURS -> Res.string.fresh_empty_yours
 										state.scope == FreshScope.PLAYED -> Res.string.fresh_empty_played
+										state.scope == FreshScope.FOLLOWING -> Res.string.fresh_empty_following
 										else -> Res.string.fresh_empty_all
-									}
+									},
+									state.days
 								)
 							)
 							// The feed is read once, from the screen's first frame.
@@ -342,6 +360,9 @@ private fun FreshScopeChips(state: FreshUi, onScope: (FreshScope) -> Unit) {
 		add(FreshScope.YOURS)
 		add(FreshScope.ALL)
 		if (state.playedOffered) add(FreshScope.PLAYED)
+		// Follow an artist: offered while the caller follows someone.
+		// A stored Following scope keeps its chip while the follows are read (no other scope's rows first).
+		if (state.followingOffered || state.followsPending) add(FreshScope.FOLLOWING)
 	}
 	PageChips(
 		options = scopes,
@@ -353,11 +374,32 @@ private fun FreshScopeChips(state: FreshUi, onScope: (FreshScope) -> Unit) {
 				FreshScope.ALL -> stringResource(Res.string.fresh_scope_all) + " (${state.allCount})"
 				FreshScope.PLAYED ->
 					stringResource(Res.string.fresh_scope_played) + " (${state.playedCount})"
+				FreshScope.FOLLOWING ->
+					stringResource(Res.string.fresh_scope_following) + " (${state.followingCount})"
 			}
 		},
 		onSelect = onScope,
 		contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp)
 	)
+}
+
+/** "Following (N)" in the top bar: the follows page. N is left out until the follows have been read. */
+@Composable
+private fun FollowingLink(count: Int?, onClick: () -> Unit) {
+	val label = if (count == null) stringResource(Res.string.follows_link)
+	else stringResource(Res.string.follows_link_count, count)
+	// The width the count will take is held from the first frame, so the link does not grow when it lands.
+	val reserve = if (count == null) stringResource(Res.string.follows_link_count, 0) else label
+	val description = label + ", " + stringResource(Res.string.follows_link_description)
+	TextButton(
+		onClick = onClick,
+		modifier = Modifier.semantics { contentDescription = description }
+	) {
+		Box(contentAlignment = Alignment.Center) {
+			Text(reserve, maxLines = 1, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
+			Text(label, maxLines = 1)
+		}
+	}
 }
 
 /**

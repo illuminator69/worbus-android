@@ -1,0 +1,153 @@
+package app.worbus.ui.screens.follows
+
+import app.worbus.domain.manager.LbFollow
+import app.worbus.domain.manager.LbFollowLast
+import app.worbus.domain.manager.LbFollowRelease
+import app.worbus.domain.manager.LbFollows
+import app.worbus.domain.manager.WishlistState
+import app.worbus.domain.manager.followsPendingOf
+import kotlinx.datetime.TimeZone
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+/*
+ * Follow an artist (I-007), Task A2: what the Following page draws, from the follows answer alone. The words are
+ * the desktop's (`follows.ts`, lane D): one copy for both apps.
+ */
+class FollowsModelTest {
+	private fun follow(mbid: String, name: String = mbid, types: List<String> = listOf("Album", "EP")) =
+		LbFollow(mbid = mbid, name = name, types = types)
+
+	private fun release(state: String, note: String = "") =
+		LbFollowRelease(rgid = "rg", title = "T", artist = "A", releaseDate = "2026-11-20", state = state, note = note)
+
+	@Test
+	fun typesReadInTheSheetsOrder() {
+		assertEquals(listOf(FollowTypeWord.ALBUMS, FollowTypeWord.EPS), followTypeWords(listOf("EP", "Album")))
+		assertEquals(
+			listOf(FollowTypeWord.ALBUMS, FollowTypeWord.EPS, FollowTypeWord.SINGLES),
+			followTypeWords(listOf("Single", "Album", "EP", "Other"))
+		)
+		assertEquals(emptyList(), followTypeWords(emptyList()))
+	}
+
+	@Test
+	fun theLastReleaseLine() {
+		assertEquals(FollowLastLine.None, followLastLine(null))
+		assertEquals(
+			FollowLastLine.Coming("2026-12-01", "New"),
+			followLastLine(LbFollowLast(rgid = "r", title = "New", releaseDate = "2026-12-01", state = "upcoming"))
+		)
+		assertEquals(
+			FollowLastLine.Out("2026-11-01", "Old"),
+			followLastLine(LbFollowLast(rgid = "r", title = "Old", releaseDate = "2026-11-01", state = "added"))
+		)
+	}
+
+	@Test
+	fun aReleasesWordsAndOnlyTheNotesTheContractShows() {
+		assertEquals(FollowReleaseText(FollowReleaseWord.COMING), followReleaseWords(release("upcoming"), null))
+		assertEquals(FollowReleaseText(FollowReleaseWord.OUT), followReleaseWords(release("out"), null))
+		assertEquals(FollowReleaseText(FollowReleaseWord.OUT), followReleaseWords(release("brand-new"), null))
+		// An added release's note is a code (already_on_list): never shown.
+		assertEquals(FollowReleaseText(FollowReleaseWord.ON_WISHLIST), followReleaseWords(release("added", "already_on_list"), null))
+		// A non-admin's automatic add is an ask (Ruling 1): its wishlist row says so.
+		assertEquals(
+			FollowReleaseText(FollowReleaseWord.ASKED_FOR),
+			followReleaseWords(release("added"), WishlistState.ASKED)
+		)
+		assertEquals(FollowReleaseText(FollowReleaseWord.REMOVED), followReleaseWords(release("removed", "x"), null))
+		assertEquals(
+			FollowReleaseText(FollowReleaseWord.IN_LIBRARY, note = "Held already."),
+			followReleaseWords(release("owned", "Held already."), null)
+		)
+		assertEquals(
+			FollowReleaseText(FollowReleaseWord.WAITING, waiting = "Waiting for the next check."),
+			followReleaseWords(release("waiting", "Waiting for the next check."), null)
+		)
+	}
+
+	@Test
+	fun theStatusLineSaysAFailureFirst() {
+		assertEquals(FollowsStatus.None, followsStatus(LbFollows()))
+		assertEquals(FollowsStatus.Checked(100.0), followsStatus(LbFollows(checkedAt = 100.0)))
+		assertEquals(
+			FollowsStatus.Failed(200.0),
+			followsStatus(LbFollows(checkedAt = 100.0, lastError = "timed out", lastErrorAt = 200.0))
+		)
+		// An error with no time is not put into words with a made-up time.
+		assertEquals(FollowsStatus.Checked(100.0), followsStatus(LbFollows(checkedAt = 100.0, lastError = "x")))
+	}
+
+	@Test
+	fun theClockIsTheTimeTodayAndTheDateBefore() {
+		val utc = TimeZone.UTC
+		// 2026-11-25 14:05 UTC
+		val now = 1795615500.0
+		assertEquals("14:05", followClockText(now, now, utc))
+		assertEquals("2026-11-24 09:30", followClockText(1795512600.0, now, utc))
+	}
+
+	@Test
+	fun anUnfollowedRowKeepsItsPlace() {
+		val a = follow("a")
+		val b = follow("b")
+		val c = follow("c")
+		val placed = placeFollows(emptyList(), listOf(a, b, c))
+		// b was unfollowed: the answer no longer has it, the page still does, where it was.
+		val shown = followsShown(listOf(a, c), mapOf("b" to GoneFollow(b)), placed)
+		assertEquals(listOf("a" to false, "b" to true, "c" to false), shown.map { it.follow.mbid to it.gone })
+		// A row unfollowed on another device (not here) is not drawn.
+		assertEquals(listOf("a"), followsShown(listOf(a), emptyMap(), placed).map { it.follow.mbid })
+	}
+
+	@Test
+	fun followingAgainKeepsTheRowsPlace() {
+		// Ruling 14: lb-bot answers a re-follow first (a new followedAt); the page keeps it where it was.
+		val a = follow("a")
+		val b = follow("b")
+		val c = follow("c")
+		var placed = placeFollows(emptyList(), listOf(a, b, c))
+		val answerAfter = listOf(b, a, c)
+		placed = placeFollows(placed, answerAfter)
+		val again = followsShown(answerAfter, mapOf("b" to GoneFollow(b)), placed)
+		assertEquals(listOf("a" to false, "b" to false, "c" to false), again.map { it.follow.mbid to it.gone })
+		// One followed elsewhere during the visit goes to the end.
+		val d = follow("d")
+		placed = placeFollows(placed, listOf(d, b, a, c))
+		assertEquals(listOf("a", "b", "c", "d"), followsShown(listOf(d, b, a, c), emptyMap(), placed).map { it.follow.mbid })
+	}
+
+	@Test
+	fun theServerStopIsSaidInsteadOfAddsByItself() {
+		// Ruling 13.
+		assertEquals(FollowAutoWords.ADDS, followAutoWords(auto = true, autoAddOn = true))
+		assertEquals(FollowAutoWords.STOPPED, followAutoWords(auto = true, autoAddOn = false))
+		assertEquals(FollowAutoWords.NONE, followAutoWords(auto = false, autoAddOn = false))
+		assertEquals(FollowAutoWords.NONE, followAutoWords(auto = false, autoAddOn = true))
+	}
+
+	@Test
+	fun theFollowsArePendingOnlyWhileAReadIsOut() {
+		assertEquals(true, followsPendingOf(announced = true, answer = null, readFailed = false))
+		assertEquals(false, followsPendingOf(announced = true, answer = null, readFailed = true), "a failed first read: no place held")
+		assertEquals(false, followsPendingOf(announced = true, answer = LbFollows(), readFailed = false))
+		assertEquals(false, followsPendingOf(announced = false, answer = null, readFailed = false), "an older server")
+	}
+
+	@Test
+	fun thePagesStates() {
+		assertEquals(FollowsPage.Older, followsPage(announced = false, answer = LbFollows(), readFailed = false, hasGone = false))
+		assertEquals(FollowsPage.Loading, followsPage(announced = true, answer = null, readFailed = false, hasGone = false))
+		assertEquals(FollowsPage.Unavailable, followsPage(announced = true, answer = null, readFailed = true, hasGone = false))
+		assertEquals(FollowsPage.Empty, followsPage(announced = true, answer = LbFollows(), readFailed = false, hasGone = false))
+		// The last follow unfollowed on this visit: the row stays, with Follow again, not the empty text.
+		assertIs<FollowsPage.Content>(followsPage(announced = true, answer = LbFollows(), readFailed = false, hasGone = true))
+		// A read that failed over an answer keeps the answer.
+		val content = followsPage(
+			announced = true, answer = LbFollows(follows = listOf(follow("a"))), readFailed = true, hasGone = false
+		)
+		assertIs<FollowsPage.Content>(content)
+	}
+}

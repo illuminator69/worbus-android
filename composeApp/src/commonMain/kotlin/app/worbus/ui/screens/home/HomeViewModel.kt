@@ -1,6 +1,8 @@
 package app.worbus.ui.screens.home
 
 import app.worbus.ui.screens.fresh.viewmodels.FreshFilters
+import app.worbus.domain.manager.followedMbids
+import app.worbus.domain.manager.followsPendingOf
 import app.worbus.domain.manager.LbFreshFeed
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -251,7 +253,20 @@ class HomeViewModel(
 		viewModelScope.launch {
 			lbBotManager.available.collect { available -> if (available) loadFresh() }
 		}
+		// Follow an artist: a stored "Artists you follow" scope follows the follows answer.
+		viewModelScope.launch {
+			combine(lbBotManager.follows, lbBotManager.followsReadFailed) { a, b -> a to b }.collect {
+				lastFeed?.let { feed -> _fresh.value = freshShelf(feed, filters = freshFilters()) }
+			}
+		}
 	}
+
+	/** The Fresh page's stored filters, with the caller's followed artists (the Following scope). */
+	private fun freshFilters() = FreshFilters.of(
+		preferenceManager,
+		if (lbBotManager.followsAnnounced.value) followedMbids(lbBotManager.follows.value) else emptySet(),
+		followsPendingOf(lbBotManager.followsAnnounced.value, lbBotManager.follows.value, lbBotManager.followsReadFailed.value)
+	)
 
 	/** The last Fresh feed read, so a visit can redraw the shelf under the page's filters as they are now. */
 	private var lastFeed: LbFreshFeed? = null
@@ -262,7 +277,7 @@ class HomeViewModel(
 		loadPlayed()
 		viewModelScope.launch { moodManager.refresh() }
 		// The Fresh page's scope, type or sort may have changed since: the shelf follows at once.
-		lastFeed?.let { _fresh.value = freshShelf(it, filters = FreshFilters.of(preferenceManager)) }
+		lastFeed?.let { _fresh.value = freshShelf(it, filters = freshFilters()) }
 		viewModelScope.launch {
 			if (lbBotManager.ensureAvailability()) loadFresh()
 		}
@@ -316,7 +331,7 @@ class HomeViewModel(
 			try {
 				lbBotManager.freshReleases(preferenceManager.freshDays, policy = policy).collect { feed ->
 					if (feed != null) lastFeed = feed
-					_fresh.value = freshShelfAfterRead(_fresh.value, feed, filters = FreshFilters.of(preferenceManager))
+					_fresh.value = freshShelfAfterRead(_fresh.value, feed, filters = freshFilters())
 				}
 			} catch (e: CancellationException) {
 				throw e

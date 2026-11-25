@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
@@ -16,12 +17,21 @@ import app.worbus.domain.manager.LbBotManager
 import app.worbus.domain.manager.LbCachePolicy
 import app.worbus.domain.manager.LbFreshRelease
 import app.worbus.domain.manager.PreferenceManager
+import app.worbus.domain.manager.followedMbids
+import app.worbus.domain.manager.followsPendingOf
+import app.worbus.domain.manager.isFollowed
 
 /**
  * Which releases the page is scoped to. [PLAYED] is "Artists you play" (I-006): rows whose artists
- * have plays in lb-bot's listens mirror, most played first.
+ * have plays in lb-bot's listens mirror, most played first. Stored by NAME (`PreferenceManager.freshScope`): an old value still reads, an unknown one falls
+ * back to [YOURS] ([FreshFilters.of]). [FOLLOWING] (follow an artist, I-007): rows any of whose artists the
+ * caller follows (`isFollowed`), offered only while the caller has a follow.
  */
-enum class FreshScope { YOURS, ALL, PLAYED }
+enum class FreshScope { YOURS, ALL, PLAYED, FOLLOWING }
+
+/** A stored scope by name; one this build does not know (or none) reads as [FreshScope.YOURS]. */
+internal fun freshScopeOf(stored: String): FreshScope =
+	FreshScope.entries.firstOrNull { it.name == stored } ?: FreshScope.YOURS
 
 /**
  * Whether the "Artists you play" scope is offered: only when some row HAS plays.
@@ -41,8 +51,22 @@ internal fun freshPlayedOffered(rows: List<LbFreshRelease>): Boolean =
  * back on the next read — but a scope the feed cannot answer falls back to the default rather
  * than rendering an empty page under a chip that is not there.
  */
-internal fun freshEffectiveScope(scope: FreshScope, playedOffered: Boolean): FreshScope =
-	if (scope == FreshScope.PLAYED && !playedOffered) FreshScope.YOURS else scope
+internal fun freshEffectiveScope(
+	scope: FreshScope,
+	playedOffered: Boolean,
+	followingOffered: Boolean = false,
+	/** The follows read is on its way and none has answered yet ([followsPendingOf]). */
+	followsPending: Boolean = false
+): FreshScope =
+	when {
+		scope == FreshScope.PLAYED && !playedOffered -> FreshScope.YOURS
+		// A stored Following scope waits for the follows read (no rows), rather than showing "Your artists" first
+		// and then flipping (the desktop's review, point b).
+		scope == FreshScope.FOLLOWING && !followingOffered && followsPending -> FreshScope.FOLLOWING
+		// Follows absent (an older server, a read that failed) or empty: the scope cannot be answered.
+		scope == FreshScope.FOLLOWING && !followingOffered -> FreshScope.YOURS
+		else -> scope
+	}
 
 /**
  * The rows a scope shows.
@@ -54,10 +78,15 @@ internal fun freshEffectiveScope(scope: FreshScope, playedOffered: Boolean): Fre
  * "Artists you play" is the only scope that also ORDERS: most played first, then newest, then by
  * name, so the order is the same on every read.
  */
-internal fun freshScoped(rows: List<LbFreshRelease>, scope: FreshScope): List<LbFreshRelease> =
+internal fun freshScoped(
+	rows: List<LbFreshRelease>,
+	scope: FreshScope,
+	followed: Set<String> = emptySet()
+): List<LbFreshRelease> =
 	when (scope) {
 		FreshScope.YOURS -> rows.filter { it.artistOwned }
 		FreshScope.ALL -> rows
+		FreshScope.FOLLOWING -> rows.filter { isFollowed(it, followed) }
 		FreshScope.PLAYED -> rows
 			.filter { (it.artistPlays ?: 0) > 0 }
 			.sortedWith(
@@ -110,6 +139,16 @@ data class FreshUi(
 	val playedOffered: Boolean = false,
 	/** Rows whose artists have plays — the "Artists you play" chip's count. */
 	val playedCount: Int = 0,
+	/** The caller follows someone (follow an artist): the "Artists you follow" chip is offered. */
+	val followingOffered: Boolean = false,
+	/** Rows by artists the caller follows — that chip's count. */
+	val followingCount: Int = 0,
+	/** A stored Following scope waits for the first follows answer: placeholders, not "Your artists" rows. */
+	val followsPending: Boolean = false,
+	/** The hub names the follow routes: the top bar's "Following" link is offered (also with no follows). */
+	val followsAnnounced: Boolean = false,
+	/** How many artists the caller follows; null before the first answer. */
+	val followCount: Int? = null,
 	val typeCounts: Map<FreshType, Int> = emptyMap()
 )
 
@@ -128,9 +167,14 @@ class FreshViewModel(
 ) : ViewModel() {
 	private val isOnline = connectivityManager.isOnline
 
+	/** The followed MusicBrainz ids (`followedMbids`), from [LbBotManager.follows]. */
+	private var followed: Set<String> = followedMbids(lbBotManager.follows.value)
+
+	/** No follows answer yet while one is being read ([followsPendingOf]). */
+	private var followsPending: Boolean = false
+
 	/** The scope the user chose, as stored. [FreshUi.scope] is what [recompute] makes of it. */
-	private var chosenScope = runCatching { FreshScope.valueOf(preferenceManager.freshScope) }
-		.getOrDefault(FreshScope.YOURS)
+	private var chosenScope = freshScopeOf(preferenceManager.freshScope)
 
 	private val _state = MutableStateFlow(
 		FreshUi(
@@ -146,7 +190,25 @@ class FreshViewModel(
 
 	private var loadJob: Job? = null
 
-	init { load() }
+	init {
+		load()
+		// Follow an artist: the scope and its counts follow the follows answer (a write here or a read).
+		viewModelScope.launch {
+			combine(lbBotManager.follows, lbBotManager.followsAnnounced, lbBotManager.followsReadFailed) { answer, announced, failed ->
+				Triple(answer, announced, failed)
+			}
+				.collect { (answer, announced, failed) ->
+					followed = if (announced) followedMbids(answer) else emptySet()
+					followsPending = followsPendingOf(announced, answer, failed)
+					_state.value = recompute(
+						_state.value.copy(
+							followsAnnounced = announced,
+							followCount = if (announced) answer?.follows?.size else null
+						)
+					)
+				}
+		}
+	}
 
 	/**
 	 * Read the feed — stale-while-revalidate over `lb_response_cache`.
@@ -168,6 +230,8 @@ class FreshViewModel(
 	 * ([revalidate]) must not flash a loading state over a feed that is already there.
 	 */
 	fun load(policy: LbCachePolicy = LbCachePolicy.NORMAL, quiet: Boolean = false) {
+		// The caller's follows are read on each Fresh visit (they decide the Following scope).
+		lbBotManager.requestFollowsRefresh()
 		loadJob?.cancel()
 		loadJob = viewModelScope.launch {
 			if (!quiet) _state.value = _state.value.copy(loading = true, failed = false)
@@ -234,8 +298,9 @@ class FreshViewModel(
 		// The counts are of what the page shows: one row per release group (B-160).
 		val rows = freshDistinct(ui.all)
 		val playedOffered = freshPlayedOffered(rows)
-		val scope = freshEffectiveScope(chosenScope, playedOffered)
-		val scoped = freshScoped(rows, scope)
+		val followingOffered = followed.isNotEmpty()
+		val scope = freshEffectiveScope(chosenScope, playedOffered, followingOffered, followsPending)
+		val scoped = freshScoped(rows, scope, followed)
 		val counts = FreshType.entries.associateWith { bucket ->
 			if (bucket == FreshType.ALL) scoped.size else scoped.count { typeOf(it) == bucket }
 		}
@@ -245,8 +310,11 @@ class FreshViewModel(
 			allCount = freshScopeCount(ui.all, FreshScope.ALL),
 			playedOffered = playedOffered,
 			playedCount = freshScopeCount(ui.all, FreshScope.PLAYED),
+			followingOffered = followingOffered,
+			followsPending = followsPending && scope == FreshScope.FOLLOWING,
+			followingCount = freshScopeCount(ui.all, FreshScope.FOLLOWING, followed),
 			typeCounts = counts,
-			groups = freshGroups(ui.all, chosenScope, ui.sort, ui.type)
+			groups = freshGroups(ui.all, chosenScope, ui.sort, ui.type, followed, followsPending)
 		)
 	}
 
@@ -299,11 +367,13 @@ internal fun freshGroups(
 	all: List<LbFreshRelease>,
 	chosenScope: FreshScope,
 	sort: FreshSort,
-	type: FreshType
+	type: FreshType,
+	followed: Set<String> = emptySet(),
+	followsPending: Boolean = false
 ): List<FreshGroup> {
 	val rows = freshDistinct(all)
-	val scope = freshEffectiveScope(chosenScope, freshPlayedOffered(rows))
-	val scoped = freshScoped(rows, scope)
+	val scope = freshEffectiveScope(chosenScope, freshPlayedOffered(rows), followed.isNotEmpty(), followsPending)
+	val scoped = freshScoped(rows, scope, followed)
 	val shown = if (type == FreshType.ALL) scoped else scoped.filter { FreshViewModel.typeOf(it) == type }
 	if (shown.isEmpty()) return emptyList()
 	if (scope == FreshScope.PLAYED) return listOf(FreshGroup(null, shown))
@@ -346,24 +416,42 @@ internal fun freshDistinct(rows: List<LbFreshRelease>): List<LbFreshRelease> {
  * A scope chip's count: the tiles that scope shows, one per [freshKey] (B-160; the N9 walk saw
  * "Everyone (3)" over two tiles, counted off the feed's rows).
  */
-internal fun freshScopeCount(all: List<LbFreshRelease>, scope: FreshScope): Int =
-	freshScoped(freshDistinct(all), scope).size
+internal fun freshScopeCount(all: List<LbFreshRelease>, scope: FreshScope, followed: Set<String> = emptySet()): Int =
+	freshScoped(freshDistinct(all), scope, followed).size
 
 /** The page's releases in the order it shows them, top to bottom ([freshGroups]). */
 internal fun freshOrdered(
 	all: List<LbFreshRelease>,
 	chosenScope: FreshScope,
 	sort: FreshSort,
-	type: FreshType
-): List<LbFreshRelease> = freshGroups(all, chosenScope, sort, type).flatMap { it.items }
+	type: FreshType,
+	followed: Set<String> = emptySet(),
+	followsPending: Boolean = false
+): List<LbFreshRelease> = freshGroups(all, chosenScope, sort, type, followed, followsPending).flatMap { it.items }
 
-/** The page's scope, sort and type as stored, each falling back to the page's own default. */
-internal data class FreshFilters(val scope: FreshScope, val sort: FreshSort, val type: FreshType) {
+/**
+ * The page's scope, sort and type as stored, each falling back to the page's own default, and the caller's
+ * followed artists ([followed], `followedMbids`), which the Following scope reads (falling back to "Your artists"
+ * while it is empty).
+ */
+internal data class FreshFilters(
+	val scope: FreshScope,
+	val sort: FreshSort,
+	val type: FreshType,
+	val followed: Set<String> = emptySet(),
+	val followsPending: Boolean = false
+) {
 	companion object {
-		fun of(preferenceManager: PreferenceManager) = FreshFilters(
-			scope = runCatching { FreshScope.valueOf(preferenceManager.freshScope) }.getOrDefault(FreshScope.YOURS),
+		fun of(
+			preferenceManager: PreferenceManager,
+			followed: Set<String> = emptySet(),
+			followsPending: Boolean = false
+		) = FreshFilters(
+			scope = freshScopeOf(preferenceManager.freshScope),
 			sort = runCatching { FreshSort.valueOf(preferenceManager.freshSort) }.getOrDefault(FreshSort.DATE),
-			type = runCatching { FreshType.valueOf(preferenceManager.freshType) }.getOrDefault(FreshType.ALL)
+			type = runCatching { FreshType.valueOf(preferenceManager.freshType) }.getOrDefault(FreshType.ALL),
+			followed = followed,
+			followsPending = followsPending
 		)
 	}
 }

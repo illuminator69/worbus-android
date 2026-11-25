@@ -8,6 +8,7 @@ import worbus.composeapp.generated.resources.discover_from_library
 import worbus.composeapp.generated.resources.discover_intro
 import worbus.composeapp.generated.resources.discover_reason_chart
 import worbus.composeapp.generated.resources.discover_reason_fresh
+import worbus.composeapp.generated.resources.fresh_reason_following
 import worbus.composeapp.generated.resources.discover_reason_picked
 import worbus.composeapp.generated.resources.discover_reason_similar
 import worbus.composeapp.generated.resources.label_not_in_library_short
@@ -655,6 +656,7 @@ private fun DiscoverStackRow(
 	val layout = stackRowLayout(LocalDensity.current.fontScale)
 	val reason = when (val r = entry.reason) {
 		DiscoverReason.Fresh -> stringResource(Res.string.discover_reason_fresh)
+		DiscoverReason.FreshFollowed -> stringResource(Res.string.fresh_reason_following)
 		is DiscoverReason.Similar -> stringResource(Res.string.discover_reason_similar, r.seed)
 		DiscoverReason.Chart -> stringResource(Res.string.discover_reason_chart)
 		DiscoverReason.ListenBrainzChart -> stringResource(Res.string.discover_reason_lb_chart)

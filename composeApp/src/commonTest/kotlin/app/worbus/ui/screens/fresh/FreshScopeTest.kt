@@ -1,6 +1,10 @@
 package app.worbus.ui.screens.fresh
 
+import app.worbus.domain.manager.LbFreshFeed
 import app.worbus.domain.manager.LbFreshRelease
+import app.worbus.ui.screens.fresh.viewmodels.FreshFilters
+import app.worbus.ui.screens.fresh.viewmodels.freshScopeOf
+import app.worbus.ui.screens.home.freshShelfReleases
 import app.worbus.ui.screens.fresh.viewmodels.FreshScope
 import app.worbus.ui.screens.fresh.viewmodels.FreshSort
 import app.worbus.ui.screens.fresh.viewmodels.FreshType
@@ -186,10 +190,99 @@ class FreshScopeTest {
 		assertEquals(2, freshScopeCount(feed, FreshScope.ALL))
 		assertEquals(1, freshScopeCount(feed, FreshScope.YOURS))
 		assertEquals(1, freshScopeCount(feed, FreshScope.PLAYED))
+		// Follow an artist: with a follow (the Following chip offered), its count is its tiles too.
+		val followed = setOf("someone-followed")
 		for (scope in FreshScope.entries) {
-			val shown = freshGroups(feed, scope, FreshSort.DATE, FreshType.ALL).sumOf { it.items.size }
-			assertEquals(shown, freshScopeCount(feed, scope), "$scope")
+			val shown = freshGroups(feed, scope, FreshSort.DATE, FreshType.ALL, followed).sumOf { it.items.size }
+			assertEquals(shown, freshScopeCount(feed, scope, followed), "$scope")
 		}
+	}
+
+	/*
+	 * Follow an artist (I-007), Task A2: "Artists you follow" is the rows any of whose artists the caller follows
+	 * (a co-credit too), offered only while the caller has a follow; stored by name, and while the follows are
+	 * absent or empty it reads as "Your artists".
+	 */
+	private fun byArtists(name: String, vararg mbids: String, owned: Boolean = false, date: String = "2026-10-01") =
+		LbFreshRelease(
+			releaseName = name, artist = "Artist of $name", artistMbids = mbids.toList(),
+			releaseGroupMbid = "rg-$name", releaseDate = date, artistOwned = owned
+		)
+
+	@Test
+	fun artistsYouFollowIsTheFollowedRowsCoCreditsIncluded() {
+		val rows = listOf(
+			byArtists("lead", "m-followed"),
+			byArtists("collab", "m-other", "M-FOLLOWED"),
+			byArtists("stranger", "m-other", owned = true),
+			byArtists("uncredited")
+		)
+		assertEquals(
+			listOf("lead", "collab"),
+			freshScoped(rows, FreshScope.FOLLOWING, setOf("m-followed")).map { it.releaseName }
+		)
+		assertEquals(emptyList(), freshScoped(rows, FreshScope.FOLLOWING, emptySet()))
+		assertEquals(2, freshScopeCount(rows, FreshScope.FOLLOWING, setOf("m-followed")))
+	}
+
+	@Test
+	fun theFollowingScopeFallsBackToYoursWithoutFollows() {
+		assertEquals(FreshScope.YOURS, freshEffectiveScope(FreshScope.FOLLOWING, playedOffered = true, followingOffered = false))
+		assertEquals(FreshScope.FOLLOWING, freshEffectiveScope(FreshScope.FOLLOWING, playedOffered = false, followingOffered = true))
+		val rows = listOf(byArtists("lead", "m-followed"), byArtists("mine", "m-other", owned = true))
+		// Absent or empty follows: the page shows Your artists under the stored choice.
+		assertEquals(
+			listOf("mine"),
+			freshGroups(rows, FreshScope.FOLLOWING, FreshSort.DATE, FreshType.ALL).flatMap { it.items }.map { it.releaseName }
+		)
+		assertEquals(
+			listOf("lead"),
+			freshGroups(rows, FreshScope.FOLLOWING, FreshSort.DATE, FreshType.ALL, setOf("m-followed"))
+				.flatMap { it.items }.map { it.releaseName }
+		)
+	}
+
+	@Test
+	fun aStoredFollowingScopeWaitsForTheFollowsInsteadOfFlipping() {
+		// The desktop's review (b): while the first follows read is out, no other scope's rows are shown first.
+		assertEquals(
+			FreshScope.FOLLOWING,
+			freshEffectiveScope(FreshScope.FOLLOWING, playedOffered = false, followingOffered = false, followsPending = true)
+		)
+		val rows = listOf(byArtists("lead", "m-followed"), byArtists("mine", "m-other", owned = true))
+		assertEquals(
+			emptyList(),
+			freshGroups(rows, FreshScope.FOLLOWING, FreshSort.DATE, FreshType.ALL, emptySet(), followsPending = true)
+		)
+		// Other scopes do not wait.
+		assertEquals(
+			FreshScope.YOURS,
+			freshEffectiveScope(FreshScope.YOURS, playedOffered = false, followingOffered = false, followsPending = true)
+		)
+	}
+
+	@Test
+	fun theScopeIsStoredByNameAndAnUnknownOneFallsBack() {
+		assertEquals(FreshScope.FOLLOWING, freshScopeOf("FOLLOWING"))
+		assertEquals(FreshScope.PLAYED, freshScopeOf("PLAYED"))
+		assertEquals(FreshScope.YOURS, freshScopeOf("SOMETHING_NEWER"))
+		assertEquals(FreshScope.YOURS, freshScopeOf(""))
+		// Appended, never inserted: an older build's stored names keep their meaning.
+		assertEquals(listOf("YOURS", "ALL", "PLAYED", "FOLLOWING"), FreshScope.entries.map { it.name })
+	}
+
+	@Test
+	fun theShelfTakesTheFollowedSet() {
+		val feed = LbFreshFeed(
+			releases = listOf(
+				byArtists("followed-new", "m-followed", date = "2026-10-05"),
+				byArtists("mine", "m-other", owned = true, date = "2026-10-04")
+			)
+		)
+		val following = FreshFilters(FreshScope.FOLLOWING, FreshSort.DATE, FreshType.ALL, setOf("m-followed"))
+		assertEquals(listOf("followed-new"), freshShelfReleases(feed, 12, following).map { it.releaseName })
+		val noFollows = following.copy(followed = emptySet())
+		assertEquals(listOf("mine"), freshShelfReleases(feed, 12, noFollows).map { it.releaseName })
 	}
 
 	private fun keys(rows: List<LbFreshRelease>) = rows.map(::freshKey)

@@ -29,6 +29,7 @@ import app.worbus.ui.screens.library.viewmodels.LibraryViewModel
 import app.worbus.ui.screens.listening.viewmodels.ListeningCardViewModel
 import app.worbus.ui.screens.listening.viewmodels.ListeningViewModel
 import app.worbus.ui.screens.downloads.viewmodels.WishlistViewModel
+import app.worbus.ui.screens.follows.FollowsViewModel
 import app.worbus.ui.screens.genre.viewmodels.GenreListViewModel
 import app.worbus.ui.screens.lyrics.viewmodels.LyricsScreenViewModel
 import app.worbus.ui.screens.nowPlaying.viewmodels.NowPlayingViewModel
@@ -90,6 +91,7 @@ val viewModelModule = module {
 	}
 	viewModelOf(::LibraryViewModel)
 	viewModelOf(::WishlistViewModel)
+	viewModelOf(::FollowsViewModel)
 	viewModelOf(::ListeningViewModel)
 	viewModelOf(::ListeningCardViewModel)
 

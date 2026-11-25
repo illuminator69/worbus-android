@@ -19,6 +19,14 @@ fun isFollowed(row: LbFreshRelease, followed: Set<String>): Boolean =
 fun isFollowing(mbid: String, followed: Set<String>): Boolean =
 	mbid.isNotBlank() && mbid.trim().lowercase() in followed
 
+/**
+ * The follows are being read and none has answered: the hub names the routes, no answer is held and the last read
+ * did not fail. A stored Following scope waits (no other scope's rows first), and the Follow control holds its
+ * place. Not pending once a read failed with no earlier answer: then there is no control and the scope falls back.
+ */
+fun followsPendingOf(announced: Boolean, answer: LbFollows?, readFailed: Boolean): Boolean =
+	announced && answer == null && !readFailed
+
 const val ROUTE_FOLLOWS_GET = "GET /lb/follows"
 const val ROUTE_FOLLOWS_SET = "POST /lb/follows"
 const val ROUTE_FOLLOWS_REMOVE = "POST /lb/follows/remove"

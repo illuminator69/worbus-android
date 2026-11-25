@@ -85,7 +85,7 @@ internal fun freshShelfReleases(
 	filters: FreshFilters = FreshFilters(FreshScope.YOURS, FreshSort.DATE, FreshType.ALL)
 ): List<LbFreshRelease> {
 	val rows = feed?.releases ?: return emptyList()
-	val page = freshOrdered(rows, filters.scope, filters.sort, filters.type).asSequence()
+	val page = freshOrdered(rows, filters.scope, filters.sort, filters.type, filters.followed, filters.followsPending).asSequence()
 		.filter { it.releaseGroupMbid.isNotBlank() || it.releaseAlbumId.isNotBlank() }
 		.distinctBy { it.releaseGroupMbid.ifBlank { it.releaseAlbumId } }
 		.toList()

@@ -223,6 +223,14 @@ sealed interface Screen : NavKey {
 	@Immutable
 	@Serializable
 	data object Wishlist : Screen
+
+	/**
+	 * Follow an artist (I-007): the artists the caller follows and the releases lb-bot's watcher recorded for them,
+	 * from Fresh's "Following" link.
+	 */
+	@Immutable
+	@Serializable
+	data object Follows : Screen
 	@Immutable
 	@Serializable
 	data class ArtistDetail(
