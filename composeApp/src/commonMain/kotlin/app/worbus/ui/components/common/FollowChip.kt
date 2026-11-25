@@ -28,6 +28,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -70,8 +72,10 @@ import worbus.composeapp.generated.resources.wishlist_via_follow_for
 import worbus.composeapp.generated.resources.wishlist_via_follow_mine
 
 /**
- * Follow an artist (I-007), Task A3: the one Follow control under the artist's name, in both heroes (the owned
- * page's `ArtistDetailScreenHeading`, the unowned page's `ArtistHero`). [mbid] is the effective MusicBrainz id
+ * Follow an artist (I-007), Task A3: the one Follow control at the end of the artist's name's row (beside the name,
+ * Ruling 20), in both heroes (the owned page's `ArtistDetailScreenHeading`, the unowned page's `ArtistHero`).
+ * [active] is false while the hero has faded on scroll (re-review R-a): the control is then disabled and out of
+ * semantics. [mbid] is the effective MusicBrainz id
  * (the owned page's `artistMbid.effective`, the unowned page's route key).
  *
  * - Shown while the hub names the routes and the id exists; its place is held while the follows read is out
@@ -84,7 +88,7 @@ import worbus.composeapp.generated.resources.wishlist_via_follow_mine
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier) {
+fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier, active: Boolean = true) {
 	val lbBot = koinInject<LbBotManager>()
 	val announced by lbBot.followsAnnounced.collectAsState()
 	val answer by lbBot.follows.collectAsState()
@@ -96,6 +100,8 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier) {
 	// move the name.
 	val snackBar = LocalSnackBarState.current
 	val failedWords = stringResource(Res.string.follows_write_failed)
+	// Re-review R-b: the sheet is a window of its own, over the app's snackbar; a write from it is answered in it.
+	var sheetMessage by remember { mutableStateOf("") }
 
 	LaunchedEffect(mbid) { if (mbid.isNotBlank()) lbBot.refreshFollows() }
 
@@ -105,17 +111,15 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier) {
 	fun run(call: suspend () -> FollowWrite) {
 		if (busy) return
 		busy = true
+		sheetMessage = ""
 		scope.launch {
-			val said = try {
-				when (val result = call()) {
-					is FollowWrite.Done -> null
-					is FollowWrite.Refused -> result.message.ifBlank { failedWords }
-					is FollowWrite.Failed -> failedWords
-				}
+			val result = try {
+				call()
 			} finally {
 				busy = false
 			}
-			if (said != null) snackBar.showSnackbar(said)
+			val said = followWriteMessage(result, sheetOpen, failedWords) ?: return@launch
+			if (said.inSheet) sheetMessage = said.text else snackBar.showSnackbar(said.text)
 		}
 	}
 
@@ -126,15 +130,17 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier) {
 	val stateWords = stringResource(if (following) Res.string.follow_state_following else Res.string.follow_state_not_following)
 	// Review M9: the action is said apart from the state ("Following, Switch, double tap to change following").
 	val actionWords = stringResource(if (following) Res.string.follow_action_change else Res.string.action_follow_artist)
+	val live = followControlActive(shown != null, heroScrolled = !active)
 	val tap: () -> Unit = {
-		if (shown != null && !busy) {
+		if (live && !busy) {
 			if (following) sheetOpen = true else run { lbBot.follow(mbid, name) }
 		}
 	}
-	Box(modifier) {
+	// Ruling 21: the gap beside the name belongs to the control, so it goes when no control is drawn.
+	Box(modifier.padding(start = 8.dp)) {
 		FilterChip(
 			selected = following,
-			enabled = shown != null,
+			enabled = live,
 			onClick = tap,
 			label = {
 				// Both labels are laid out, one is drawn: one width whatever the state.
@@ -148,7 +154,7 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier) {
 				// The held place is the control, invisible and silent.
 				.alpha(if (shown == null) 0f else 1f)
 				.then(
-					if (shown == null) Modifier.clearAndSetSemantics {}
+					if (!live) Modifier.clearAndSetSemantics {}
 					else Modifier.semantics {
 						role = Role.Switch
 						stateDescription = stateWords
@@ -165,13 +171,17 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier) {
 			follow = follow,
 			switchLine = answer?.let(::followSwitchLine) ?: FollowSwitchLine.ADD,
 			busy = busy,
+			message = sheetMessage,
 			onTypes = { types -> run { lbBot.updateFollow(mbid, types = types) } },
 			onAuto = { auto -> run { lbBot.updateFollow(mbid, auto = auto) } },
 			onUnfollow = {
 				sheetOpen = false
 				run { lbBot.unfollow(mbid) }
 			},
-			onDismiss = { sheetOpen = false }
+			onDismiss = {
+				sheetOpen = false
+				sheetMessage = ""
+			}
 		)
 	} else if (sheetOpen) {
 		// Unfollowed elsewhere while the sheet was open.
@@ -189,6 +199,8 @@ private fun FollowSheet(
 	follow: LbFollow,
 	switchLine: FollowSwitchLine,
 	busy: Boolean,
+	/** A write's refusal or failure, said here (re-review R-b); "" for none. */
+	message: String,
 	onTypes: (List<String>) -> Unit,
 	onAuto: (Boolean) -> Unit,
 	onUnfollow: () -> Unit,
@@ -257,6 +269,13 @@ private fun FollowSheet(
 				}
 				Switch(checked = follow.auto && !stopped, onCheckedChange = null, enabled = !busy && !stopped)
 			}
+			// Always composed, so a refusal appearing is a change inside a live region TalkBack speaks.
+			Text(
+				message,
+				style = MaterialTheme.typography.bodyMedium,
+				color = MaterialTheme.colorScheme.error,
+				modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }
+			)
 			SegmentedListButton(
 				modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
 				onClick = onUnfollow,
@@ -289,4 +308,17 @@ fun WishlistFollowLine(item: LbWishlistItem, modifier: Modifier = Modifier) {
 		maxLines = 2,
 		modifier = modifier
 	)
+}
+
+/** Re-review R-a: the control takes taps and focus only when it is drawn and the hero has not faded on scroll. */
+fun followControlActive(shown: Boolean, heroScrolled: Boolean): Boolean = shown && !heroScrolled
+
+/** What a follow write says, and where: in the Following sheet while it is open (re-review R-b), else the snackbar. */
+data class FollowMessage(val text: String, val inSheet: Boolean)
+
+/** [generic] for a failure or a refusal without words; null for a write that went through. */
+fun followWriteMessage(write: FollowWrite, sheetOpen: Boolean, generic: String): FollowMessage? = when (write) {
+	is FollowWrite.Done -> null
+	is FollowWrite.Refused -> FollowMessage(write.message.ifBlank { generic }, sheetOpen)
+	is FollowWrite.Failed -> FollowMessage(generic, sheetOpen)
 }

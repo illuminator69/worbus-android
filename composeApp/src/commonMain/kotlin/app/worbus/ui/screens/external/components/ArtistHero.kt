@@ -61,7 +61,7 @@ fun ArtistHero(
 	scrolled: Boolean,
 	modifier: Modifier = Modifier,
 	/** Follow an artist (I-007): the Follow control at the end of the name's row (`FollowChip`, Ruling 20), or none. */
-	follow: (@Composable () -> Unit)? = null
+	follow: (@Composable (active: Boolean) -> Unit)? = null
 ) {
 	val layoutDirection = LocalLayoutDirection.current
 	val progress by animateFloatAsState(if (scrolled) 0f else 1f)
@@ -130,8 +130,10 @@ fun ArtistHero(
 							.alpha(progress)
 							.scale(progress)
 					)
+					// Re-review R-a: faded with the name once the page has scrolled, and then not live (no tap, no focus,
+					// out of TalkBack). Ruling 21: the control pads itself, so no gap is left beside the name without one.
 					follow?.let { control ->
-						Box(Modifier.padding(start = 8.dp).alpha(progress)) { control() }
+						Box(Modifier.alpha(progress)) { control(!scrolled) }
 					}
 				}
 			}

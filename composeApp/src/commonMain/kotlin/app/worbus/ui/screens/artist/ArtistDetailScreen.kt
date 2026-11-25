@@ -71,6 +71,7 @@ import app.worbus.ui.screens.artist.components.DiscographyScanAction
 import app.worbus.ui.components.common.SegmentedListItemDefaults.segmentedShapes
 import app.worbus.ui.components.common.SongRowDefaults
 import app.worbus.ui.components.common.FollowChip
+import app.worbus.ui.screens.artist.components.artistAboutOffered
 import app.worbus.ui.screens.artist.viewmodels.DiscographySection
 import app.worbus.ui.screens.external.components.ReleaseRows
 import org.jetbrains.compose.resources.pluralStringResource
@@ -387,9 +388,9 @@ fun ArtistDetailScreen(
 								it.relations.members.isNotEmpty() ||
 								it.relations.related.isNotEmpty()
 						} == true
-						val canOpenAbout = aboutHasMore ||
-							(headerBio != null &&
-								teaserText(headerBio, ARTIST_TEASER_LIMIT).endsWith("\u2026"))
+						// Ruling 22: a bio always opens the sheet (its own text when lb-bot has nothing), so the hero's
+						// More, kept whenever there is a bio (Ruling 18), always leads somewhere.
+						val canOpenAbout = artistAboutOffered(headerBio, aboutHasMore)
 						ArtistDetailScreenHeading(
 							artistName = state.artist.name,
 							coverArtId = state.artist.coverArtId,
@@ -405,7 +406,7 @@ fun ArtistDetailScreen(
 							},
 							// Follow an artist: under the effective MBID (the override, else Navidrome's tag).
 							follow = artistMbid.effective.takeIf { it.isNotBlank() }?.let { mbid ->
-								{ FollowChip(mbid = mbid, name = state.artist.name) }
+								{ active -> FollowChip(mbid = mbid, name = state.artist.name, active = active) }
 							}
 						)
 						if (aboutOpen) {
@@ -416,7 +417,7 @@ fun ArtistDetailScreen(
 								// So a truncated teaser opens the REST OF ITSELF
 								// when lb-bot has nothing, rather than an empty
 								// sheet or a different text about the same artist.
-								fallbackBio = state.artist.biography,
+								fallbackBio = state.artist.biography ?: headerBio,
 								coverArtId = state.artist.coverArtId
 							)
 						}

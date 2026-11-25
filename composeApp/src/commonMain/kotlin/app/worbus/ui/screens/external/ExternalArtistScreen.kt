@@ -182,7 +182,7 @@ fun ExternalArtistScreen(artistMbid: String, name: String) {
 					scanning = page == ArtistPageState.Scanning,
 					innerPadding = innerPadding,
 					scrolled = scrolled,
-					follow = { FollowChip(mbid = artistMbid, name = artistName) }
+					follow = { active -> FollowChip(mbid = artistMbid, name = artistName, active = active) }
 				)
 				// lb-bot's About, the only one an unowned artist can have. Absent when lb-bot has
 				// none; an article that arrives later rolls in rather than pushing the page down.

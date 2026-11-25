@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
@@ -74,7 +73,7 @@ fun ArtistDetailScreenHeading(
 	 *  which case the teaser falls back to the Last.fm link as the only route out. */
 	onAboutClick: (() -> Unit)? = null,
 	/** Follow an artist (I-007): the Follow control at the end of the name's row (`FollowChip`, Ruling 20), or none. */
-	follow: (@Composable () -> Unit)? = null
+	follow: (@Composable (active: Boolean) -> Unit)? = null
 ) {
 	val layoutDirection = LocalLayoutDirection.current
 	val density = LocalDensity.current
@@ -202,8 +201,10 @@ fun ArtistDetailScreenHeading(
 							.alpha(progress)
 							.scale(progress)
 					)
+					// Re-review R-a: faded with the name once the page has scrolled, and then not live (no tap, no focus,
+					// out of TalkBack). Ruling 21: the control pads itself, so no gap is left beside the name without one.
 					follow?.let { control ->
-						Box(Modifier.padding(start = 8.dp).alpha(progress)) { control() }
+						Box(Modifier.alpha(progress)) { control(!scrolled) }
 					}
 				}
 			}
@@ -265,9 +266,27 @@ fun heroBudget(
 	return last.copy(fits = false)
 }
 
-/** A style's line height in dp at this density and font scale (its size × 1.2 when it names none). */
-internal fun Density.lineDp(style: TextStyle): Float =
-	(if (style.lineHeight.isSpecified) style.lineHeight else style.fontSize * 1.2f).toDp().value
+/**
+ * A style's line height in dp at this density and font scale, as Compose draws it (re-review R-c). Compose's
+ * `resolveLineHeightInPx` (ui-text 1.13.0-alpha02, read from its bytecode) converts an sp line height by converting
+ * the FONT SIZE (through the nonlinear converter above font scale 1.05 on Android 14+) and multiplying by the line's
+ * ratio to it (lineHeight.sp / fontSize.sp). Converting the line height alone compresses more and read every line too
+ * short. An em line height is that multiple of the converted font size; none at all reads 1.2 of it.
+ */
+internal fun Density.lineDp(style: TextStyle): Float {
+	val size = style.fontSize
+	val line = style.lineHeight
+	return when {
+		size.isSp && line.isSp -> size.toDp().value * (line.value / size.value)
+		size.isSp && line.isEm -> size.toDp().value * line.value
+		line.isSp -> line.toDp().value
+		size.isSp -> size.toDp().value * 1.2f
+		else -> 16f * fontScale
+	}
+}
+
+/** Ruling 22: the About sheet is offered whenever there is a bio (it shows the bio itself), or lb-bot has more. */
+fun artistAboutOffered(bio: String?, metaHasMore: Boolean): Boolean = metaHasMore || !bio.isNullOrBlank()
 
 /**
  * Ruling 19's last resort: the heroes' text is never taller than the hero under the top bar. What still does not fit
