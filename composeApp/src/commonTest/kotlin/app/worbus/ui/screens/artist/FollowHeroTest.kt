@@ -6,7 +6,12 @@ import androidx.compose.ui.unit.sp
 import app.worbus.domain.manager.FollowWrite
 import app.worbus.domain.manager.LbBotManager
 import app.worbus.domain.manager.LbFollows
+import app.worbus.domain.manager.LbFollow
+import app.worbus.domain.manager.LbMeta
 import app.worbus.ui.components.common.FollowMessage
+import app.worbus.ui.components.common.FollowSheetState
+import app.worbus.ui.components.sheets.aboutSheetProse
+import app.worbus.ui.screens.artist.components.artistAboutFallbackBio
 import app.worbus.ui.components.common.followControlActive
 import app.worbus.ui.components.common.followWriteMessage
 import app.worbus.ui.screens.artist.components.artistAboutOffered
@@ -68,4 +73,34 @@ class FollowHeroTest {
 		assertFalse(artistAboutOffered(bio = " ", metaHasMore = false))
 		assertFalse(artistAboutOffered(bio = null, metaHasMore = false))
 	}
+
+	@Test
+	fun aWikidataOnlyArtistsSheetSaysItOnce() {
+		// Re-review 2, Q1: with no Navidrome biography the page's header text IS lb-bot's (its summary, else Wikidata's
+		// one-liner); the sheet already draws that, so the page's own text handed to the sheet stays the biography alone.
+		val wikidataOnly = LbMeta(wikidataDescription = "English rock band")
+		val header = "English rock band"
+		val fallback = artistAboutFallbackBio(biography = null, headerBio = header)
+		val prose = aboutSheetProse(wikidataOnly, ownText = fallback)
+		assertEquals(1, prose.all.count { it == "English rock band" })
+		// A summary is drawn once too.
+		val summaryOnly = LbMeta(summary = "A long summary.")
+		val again = aboutSheetProse(summaryOnly, ownText = artistAboutFallbackBio(null, "A long summary."))
+		assertEquals(1, again.all.count { it == "A long summary." })
+		// Navidrome's own biography leads, and lb-bot's prose follows under its label.
+		val both = aboutSheetProse(summaryOnly, ownText = artistAboutFallbackBio("Navidrome's bio.", "Navidrome's bio."))
+		assertEquals(listOf("Navidrome's bio."), both.paragraphs)
+		assertEquals(listOf("A long summary."), both.extra)
+	}
+
+	@Test
+	fun aSheetClosedByAFollowGoneElsewhereForgetsItsLine() {
+		// Re-review 2, Q4: a refusal shown just before the follow went away elsewhere does not come back next time.
+		val open = FollowSheetState(open = true, message = "Couldn't change who you follow just now. Try again.")
+		assertEquals(FollowSheetState(), open.afterFollow(null))
+		assertEquals(open, open.afterFollow(LbFollow(mbid = "m")))
+		assertEquals(FollowSheetState(), open.closed())
+		assertEquals(FollowSheetState(open = true), FollowSheetState(message = "old").opened())
+	}
 }
+

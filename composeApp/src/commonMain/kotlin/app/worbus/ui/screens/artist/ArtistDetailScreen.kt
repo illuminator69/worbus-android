@@ -72,6 +72,7 @@ import app.worbus.ui.components.common.SegmentedListItemDefaults.segmentedShapes
 import app.worbus.ui.components.common.SongRowDefaults
 import app.worbus.ui.components.common.FollowChip
 import app.worbus.ui.screens.artist.components.artistAboutOffered
+import app.worbus.ui.screens.artist.components.artistAboutFallbackBio
 import app.worbus.ui.screens.artist.viewmodels.DiscographySection
 import app.worbus.ui.screens.external.components.ReleaseRows
 import org.jetbrains.compose.resources.pluralStringResource
@@ -417,7 +418,7 @@ fun ArtistDetailScreen(
 								// So a truncated teaser opens the REST OF ITSELF
 								// when lb-bot has nothing, rather than an empty
 								// sheet or a different text about the same artist.
-								fallbackBio = state.artist.biography ?: headerBio,
+								fallbackBio = artistAboutFallbackBio(state.artist.biography, headerBio),
 								coverArtId = state.artist.coverArtId
 							)
 						}

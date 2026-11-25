@@ -80,18 +80,15 @@ fun AboutSheet(
 			// than in the header: in the header it replaced a 220-character
 			// teaser with one sentence the moment lb-bot answered, collapsing the
 			// block and jerking every button below it upwards.
-			if (meta != null && meta.paragraphs.isEmpty() && meta.summary.isBlank() &&
-				meta.wikidataDescription.isNotBlank()
-			) {
+			val prose = aboutSheetProse(meta, fallbackBio?.let { stripHtml(it) })
+			prose.wikidata?.let { line ->
 				Text(
-					meta.wikidataDescription,
+					line,
 					style = MaterialTheme.typography.bodyMedium,
 					color = MaterialTheme.colorScheme.onSurfaceVariant
 				)
 			}
-			val metaParagraphs = meta?.paragraphs?.ifEmpty {
-				listOfNotNull(meta.summary.ifBlank { null })
-			}.orEmpty()
+			val metaParagraphs = prose.metaParagraphs
 			// THE TEASER'S OWN TEXT LEADS. The page header shows Navidrome's
 			// biography (or an album's notes), and tapping three truncated lines
 			// has to open the rest of *those* lines. This used to prefer lb-bot's
@@ -100,9 +97,7 @@ fun AboutSheet(
 			// most artists, so both existed and the sheet silently swapped the
 			// text: the header said one thing and the sheet it opened said
 			// another about the same artist.
-			val ownText = listOfNotNull(fallbackBio?.let { stripHtml(it) }?.ifBlank { null })
-			val paragraphs = ownText.ifEmpty { metaParagraphs }
-			paragraphs.forEach { paragraph ->
+			prose.paragraphs.forEach { paragraph ->
 				Text(paragraph, style = MaterialTheme.typography.bodyMedium)
 			}
 			// lb-bot's prose is not thrown away when the page had its own — it is
@@ -110,7 +105,7 @@ fun AboutSheet(
 			// attributed, as an additional source rather than a replacement. This
 			// is the same demotion the rest of the stack applies to /lb/meta/*:
 			// supplementary sections under the description, never the description.
-			val extraProse = if (ownText.isEmpty()) emptyList() else metaParagraphs
+			val extraProse = prose.extra
 			if (extraProse.isNotEmpty()) {
 				SheetLabel(meta?.source?.name?.takeIf { it.isNotBlank() }
 					?.let { "More from $it" } ?: "More")
@@ -203,4 +198,34 @@ private fun relationDetail(row: LbMetaRelation): String {
 		years.isNotBlank() -> "($years)"
 		else -> ""
 	}
+}
+
+/**
+ * What the About sheet's prose is, pure (follow an artist, re-review 2 Q1): Wikidata's one-liner when lb-bot has no
+ * other text; the page's own text ([ownText], already stripped) first, else lb-bot's paragraphs (or its summary); and
+ * lb-bot's prose again under its label only when the page had its own. A text the page took FROM lb-bot must not be
+ * handed in as [ownText], or it is drawn twice (`artistAboutFallbackBio`).
+ */
+data class AboutProse(
+	val wikidata: String?,
+	val paragraphs: List<String>,
+	val extra: List<String>,
+	val metaParagraphs: List<String>
+) {
+	/** Every text the sheet draws, in order. */
+	val all: List<String> get() = listOfNotNull(wikidata) + paragraphs + extra
+}
+
+fun aboutSheetProse(meta: LbMeta?, ownText: String?): AboutProse {
+	val wikidata = meta?.takeIf {
+		it.paragraphs.isEmpty() && it.summary.isBlank() && it.wikidataDescription.isNotBlank()
+	}?.wikidataDescription
+	val metaParagraphs = meta?.paragraphs?.ifEmpty { listOfNotNull(meta.summary.ifBlank { null }) }.orEmpty()
+	val own = listOfNotNull(ownText?.ifBlank { null })
+	return AboutProse(
+		wikidata = wikidata,
+		paragraphs = own.ifEmpty { metaParagraphs },
+		extra = if (own.isEmpty()) emptyList() else metaParagraphs,
+		metaParagraphs = metaParagraphs
+	)
 }

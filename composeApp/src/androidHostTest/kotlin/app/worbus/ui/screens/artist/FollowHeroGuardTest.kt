@@ -36,4 +36,22 @@ class FollowHeroGuardTest {
 		assertFalse("padding(start = 8.dp).alpha(progress)" in hero || "padding(start = 8.dp).alpha(progress)" in heading)
 		assertTrue("padding(start = 8.dp)" in chip)
 	}
+
+	@Test
+	fun theChipIsDisabledWhenNotLiveButKeepsItsColours() {
+		// Re-review 2, Q2 and Q3: no tap and no focus while not live, and no colour pop as the hero fades.
+		assertTrue("enabled = live," in chip, "FollowChip must use enabled = live")
+		assertTrue("disabledContainerColor = enabledColors.containerColor" in chip)
+		assertTrue("disabledLabelColor = enabledColors.labelColor" in chip)
+		assertTrue("disabledSelectedContainerColor = enabledColors.selectedContainerColor" in chip)
+		assertTrue("filterChipBorder(enabled = true" in chip)
+	}
+
+	@Test
+	fun theAboutSheetIsHandedTheBiographyAlone() {
+		// Re-review 2, Q1: never lb-bot's header text as the page's own (the sheet draws lb-bot's already).
+		val screen = sourceFile("src/commonMain/kotlin/app/worbus/ui/screens/artist/ArtistDetailScreen.kt").readText()
+		assertTrue("fallbackBio = artistAboutFallbackBio(state.artist.biography, headerBio)" in screen)
+	}
 }
+

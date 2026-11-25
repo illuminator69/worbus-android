@@ -11,6 +11,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -95,13 +96,13 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier, active
 	val readFailed by lbBot.followsReadFailed.collectAsState()
 	val scope = rememberCoroutineScope()
 	var busy by remember { mutableStateOf(false) }
-	var sheetOpen by remember { mutableStateOf(false) }
+	// The Following sheet: open, and the line it says (re-review R-b; Q4: closed, it forgets the line).
+	var sheet by remember { mutableStateOf(FollowSheetState()) }
 	// Review I1: a refusal is said in the app's snackbar (the desktop's toast), never as a line in the hero that would
 	// move the name.
 	val snackBar = LocalSnackBarState.current
 	val failedWords = stringResource(Res.string.follows_write_failed)
 	// Re-review R-b: the sheet is a window of its own, over the app's snackbar; a write from it is answered in it.
-	var sheetMessage by remember { mutableStateOf("") }
 
 	LaunchedEffect(mbid) { if (mbid.isNotBlank()) lbBot.refreshFollows() }
 
@@ -111,15 +112,15 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier, active
 	fun run(call: suspend () -> FollowWrite) {
 		if (busy) return
 		busy = true
-		sheetMessage = ""
+		sheet = sheet.copy(message = "")
 		scope.launch {
 			val result = try {
 				call()
 			} finally {
 				busy = false
 			}
-			val said = followWriteMessage(result, sheetOpen, failedWords) ?: return@launch
-			if (said.inSheet) sheetMessage = said.text else snackBar.showSnackbar(said.text)
+			val said = followWriteMessage(result, sheet.open, failedWords) ?: return@launch
+			if (said.inSheet) sheet = sheet.copy(message = said.text) else snackBar.showSnackbar(said.text)
 		}
 	}
 
@@ -133,15 +134,26 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier, active
 	val live = followControlActive(shown != null, heroScrolled = !active)
 	val tap: () -> Unit = {
 		if (live && !busy) {
-			if (following) sheetOpen = true else run { lbBot.follow(mbid, name) }
+			if (following) sheet = sheet.opened() else run { lbBot.follow(mbid, name) }
 		}
 	}
 	// Ruling 21: the gap beside the name belongs to the control, so it goes when no control is drawn.
+	// Re-review 2 Q3: inert while faded, without M3's disabled colours (no colour pop inside the fade).
+	val enabledColors = FilterChipDefaults.filterChipColors()
+	val colors = enabledColors.copy(
+		disabledContainerColor = enabledColors.containerColor,
+		disabledLabelColor = enabledColors.labelColor,
+		disabledLeadingIconColor = enabledColors.leadingIconColor,
+		disabledTrailingIconColor = enabledColors.trailingIconColor,
+		disabledSelectedContainerColor = enabledColors.selectedContainerColor
+	)
 	Box(modifier.padding(start = 8.dp)) {
 		FilterChip(
 			selected = following,
 			enabled = live,
 			onClick = tap,
+			colors = colors,
+			border = FilterChipDefaults.filterChipBorder(enabled = true, selected = following),
 			label = {
 				// Both labels are laid out, one is drawn: one width whatever the state.
 				Box(contentAlignment = Alignment.Center) {
@@ -165,27 +177,24 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier, active
 	}
 
 	val follow = shown?.follow
-	if (sheetOpen && follow != null) {
+	if (sheet.open && follow != null) {
 		FollowSheet(
 			name = name,
 			follow = follow,
 			switchLine = answer?.let(::followSwitchLine) ?: FollowSwitchLine.ADD,
 			busy = busy,
-			message = sheetMessage,
+			message = sheet.message,
 			onTypes = { types -> run { lbBot.updateFollow(mbid, types = types) } },
 			onAuto = { auto -> run { lbBot.updateFollow(mbid, auto = auto) } },
 			onUnfollow = {
-				sheetOpen = false
+				sheet = sheet.closed()
 				run { lbBot.unfollow(mbid) }
 			},
-			onDismiss = {
-				sheetOpen = false
-				sheetMessage = ""
-			}
+			onDismiss = { sheet = sheet.closed() }
 		)
-	} else if (sheetOpen) {
-		// Unfollowed elsewhere while the sheet was open.
-		LaunchedEffect(Unit) { sheetOpen = false }
+	} else if (sheet.open) {
+		// Unfollowed elsewhere while the sheet was open: it closes and forgets its line (re-review 2 Q4).
+		LaunchedEffect(Unit) { sheet = sheet.afterFollow(follow) }
 	}
 }
 
@@ -322,3 +331,13 @@ fun followWriteMessage(write: FollowWrite, sheetOpen: Boolean, generic: String):
 	is FollowWrite.Refused -> FollowMessage(write.message.ifBlank { generic }, sheetOpen)
 	is FollowWrite.Failed -> FollowMessage(generic, sheetOpen)
 }
+
+/** The Following sheet: whether it is open, and the line it says ("" for none). */
+data class FollowSheetState(val open: Boolean = false, val message: String = "") {
+	fun opened(): FollowSheetState = FollowSheetState(open = true)
+	fun closed(): FollowSheetState = FollowSheetState()
+
+	/** The caller's follow of the artist, as now read: gone elsewhere, the sheet closes and forgets its line. */
+	fun afterFollow(follow: LbFollow?): FollowSheetState = if (open && follow == null) closed() else this
+}
+

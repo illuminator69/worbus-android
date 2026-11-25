@@ -296,3 +296,10 @@ fun artistAboutOffered(bio: String?, metaHasMore: Boolean): Boolean = metaHasMor
 @Composable
 internal fun Modifier.heroTextScroll(space: Dp): Modifier =
 	heightIn(max = space).verticalScroll(rememberScrollState(), reverseScrolling = true)
+
+/**
+ * The page's own text handed to the About sheet: Navidrome's biography alone (re-review 2 Q1). When the header shows
+ * lb-bot's summary or Wikidata's line instead, the sheet already draws it; handed in again it was drawn twice.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun artistAboutFallbackBio(biography: String?, headerBio: String?): String? = biography
