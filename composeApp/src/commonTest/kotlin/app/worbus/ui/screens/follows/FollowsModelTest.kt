@@ -69,6 +69,33 @@ class FollowsModelTest {
 	}
 
 	@Test
+	fun aDeclinedRowSaysAnAdminDeclinedIt() {
+		// B-565, controller Ruling 24: the watcher added it, an admin declined the row; "asked" keeps "Asked for".
+		assertEquals(FollowReleaseText(FollowReleaseWord.DECLINED), followReleaseWords(release("added"), WishlistState.DECLINED))
+		assertEquals(FollowReleaseText(FollowReleaseWord.ASKED_FOR), followReleaseWords(release("added"), WishlistState.ASKED))
+		assertEquals(FollowReleaseText(FollowReleaseWord.ON_WISHLIST), followReleaseWords(release("added"), WishlistState.WANTED))
+	}
+
+	@Test
+	fun aRowsStateWordsComeFirstAndTheLineHasTwoLines() {
+		// B-563: what the line is for is never what the ellipsis eats; the facts after it are.
+		assertEquals(
+			"Removed from the wishlist · Radiohead · 2026-11-20 · Album",
+			followsRowLine(listOf("Removed from the wishlist", ""), listOf("Radiohead", "2026-11-20", "Album"))
+		)
+		assertEquals(
+			"In your library · Held already. · Radiohead",
+			followsRowLine(listOf("In your library", "Held already."), listOf("Radiohead", null, " "))
+		)
+		assertEquals(
+			"Adds by itself · Albums and EPs · Out 2026-11-20: T",
+			followsRowLine(listOf("Adds by itself"), listOf("Albums and EPs", "Out 2026-11-20: T"))
+		)
+		assertEquals("Albums and EPs", followsRowLine(listOf(null), listOf("Albums and EPs")))
+		assertEquals(2, FOLLOWS_ROW_LINES)
+	}
+
+	@Test
 	fun theStatusLineSaysAFailureFirst() {
 		assertEquals(FollowsStatus.None, followsStatus(LbFollows()))
 		assertEquals(FollowsStatus.Checked(100.0), followsStatus(LbFollows(checkedAt = 100.0)))

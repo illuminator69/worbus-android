@@ -83,4 +83,16 @@ class FollowsStoreTest {
 		store.readEnded(store.ticket(), FollowsRead.Answer(answer("a")))
 		assertFalse(store.readFailed.value)
 	}
+
+	@Test
+	fun theReadIsSaidToBeOutOnlyWhileItIs() {
+		// B-564: the Follow control holds its place only while a read is in flight (the desktop's `fetching`).
+		val store = FollowsStore()
+		assertFalse(store.reading.value)
+		store.readStarted()
+		assertTrue(store.reading.value)
+		store.readEnded(store.ticket(), FollowsRead.Unavailable)
+		store.readStopped()
+		assertFalse(store.reading.value)
+	}
 }

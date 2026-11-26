@@ -23,6 +23,19 @@ class FollowsStore {
 	private val _readFailed = MutableStateFlow(false)
 	val readFailed: StateFlow<Boolean> = _readFailed.asStateFlow()
 
+	private val _reading = MutableStateFlow(false)
+
+	/** A read is in flight (B-564: the Follow control holds its place only then, as the desktop's `fetching`). */
+	val reading: StateFlow<Boolean> = _reading.asStateFlow()
+
+	fun readStarted() {
+		_reading.value = true
+	}
+
+	fun readStopped() {
+		_reading.value = false
+	}
+
 	private val _routesMissing = MutableStateFlow(false)
 	val routesMissing: StateFlow<Boolean> = _routesMissing.asStateFlow()
 

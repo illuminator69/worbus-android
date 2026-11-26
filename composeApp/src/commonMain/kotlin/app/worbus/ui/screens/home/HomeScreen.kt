@@ -150,6 +150,7 @@ fun HomeScreen() {
 	val fresh by viewModel.fresh.collectAsStateWithLifecycle()
 	val freshAvailable by viewModel.freshAvailable.collectAsStateWithLifecycle()
 	val freshLoading by viewModel.freshLoading.collectAsStateWithLifecycle()
+	val freshScopeWaits by viewModel.freshScopeWaits.collectAsStateWithLifecycle()
 	val queues by viewModel.queues.collectAsStateWithLifecycle()
 	val playingQueueId by viewModel.playingQueueId.collectAsStateWithLifecycle()
 	val nothingPlaying by viewModel.nothingPlaying.collectAsStateWithLifecycle()
@@ -195,7 +196,8 @@ fun HomeScreen() {
 	)
 	// Waiting is not empty: a section whose first read is out shows tinted boxes of its final size.
 	val recentWaiting = recentAlbums.isEmpty() && (recent is UiState.Loading || syncing)
-	val freshWaiting = freshAvailable && freshLoading && fresh.isEmpty()
+	// B-561: also while a stored "Artists you follow" scope waits for the follows (no other scope's rows first).
+	val freshWaiting = homeFreshWaiting(freshAvailable, freshLoading, fresh.size, freshScopeWaits)
 	val showRecent = HomeSection.RecentlyAdded in sections || recentWaiting
 	val showFresh = HomeSection.Fresh in sections || freshWaiting
 	val showEmptyLine = sections.isEmpty() && !recentWaiting && !freshWaiting

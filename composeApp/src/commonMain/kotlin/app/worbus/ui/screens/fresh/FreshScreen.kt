@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.Box
 import app.worbus.domain.manager.FOLLOWS_MAX_DEFAULT
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import worbus.composeapp.generated.resources.Res
@@ -180,7 +181,11 @@ fun FreshScreen(nested: Boolean = false) {
 	Scaffold(
 		topBar = {
 			Column {
-				val title = @Composable { Text(stringResource(Res.string.title_fresh)) }
+				// B-562: never wrapped mid-word beside "Following (N)" at a large font: the title ellipsizes (the link
+				// keeps its reserved width, Ruling 17).
+				val title = @Composable {
+					Text(stringResource(Res.string.title_fresh), maxLines = 1, overflow = TextOverflow.Ellipsis)
+				}
 				if (!nested) RootTopBar(title, scrollBehavior, actions)
 				else NestedTopBar(title, actions = actions)
 				FreshScopeChips(state = state, onScope = { rowSwap.chipTapped(gridState); viewModel.setScope(it) })

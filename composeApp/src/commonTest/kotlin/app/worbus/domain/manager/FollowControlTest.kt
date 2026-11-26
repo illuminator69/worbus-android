@@ -13,23 +13,46 @@ class FollowControlTest {
 		follows = listOf(LbFollow(mbid = "aaaaaaaa-0000-0000-0000-000000000001", name = "A", types = listOf("Album")))
 	)
 
+	private val mbid = "AAAAAAAA-0000-0000-0000-000000000001"
+
+	private fun chip(
+		announced: Boolean = true,
+		mbid: String = this.mbid,
+		answer: LbFollows? = this.answer,
+		readFailed: Boolean = false,
+		available: Boolean = true,
+		reading: Boolean = false
+	) = followChipState(announced, mbid, answer, readFailed, available, reading)
+
 	@Test
 	fun theControlIsShownHeldOrAbsent() {
-		val mbid = "AAAAAAAA-0000-0000-0000-000000000001"
-		assertEquals(FollowChipState.Hidden, followChipState(announced = false, mbid = mbid, answer = answer, readFailed = false))
-		assertEquals(FollowChipState.Hidden, followChipState(announced = true, mbid = "", answer = answer, readFailed = false))
+		assertEquals(FollowChipState.Hidden, chip(announced = false))
+		assertEquals(FollowChipState.Hidden, chip(mbid = ""))
 		// The read is out: the place is held, so the hero does not move when it lands.
-		assertEquals(FollowChipState.Reserved, followChipState(announced = true, mbid = mbid, answer = null, readFailed = false))
+		assertEquals(FollowChipState.Reserved, chip(answer = null, reading = true))
+		// No answer and none on its way: no control and no blank gap.
+		assertEquals(FollowChipState.Hidden, chip(answer = null))
 		// The first read failed: no control and no blank gap (the desktop's review, point a).
-		assertEquals(FollowChipState.Hidden, followChipState(announced = true, mbid = mbid, answer = null, readFailed = true))
-		val following = followChipState(announced = true, mbid = mbid, answer = answer, readFailed = false)
+		assertEquals(FollowChipState.Hidden, chip(answer = null, readFailed = true))
+		val following = chip()
 		assertEquals(FollowChipState.Shown(following = true, follow = answer.follows.single()), following)
-		// A later read that failed keeps the earlier answer.
-		assertEquals(following, followChipState(announced = true, mbid = mbid, answer = answer, readFailed = true))
+		// A re-read with an answer held keeps the control as it is (the sheet re-reads when opened, B-564).
+		assertEquals(following, chip(reading = true))
 		assertEquals(
 			FollowChipState.Shown(following = false, follow = null),
-			followChipState(announced = true, mbid = "bbbbbbbb-0000-0000-0000-000000000002", answer = answer, readFailed = false)
+			chip(mbid = "bbbbbbbb-0000-0000-0000-000000000002")
 		)
+	}
+
+	@Test
+	fun lbBotDownOrAFailedReadHidesTheControlAsTheDesktopDoes() {
+		// B-564: the desktop's rule. lb-bot unavailable: no control, though an answer is held, and no held place.
+		assertEquals(FollowChipState.Hidden, chip(available = false))
+		assertEquals(FollowChipState.Hidden, chip(available = false, answer = null, reading = true))
+		// The last read failed and nothing fresher came: the old answer is not shown as if it were current.
+		assertEquals(FollowChipState.Hidden, chip(readFailed = true))
+		// A new read is out after the failure: the place is held for it.
+		assertEquals(FollowChipState.Reserved, chip(readFailed = true, reading = true))
 	}
 
 	@Test

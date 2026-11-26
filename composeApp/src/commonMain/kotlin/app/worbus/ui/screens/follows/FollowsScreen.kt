@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -82,6 +84,7 @@ import worbus.composeapp.generated.resources.follow_last_none
 import worbus.composeapp.generated.resources.follow_last_out
 import worbus.composeapp.generated.resources.follow_release_asked_for
 import worbus.composeapp.generated.resources.follow_release_coming
+import worbus.composeapp.generated.resources.follow_release_declined
 import worbus.composeapp.generated.resources.follow_release_in_library
 import worbus.composeapp.generated.resources.follow_release_on_wishlist
 import worbus.composeapp.generated.resources.follow_release_out
@@ -186,7 +189,12 @@ fun FollowsScreen() {
 					}
 					FollowsPage.Content -> {
 						item(key = "h-artists") {
-							GroupHeader(stringResource(Res.string.follows_section_artists), state.rows.count { !it.gone })
+							// B-563: section headers wrap rather than truncate at a large font.
+							GroupHeader(
+								stringResource(Res.string.follows_section_artists),
+								state.rows.count { !it.gone },
+								titleLines = Int.MAX_VALUE
+							)
 						}
 						itemsIndexed(state.rows, key = { _, row -> "f:" + row.follow.mbid }) { index, row ->
 							FollowRow(
@@ -204,7 +212,7 @@ fun FollowsScreen() {
 						}
 						if (state.releases.isNotEmpty()) {
 							item(key = "h-releases") {
-								GroupHeader(stringResource(Res.string.follows_section_releases), state.releases.size)
+								GroupHeader(stringResource(Res.string.follows_section_releases), state.releases.size, titleLines = Int.MAX_VALUE)
 							}
 							itemsIndexed(state.releases, key = { _, r -> "r:" + r.release.rgid }) { index, r ->
 								ReleaseRow(
@@ -229,7 +237,10 @@ fun FollowsScreen() {
 	menuFor?.let { row ->
 		ModalBottomSheet(onDismissRequest = { menuFor = null }) {
 			SheetHeader(row.follow.name.ifBlank { row.follow.mbid }, followLineText(row.follow, !state.serverStop))
-			Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+			// One scrolling column (the sheet rule), so a large font in landscape still reaches both buttons.
+			Column(
+				Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)
+			) {
 				SegmentedListButton(
 					modifier = Modifier.fillMaxWidth(),
 					onClick = {
@@ -327,7 +338,10 @@ internal fun followTypesText(types: List<String>): String {
 	}
 }
 
-/** A follow's line: its types, its newest release, and "Adds by itself" when its switch is on. */
+/**
+ * A follow's line: "Adds by itself" when its switch is on (or the server stop), then its types and its newest
+ * release. B-563: the adding words come first, so the ellipsis eats the release's title, never them.
+ */
 @Composable
 private fun followLineText(follow: LbFollow, autoAddOn: Boolean): String {
 	val last = when (val line = followLastLine(follow.last)) {
@@ -335,16 +349,13 @@ private fun followLineText(follow: LbFollow, autoAddOn: Boolean): String {
 		is FollowLastLine.Coming -> stringResource(Res.string.follow_last_coming, line.date, line.title)
 		is FollowLastLine.Out -> stringResource(Res.string.follow_last_out, line.date, line.title)
 	}
-	return listOfNotNull(
-		followTypesText(follow.types).ifBlank { null },
-		last,
-		when (followAutoWords(follow.auto, autoAddOn)) {
-			FollowAutoWords.NONE -> null
-			FollowAutoWords.ADDS -> stringResource(Res.string.follow_adds_by_itself)
-			// Ruling 13: the server stop is said instead of "Adds by itself".
-			FollowAutoWords.STOPPED -> stringResource(Res.string.follows_server_stop)
-		}
-	).joinToString(" · ")
+	val auto = when (followAutoWords(follow.auto, autoAddOn)) {
+		FollowAutoWords.NONE -> null
+		FollowAutoWords.ADDS -> stringResource(Res.string.follow_adds_by_itself)
+		// Ruling 13: the server stop is said instead of "Adds by itself".
+		FollowAutoWords.STOPPED -> stringResource(Res.string.follows_server_stop)
+	}
+	return followsRowLine(listOf(auto), listOf(followTypesText(follow.types), last))
 }
 
 @Composable
@@ -364,6 +375,7 @@ private fun FollowRow(
 	LibraryRow(
 		title = follow.name.ifBlank { follow.mbid },
 		line = if (row.gone) stringResource(Res.string.follow_unfollowed) else followLineText(follow, autoAddOn),
+		lineLines = FOLLOWS_ROW_LINES,
 		onClick = onOpen,
 		onLongClick = onMenu,
 		shapes = segmentedShapes(index, count),
@@ -392,6 +404,7 @@ private fun ReleaseRow(row: FollowsReleaseRow, index: Int, count: Int, onOpen: (
 		FollowReleaseWord.OUT -> stringResource(Res.string.follow_release_out)
 		FollowReleaseWord.ON_WISHLIST -> stringResource(Res.string.follow_release_on_wishlist)
 		FollowReleaseWord.ASKED_FOR -> stringResource(Res.string.follow_release_asked_for)
+		FollowReleaseWord.DECLINED -> stringResource(Res.string.follow_release_declined)
 		FollowReleaseWord.REMOVED -> stringResource(Res.string.follow_release_removed)
 		FollowReleaseWord.IN_LIBRARY -> stringResource(Res.string.follow_release_in_library)
 		FollowReleaseWord.WAITING ->
@@ -400,12 +413,13 @@ private fun ReleaseRow(row: FollowsReleaseRow, index: Int, count: Int, onOpen: (
 	}
 	LibraryRow(
 		title = release.title.ifBlank { release.rgid },
-		// Review M6: the type after the date, as the desktop's row.
-		line = listOfNotNull(
-			release.artist.ifBlank { null }, release.releaseDate.ifBlank { null }, release.type.ifBlank { null },
-			words, row.text.note.ifBlank { null }
-		)
-			.joinToString(" · "),
+		// B-563: the state words (and lb-bot's note) first, then artist, date and type (review M6: the type after the
+		// date, as the desktop's row), on two lines: the ellipsis eats a fact, never the state.
+		line = followsRowLine(
+			listOf(words, row.text.note),
+			listOf(release.artist, release.releaseDate, release.type)
+		),
+		lineLines = FOLLOWS_ROW_LINES,
 		onClick = onOpen,
 		shapes = segmentedShapes(index, count),
 		gutter = false,

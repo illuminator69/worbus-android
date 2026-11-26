@@ -875,6 +875,7 @@
 	<string name="follow_release_out">Out</string>
 	<string name="follow_release_on_wishlist">On the wishlist</string>
 	<string name="follow_release_asked_for">Asked for</string>
+	<string name="follow_release_declined">An admin declined it.</string>
 	<string name="follow_release_removed">Removed from the wishlist</string>
 	<string name="follow_release_in_library">In your library</string>
 	<string name="follow_release_waiting">Waiting</string>

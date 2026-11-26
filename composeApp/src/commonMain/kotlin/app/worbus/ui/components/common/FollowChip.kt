@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -82,9 +84,11 @@ import worbus.composeapp.generated.resources.wishlist_via_follow_mine
  * - Shown while the hub names the routes and the id exists; its place is held while the follows read is out
  *   ([FollowChipState.Reserved]) and absent when a first read failed (no blank gap). One width for both labels
  *   (both are laid out, one is drawn), so it never changes size, and it is ONE node whose label changes, so focus
- *   and TalkBack stay on it across Follow and Following. 48 dp target, a switch's role and state.
+ *   and TalkBack stay on it across Follow and Following. 48 dp target, a switch's role and state. Absent while
+ *   lb-bot is unavailable or the last read failed (B-564, the desktop's rule).
  * - "Follow" follows with lb-bot's defaults at once; "Following" opens a sheet (one resting place, fully shown)
- *   with the types, the switch and its line, and Unfollow.
+ *   with the types, the switch and its line, and Unfollow; its body scrolls (B-560), and it re-reads the follows
+ *   when it opens (B-564).
  * - The follows are read when the control first composes for an artist (each artist page opened).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -94,6 +98,9 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier, active
 	val announced by lbBot.followsAnnounced.collectAsState()
 	val answer by lbBot.follows.collectAsState()
 	val readFailed by lbBot.followsReadFailed.collectAsState()
+	// B-564, the desktop's rule: no control while lb-bot is unavailable; its place held only while a read is out.
+	val available by lbBot.available.collectAsState()
+	val reading by lbBot.followsReading.collectAsState()
 	val scope = rememberCoroutineScope()
 	var busy by remember { mutableStateOf(false) }
 	// The Following sheet: open, and the line it says (re-review R-b; Q4: closed, it forgets the line).
@@ -105,8 +112,11 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier, active
 	// Re-review R-b: the sheet is a window of its own, over the app's snackbar; a write from it is answered in it.
 
 	LaunchedEffect(mbid) { if (mbid.isNotBlank()) lbBot.refreshFollows() }
+	// B-564: the sheet re-reads the follows when it opens, so a server setting changed since the page opened (the
+	// stop, what adding by itself means) shows in it.
+	LaunchedEffect(sheet.open) { if (sheet.open) lbBot.refreshFollows() }
 
-	val state = followChipState(announced, mbid, answer, readFailed)
+	val state = followChipState(announced, mbid, answer, readFailed, available, reading)
 	if (state == FollowChipState.Hidden) {
 		// Re-review 3: hidden with its sheet open (lb-bot gone, the routes missing), the sheet is reset, so it never
 		// opens by itself when the chip comes back.
@@ -224,8 +234,14 @@ private fun FollowSheet(
 ) {
 	ModalBottomSheet(onDismissRequest = onDismiss) {
 		SheetHeader(name)
+		// B-560: ONE scrolling column under the header (the wrapper's rule), so in landscape at a large font "Unfollow"
+		// is reached by scrolling; the sheet rests fully shown (the wrapper's default state).
 		Column(
-			Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+			Modifier
+				.fillMaxWidth()
+				.verticalScroll(rememberScrollState())
+				.padding(horizontal = 16.dp)
+				.padding(bottom = 24.dp),
 			verticalArrangement = Arrangement.spacedBy(SegmentedListItemDefaults.SegmentedGap)
 		) {
 			FOLLOW_TYPES.forEachIndexed { index, type ->

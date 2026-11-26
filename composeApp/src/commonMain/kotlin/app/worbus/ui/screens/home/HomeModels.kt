@@ -110,6 +110,21 @@ internal fun freshShelfAfterRead(
 	if (feed != null || current.isEmpty()) freshShelf(feed, limit, filters) else current
 
 /**
+ * A stored "Artists you follow" scope waiting for the follows read (`freshEffectiveScope`'s waiting branch): it shows
+ * no other scope's rows, so the shelf is empty only because the answer is out (B-561).
+ */
+internal fun freshScopeWaits(filters: FreshFilters): Boolean =
+	filters.scope == FreshScope.FOLLOWING && filters.followed.isEmpty() && filters.followsPending
+
+/**
+ * Home's Fresh shelf shows its placeholders (its final size) while it has nothing to show and something is on its
+ * way: the feed's first read, or the follows a stored Following scope waits for (B-561: the shelf left while the
+ * follows were read and came back lower, moving every section under it twice).
+ */
+fun homeFreshWaiting(available: Boolean, loading: Boolean, freshCount: Int, scopeWaits: Boolean): Boolean =
+	available && freshCount == 0 && (loading || scopeWaits)
+
+/**
  * Where a tapped Fresh tile goes: the Fresh page's own rule (`freshAlbumTarget`), not a copy of it.
  * Null only for a tile [freshShelf] would never have made.
  */

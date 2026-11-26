@@ -44,19 +44,32 @@ fun followRoutesAnnounced(routes: List<String>, proxyOff: Boolean, missing: Bool
 
 /** What the artist page's Follow control is. */
 sealed interface FollowChipState {
-	/** No control and no gap: an older server, no MusicBrainz id, or a first read that failed. */
+	/** No control and no gap: an older server, no MusicBrainz id, lb-bot unavailable, or a failed read not renewed. */
 	data object Hidden : FollowChipState
 
-	/** The follows read is out: the control's place is held so the hero does not move when it lands. */
+	/** A follows read is in flight with no fresh answer: the control's place is held so the hero does not move. */
 	data object Reserved : FollowChipState
 
 	/** "Follow" or "Following"; [follow] is the caller's follow of this artist when [following]. */
 	data class Shown(val following: Boolean, val follow: LbFollow?) : FollowChipState
 }
 
-fun followChipState(announced: Boolean, mbid: String, answer: LbFollows?, readFailed: Boolean): FollowChipState {
-	if (!announced || mbid.isBlank()) return FollowChipState.Hidden
-	if (answer == null) return if (followsPendingOf(announced, null, readFailed)) FollowChipState.Reserved else FollowChipState.Hidden
+/**
+ * The desktop's rule (`followControlSlot`, B-564): no control while lb-bot is unavailable ([available], the hub's
+ * verdict), and none from an answer the last read failed to renew ([readFailed]: the follows may have changed, and
+ * "Following" would be a claim lb-bot can no longer back). Its place is held only while a read is in flight
+ * ([reading]) and there is no fresh answer; a re-read with a fresh answer held keeps the control as it is.
+ */
+fun followChipState(
+	announced: Boolean,
+	mbid: String,
+	answer: LbFollows?,
+	readFailed: Boolean,
+	available: Boolean,
+	reading: Boolean
+): FollowChipState {
+	if (!announced || mbid.isBlank() || !available) return FollowChipState.Hidden
+	if (answer == null || readFailed) return if (reading) FollowChipState.Reserved else FollowChipState.Hidden
 	val key = mbid.trim().lowercase()
 	val follow = answer.follows.firstOrNull { it.mbid.trim().lowercase() == key }
 	return FollowChipState.Shown(following = follow != null, follow = follow)

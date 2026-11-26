@@ -110,6 +110,14 @@ class HomeViewModel(
 	/** A read is in flight and there is nothing to show yet: the shelf shows tinted placeholders. */
 	val freshLoading: StateFlow<Boolean> = _freshLoading.asStateFlow()
 
+	private val _freshScopeWaits = MutableStateFlow(false)
+
+	/**
+	 * The stored "Artists you follow" scope waits for the follows read ([freshScopeWaits]): the shelf keeps its
+	 * placeholders rather than leaving and coming back lower (B-561).
+	 */
+	val freshScopeWaits: StateFlow<Boolean> = _freshScopeWaits.asStateFlow()
+
 	/** The lb-bot layer is known to be there. Absent, Fresh is not drawn at all, with no gap. */
 	val freshAvailable: StateFlow<Boolean> = lbBotManager.available
 
@@ -255,8 +263,12 @@ class HomeViewModel(
 		}
 		// Follow an artist: a stored "Artists you follow" scope follows the follows answer.
 		viewModelScope.launch {
-			combine(lbBotManager.follows, lbBotManager.followsReadFailed) { a, b -> a to b }.collect {
-				lastFeed?.let { feed -> _fresh.value = freshShelf(feed, filters = freshFilters()) }
+			combine(lbBotManager.followsAnnounced, lbBotManager.follows, lbBotManager.followsReadFailed) { a, b, c ->
+				Triple(a, b, c)
+			}.collect {
+				val filters = freshFilters()
+				lastFeed?.let { feed -> _fresh.value = freshShelf(feed, filters = filters) }
+				_freshScopeWaits.value = freshScopeWaits(filters)
 			}
 		}
 	}
@@ -277,7 +289,9 @@ class HomeViewModel(
 		loadPlayed()
 		viewModelScope.launch { moodManager.refresh() }
 		// The Fresh page's scope, type or sort may have changed since: the shelf follows at once.
-		lastFeed?.let { _fresh.value = freshShelf(it, filters = freshFilters()) }
+		val filters = freshFilters()
+		lastFeed?.let { _fresh.value = freshShelf(it, filters = filters) }
+		_freshScopeWaits.value = freshScopeWaits(filters)
 		viewModelScope.launch {
 			if (lbBotManager.ensureAvailability()) loadFresh()
 		}

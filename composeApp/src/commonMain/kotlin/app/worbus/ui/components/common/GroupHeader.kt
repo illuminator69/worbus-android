@@ -26,6 +26,8 @@ fun GroupHeader(
 	title: String,
 	count: Int? = null,
 	modifier: Modifier = Modifier,
+	/** The title's lines; a page whose headers must never truncate passes more (B-563, the follows page). */
+	titleLines: Int = 1,
 	actions: @Composable RowScope.() -> Unit = {}
 ) {
 	Row(
@@ -39,7 +41,7 @@ fun GroupHeader(
 			title,
 			style = MaterialTheme.typography.titleMediumEmphasized,
 			fontWeight = FontWeight(600),
-			maxLines = 1,
+			maxLines = titleLines,
 			overflow = TextOverflow.Ellipsis,
 			modifier = Modifier
 				.weight(1f, fill = false)

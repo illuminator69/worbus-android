@@ -423,4 +423,20 @@ class HomeModelsTest {
 	fun noQueuesIsNothingToExpand() {
 		assertFalse(continueStartsExpanded(nothingPlaying = true, queueCount = 0))
 	}
+
+	@Test
+	fun aStoredFollowingScopeKeepsTheShelfsPlaceInsteadOfLeaving() {
+		// B-561: the feed has landed but the follows read is out; the scope shows no other scope's rows, so the shelf
+		// is empty, and it keeps its placeholders (nothing under it moves) until the follows land.
+		val waiting = FreshFilters(FreshScope.FOLLOWING, FreshSort.DATE, FreshType.ALL, followed = emptySet(), followsPending = true)
+		assertTrue(freshScopeWaits(waiting))
+		assertFalse(freshScopeWaits(waiting.copy(followsPending = false)), "the read failed: the scope falls back")
+		assertFalse(freshScopeWaits(waiting.copy(followed = setOf("a"))), "the follows are here")
+		assertFalse(freshScopeWaits(waiting.copy(scope = FreshScope.YOURS)))
+		assertTrue(homeFreshWaiting(available = true, loading = false, freshCount = 0, scopeWaits = true))
+		assertTrue(homeFreshWaiting(available = true, loading = true, freshCount = 0, scopeWaits = false))
+		assertFalse(homeFreshWaiting(available = true, loading = false, freshCount = 0, scopeWaits = false))
+		assertFalse(homeFreshWaiting(available = false, loading = true, freshCount = 0, scopeWaits = true))
+		assertFalse(homeFreshWaiting(available = true, loading = false, freshCount = 3, scopeWaits = true))
+	}
 }

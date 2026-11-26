@@ -37,7 +37,7 @@ fun followLastLine(last: LbFollowLast?): FollowLastLine = when {
 	else -> FollowLastLine.Out(last.releaseDate, last.title)
 }
 
-enum class FollowReleaseWord { COMING, OUT, ON_WISHLIST, ASKED_FOR, REMOVED, IN_LIBRARY, WAITING }
+enum class FollowReleaseWord { COMING, OUT, ON_WISHLIST, ASKED_FOR, DECLINED, REMOVED, IN_LIBRARY, WAITING }
 
 /** A recorded release in words: [waiting] is lb-bot's sentence for a `waiting` one, [note] its own line (`owned`). */
 data class FollowReleaseText(val word: FollowReleaseWord, val waiting: String = "", val note: String = "")
@@ -45,12 +45,17 @@ data class FollowReleaseText(val word: FollowReleaseWord, val waiting: String = 
 /**
  * A recorded release's words. lb-bot's note is shown for `waiting` (in the words) and `owned` (its own line) only:
  * an `added` release's note is a code (`already_on_list`, contract change). An `added` release whose wishlist row
- * is `asked` was a non-admin's automatic ask (Ruling 1): "Asked for".
+ * is `asked` was a non-admin's automatic ask (Ruling 1): "Asked for"; one whose row an admin declined says so
+ * ("An admin declined it.", controller Ruling 24, B-565).
  */
 fun followReleaseWords(release: LbFollowRelease, wishlistState: WishlistState?): FollowReleaseText =
 	when (release.releaseState) {
 		FollowReleaseState.ADDED -> FollowReleaseText(
-			if (wishlistState == WishlistState.ASKED) FollowReleaseWord.ASKED_FOR else FollowReleaseWord.ON_WISHLIST
+			when (wishlistState) {
+				WishlistState.ASKED -> FollowReleaseWord.ASKED_FOR
+				WishlistState.DECLINED -> FollowReleaseWord.DECLINED
+				else -> FollowReleaseWord.ON_WISHLIST
+			}
 		)
 		FollowReleaseState.OWNED -> FollowReleaseText(FollowReleaseWord.IN_LIBRARY, note = release.note)
 		FollowReleaseState.REMOVED -> FollowReleaseText(FollowReleaseWord.REMOVED)
@@ -58,6 +63,17 @@ fun followReleaseWords(release: LbFollowRelease, wishlistState: WishlistState?):
 		FollowReleaseState.WAITING -> FollowReleaseText(FollowReleaseWord.WAITING, waiting = release.note)
 		FollowReleaseState.OUT -> FollowReleaseText(FollowReleaseWord.OUT)
 	}
+
+/** How many lines a follows row's line may take (B-563): its state words, then as many facts as fit. */
+const val FOLLOWS_ROW_LINES = 2
+
+/**
+ * A follows row's line (B-563): what the line is for ([first]: a release's state words and lb-bot's note, a follow's
+ * "Adds by itself" or the server stop) before the facts ([rest]: artist, date, type; types and last release), so the
+ * ellipsis eats a fact, never the state. Blank parts are left out.
+ */
+fun followsRowLine(first: List<String?>, rest: List<String?>): String =
+	(first + rest).mapNotNull { it?.trim()?.ifBlank { null } }.joinToString(" · ")
 
 /** The status line under the title (contract copy). */
 sealed interface FollowsStatus {

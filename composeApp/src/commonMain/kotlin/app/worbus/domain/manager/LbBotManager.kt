@@ -1482,6 +1482,9 @@ class LbBotManager(
 	/** The last read got no answer (the last answer, if any, is still [follows]). */
 	val followsReadFailed: StateFlow<Boolean> = followsStore.readFailed
 
+	/** A follows read is in flight ([FollowsStore.reading]). */
+	val followsReading: StateFlow<Boolean> = followsStore.reading
+
 	private val followsLock = Mutex()
 
 	@Volatile
@@ -1498,6 +1501,7 @@ class LbBotManager(
 			followsAgain = true
 			return
 		}
+		followsStore.readStarted()
 		try {
 			val ticket = followsStore.ticket()
 			val text = getText(ROUTE_FOLLOWS_PATH, emptyList(), failure = ::followFailureFor)
@@ -1509,6 +1513,7 @@ class LbBotManager(
 				Logger.i("LbBotManager", "a follow route answered as missing: no follows until the next advert")
 			}
 		} finally {
+			followsStore.readStopped()
 			followsLock.unlock()
 		}
 		if (followsAgain) {
