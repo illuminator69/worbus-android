@@ -64,16 +64,21 @@ fun followReleaseWords(release: LbFollowRelease, wishlistState: WishlistState?):
 		FollowReleaseState.OUT -> FollowReleaseText(FollowReleaseWord.OUT)
 	}
 
-/** How many lines a follows row's line may take (B-563): its state words, then as many facts as fit. */
-const val FOLLOWS_ROW_LINES = 2
-
 /**
- * A follows row's line (B-563): what the line is for ([first]: a release's state words and lb-bot's note, a follow's
- * "Adds by itself" or the server stop) before the facts ([rest]: artist, date, type; types and last release), so the
- * ellipsis eats a fact, never the state. Blank parts are left out.
+ * A follows row's text below its title (B-563, Ruling 28): [line] is the facts in the desktop's order, one line that
+ * may end in an ellipsis; [state] is what the row is for, each a line of its own drawn whole, never under it.
  */
-fun followsRowLine(first: List<String?>, rest: List<String?>): String =
-	(first + rest).mapNotNull { it?.trim()?.ifBlank { null } }.joinToString(" · ")
+data class FollowsRowText(val line: String, val state: List<String>)
+
+private fun dotted(vararg parts: String?): String = parts.mapNotNull { it?.trim()?.ifBlank { null } }.joinToString(" · ")
+
+/** A recorded release: artist · date · type (review M6, the desktop's row), then its state words and lb-bot's note. */
+fun followsReleaseRowText(artist: String, date: String, type: String, words: String, note: String): FollowsRowText =
+	FollowsRowText(dotted(artist, date, type), listOfNotNull(words.trim().ifBlank { null }, note.trim().ifBlank { null }))
+
+/** A follow: types · last release, then "Adds by itself" or the server stop ([auto], null for neither). */
+fun followsFollowRowText(types: String, last: String, auto: String?): FollowsRowText =
+	FollowsRowText(dotted(types, last), listOfNotNull(auto?.trim()?.ifBlank { null }))
 
 /** The status line under the title (contract copy). */
 sealed interface FollowsStatus {

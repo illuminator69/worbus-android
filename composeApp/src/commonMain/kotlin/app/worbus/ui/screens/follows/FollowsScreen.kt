@@ -236,7 +236,8 @@ fun FollowsScreen() {
 
 	menuFor?.let { row ->
 		ModalBottomSheet(onDismissRequest = { menuFor = null }) {
-			SheetHeader(row.follow.name.ifBlank { row.follow.mbid }, followLineText(row.follow, !state.serverStop))
+			val text = followRowText(row.follow, !state.serverStop)
+			SheetHeader(row.follow.name.ifBlank { row.follow.mbid }, (listOf(text.line) + text.state).joinToString(" · "))
 			// One scrolling column (the sheet rule), so a large font in landscape still reaches both buttons.
 			Column(
 				Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)
@@ -339,11 +340,11 @@ internal fun followTypesText(types: List<String>): String {
 }
 
 /**
- * A follow's line: "Adds by itself" when its switch is on (or the server stop), then its types and its newest
- * release. B-563: the adding words come first, so the ellipsis eats the release's title, never them.
+ * A follow's text: its types and its newest release, then "Adds by itself" when its switch is on (or the server
+ * stop) on a line of its own (B-563, Ruling 28: the ellipsis never eats it).
  */
 @Composable
-private fun followLineText(follow: LbFollow, autoAddOn: Boolean): String {
+private fun followRowText(follow: LbFollow, autoAddOn: Boolean): FollowsRowText {
 	val last = when (val line = followLastLine(follow.last)) {
 		FollowLastLine.None -> stringResource(Res.string.follow_last_none)
 		is FollowLastLine.Coming -> stringResource(Res.string.follow_last_coming, line.date, line.title)
@@ -355,7 +356,7 @@ private fun followLineText(follow: LbFollow, autoAddOn: Boolean): String {
 		// Ruling 13: the server stop is said instead of "Adds by itself".
 		FollowAutoWords.STOPPED -> stringResource(Res.string.follows_server_stop)
 	}
-	return followsRowLine(listOf(auto), listOf(followTypesText(follow.types), last))
+	return followsFollowRowText(followTypesText(follow.types), last, auto)
 }
 
 @Composable
@@ -372,10 +373,11 @@ private fun FollowRow(
 	modifier: Modifier
 ) {
 	val follow = row.follow
+	val text = if (row.gone) FollowsRowText("", emptyList()) else followRowText(follow, autoAddOn)
 	LibraryRow(
 		title = follow.name.ifBlank { follow.mbid },
-		line = if (row.gone) stringResource(Res.string.follow_unfollowed) else followLineText(follow, autoAddOn),
-		lineLines = FOLLOWS_ROW_LINES,
+		line = if (row.gone) stringResource(Res.string.follow_unfollowed) else text.line,
+		stateLines = text.state,
 		onClick = onOpen,
 		onLongClick = onMenu,
 		shapes = segmentedShapes(index, count),
@@ -411,15 +413,13 @@ private fun ReleaseRow(row: FollowsReleaseRow, index: Int, count: Int, onOpen: (
 			if (row.text.waiting.isBlank()) stringResource(Res.string.follow_release_waiting)
 			else stringResource(Res.string.follow_release_waiting_note, row.text.waiting)
 	}
+	val text = followsReleaseRowText(release.artist, release.releaseDate, release.type, words, row.text.note)
 	LibraryRow(
 		title = release.title.ifBlank { release.rgid },
-		// B-563: the state words (and lb-bot's note) first, then artist, date and type (review M6: the type after the
-		// date, as the desktop's row), on two lines: the ellipsis eats a fact, never the state.
-		line = followsRowLine(
-			listOf(words, row.text.note),
-			listOf(release.artist, release.releaseDate, release.type)
-		),
-		lineLines = FOLLOWS_ROW_LINES,
+		// B-563, Ruling 28: artist · date · type (review M6, the desktop's row), then the state words and lb-bot's note
+		// on lines of their own, so the ellipsis on the facts never eats them.
+		line = text.line.ifBlank { null },
+		stateLines = text.state,
 		onClick = onOpen,
 		shapes = segmentedShapes(index, count),
 		gutter = false,

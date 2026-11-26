@@ -77,22 +77,26 @@ class FollowsModelTest {
 	}
 
 	@Test
-	fun aRowsStateWordsComeFirstAndTheLineHasTwoLines() {
-		// B-563: what the line is for is never what the ellipsis eats; the facts after it are.
+	fun aRowReadsAsOnTheDesktopWithItsStateOnItsOwnLine() {
+		// B-563, Ruling 28: the desktop's order (artist · date · type), then the state words on their own line, so the
+		// ellipsis on the facts never eats them; lb-bot's note is a line of its own too.
 		assertEquals(
-			"Removed from the wishlist · Radiohead · 2026-11-20 · Album",
-			followsRowLine(listOf("Removed from the wishlist", ""), listOf("Radiohead", "2026-11-20", "Album"))
+			FollowsRowText("Radiohead · 2026-11-20 · Album", listOf("Removed from the wishlist")),
+			followsReleaseRowText("Radiohead", "2026-11-20", "Album", "Removed from the wishlist", note = "")
 		)
 		assertEquals(
-			"In your library · Held already. · Radiohead",
-			followsRowLine(listOf("In your library", "Held already."), listOf("Radiohead", null, " "))
+			FollowsRowText("Radiohead · Album", listOf("In your library", "Held already.")),
+			followsReleaseRowText("Radiohead", " ", "Album", "In your library", note = "Held already.")
+		)
+		// A follow: types · last release, then "Adds by itself" (or the server stop) on its own line.
+		assertEquals(
+			FollowsRowText("Albums and EPs · Out 2026-11-20: T", listOf("Adds by itself")),
+			followsFollowRowText("Albums and EPs", "Out 2026-11-20: T", auto = "Adds by itself")
 		)
 		assertEquals(
-			"Adds by itself · Albums and EPs · Out 2026-11-20: T",
-			followsRowLine(listOf("Adds by itself"), listOf("Albums and EPs", "Out 2026-11-20: T"))
+			FollowsRowText("Albums and EPs · Nothing seen yet", emptyList()),
+			followsFollowRowText("Albums and EPs", "Nothing seen yet", auto = null)
 		)
-		assertEquals("Albums and EPs", followsRowLine(listOf(null), listOf("Albums and EPs")))
-		assertEquals(2, FOLLOWS_ROW_LINES)
 	}
 
 	@Test

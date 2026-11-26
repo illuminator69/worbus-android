@@ -73,7 +73,7 @@ class FollowsRealBodiesTest {
 		)
 		assertTrue(isFollowed(coCredit, followed))
 		// The artist page's control finds the follow under another case.
-		val chip = followChipState(true, "AAAAAAAA-1111-4111-8111-000000000001", bob, readFailed = false, available = true, reading = false)
+		val chip = followChipState(true, "AAAAAAAA-1111-4111-8111-000000000001", bob, available = true, reading = false)
 		assertIs<FollowChipState.Shown>(chip)
 		assertTrue(chip.following)
 		assertTrue(chip.follow?.auto == true)

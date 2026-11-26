@@ -1,6 +1,7 @@
 package app.worbus.ui.components.common
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -43,8 +44,8 @@ fun LibraryRow(
 	busy: Boolean = false,
 	/** A custom radio's name is its artists, so it may take two lines. */
 	titleLines: Int = 1,
-	/** The line's lines; the follows page gives its state words two (B-563). */
-	lineLines: Int = 1,
+	/** Lines under [line], each drawn whole (never ellipsized): what the row is for (B-563, the follows page). */
+	stateLines: List<String> = emptyList(),
 	/** Applied to the row only, so a caller that lays out its own gutter passes false. */
 	gutter: Boolean = true,
 	trailing: (@Composable () -> Unit)? = null
@@ -69,7 +70,17 @@ fun LibraryRow(
 			}
 		},
 		content = { Text(title, maxLines = titleLines, overflow = TextOverflow.Ellipsis) },
-		supportingContent = line?.let { { Text(it, maxLines = lineLines, overflow = TextOverflow.Ellipsis) } },
+		supportingContent = when {
+			stateLines.isEmpty() -> line?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+			else -> {
+				{
+					Column {
+						line?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+						stateLines.forEach { Text(it) }
+					}
+				}
+			}
+		},
 		trailingContent = trailing
 	)
 }

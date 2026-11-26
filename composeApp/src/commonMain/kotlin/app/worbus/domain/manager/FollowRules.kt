@@ -44,10 +44,10 @@ fun followRoutesAnnounced(routes: List<String>, proxyOff: Boolean, missing: Bool
 
 /** What the artist page's Follow control is. */
 sealed interface FollowChipState {
-	/** No control and no gap: an older server, no MusicBrainz id, lb-bot unavailable, or a failed read not renewed. */
+	/** No control and no gap: an older server, no MusicBrainz id, lb-bot unavailable, or a first read that failed. */
 	data object Hidden : FollowChipState
 
-	/** A follows read is in flight with no fresh answer: the control's place is held so the hero does not move. */
+	/** A follows read (or a failed first read's retry) is out with no answer held: the place is held. */
 	data object Reserved : FollowChipState
 
 	/** "Follow" or "Following"; [follow] is the caller's follow of this artist when [following]. */
@@ -55,25 +55,37 @@ sealed interface FollowChipState {
 }
 
 /**
- * The desktop's rule (`followControlSlot`, B-564): no control while lb-bot is unavailable ([available], the hub's
- * verdict), and none from an answer the last read failed to renew ([readFailed]: the follows may have changed, and
- * "Following" would be a claim lb-bot can no longer back). Its place is held only while a read is in flight
- * ([reading]) and there is no fresh answer; a re-read with a fresh answer held keeps the control as it is.
+ * The desktop's rule (`followControlSlot`, B-564, Ruling 27): no control while lb-bot is known unavailable
+ * ([available], the hub's verdict). With an answer held the control shows it, also after a later read failed (the
+ * desktop's query keeps its last good data). With none, its place is held only while a read is in flight or a failed
+ * first read waits for its retry ([reading], the desktop's `fetching`); otherwise (the first read failed and no retry is
+ * coming) there is no control and no gap.
  */
 fun followChipState(
 	announced: Boolean,
 	mbid: String,
 	answer: LbFollows?,
-	readFailed: Boolean,
 	available: Boolean,
 	reading: Boolean
 ): FollowChipState {
 	if (!announced || mbid.isBlank() || !available) return FollowChipState.Hidden
-	if (answer == null || readFailed) return if (reading) FollowChipState.Reserved else FollowChipState.Hidden
+	if (answer == null) return if (reading) FollowChipState.Reserved else FollowChipState.Hidden
 	val key = mbid.trim().lowercase()
 	val follow = answer.follows.firstOrNull { it.mbid.trim().lowercase() == key }
 	return FollowChipState.Shown(following = follow != null, follow = follow)
 }
+
+/**
+ * Ruling 27: a failed follows read is tried again only while it is the FIRST answer that is missing (none held), lb-bot
+ * is there and the route is (not [FollowsRead.Older]). The desktop's query does the same through TanStack Query: its
+ * production build retries a failed read without a count (`retry: true`), [followsRetryDelayMs] apart.
+ */
+fun followsRetryAfter(read: FollowsRead, answerHeld: Boolean, available: Boolean): Boolean =
+	read == FollowsRead.Unavailable && !answerHeld && available
+
+/** TanStack Query's default `retryDelay`: `min(1000 * 2^failures, 30000)` ms (1 s, 2 s, 4 s, 8 s, 16 s, then 30 s). */
+fun followsRetryDelayMs(failures: Int): Long =
+	if (failures >= 15) 30_000L else minOf(1_000L shl failures.coerceAtLeast(0), 30_000L)
 
 /** The sheet's line under "Add new albums by itself" (contract copy, by `autoMeans`), or the server stop. */
 enum class FollowSwitchLine { ADD, ASK, LIST, STOPPED }

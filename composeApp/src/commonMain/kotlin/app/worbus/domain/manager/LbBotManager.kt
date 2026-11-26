@@ -1490,10 +1490,20 @@ class LbBotManager(
 	@Volatile
 	private var followsAgain = false
 
+	/** Ruling 27: a failed first read's retry, waiting its [followsRetryDelayMs]; null when none is waiting. */
+	@Volatile
+	private var followsRetry: Job? = null
+
+	/** Failed first reads in a row (the retry's backoff); back to 0 on any outcome that is not retried. */
+	@Volatile
+	private var followsFailures = 0
+
 	/**
 	 * Read `GET /lb/follows` (never cached, by the hub or here). Called on every advert where lb-bot is there
 	 * (`welcome`, `lb` frames), on each Fresh visit, on each artist page opened, and after a role change. One read
-	 * at a time; one asked while another is out runs once after it.
+	 * at a time; one asked while another is out runs once after it. A failed read with no answer held is tried again
+	 * as the desktop's query does (Ruling 27: [followsRetryAfter], [followsRetryDelayMs], no count while it fails and
+	 * lb-bot is there), and counts as in flight while it waits, so the Follow control keeps its place.
 	 */
 	suspend fun refreshFollows() {
 		if (!isConfigured || !supportsFollows) return
@@ -1501,7 +1511,12 @@ class LbBotManager(
 			followsAgain = true
 			return
 		}
+		// A read now replaces a retry that was waiting (never the retry's own coroutine, which may be this one).
+		val me = currentCoroutineContext()[Job]
+		followsRetry?.takeIf { it !== me }?.cancel()
+		followsRetry = null
 		followsStore.readStarted()
+		var retrying = false
 		try {
 			val ticket = followsStore.ticket()
 			val text = getText(ROUTE_FOLLOWS_PATH, emptyList(), failure = ::followFailureFor)
@@ -1512,8 +1527,22 @@ class LbBotManager(
 			if (followsStore.readEnded(ticket, read) && read == FollowsRead.Older) {
 				Logger.i("LbBotManager", "a follow route answered as missing: no follows until the next advert")
 			}
+			if (followsRetryAfter(read, followsStore.answer.value != null, _available.value)) {
+				val wait = followsRetryDelayMs(followsFailures++)
+				retrying = true
+				followsRetry = scope.launch {
+					delay(wait)
+					if (isConfigured && supportsFollows && _available.value) refreshFollows()
+					else {
+						followsFailures = 0
+						followsStore.readStopped()
+					}
+				}
+			} else {
+				followsFailures = 0
+			}
 		} finally {
-			followsStore.readStopped()
+			if (!retrying) followsStore.readStopped()
 			followsLock.unlock()
 		}
 		if (followsAgain) {

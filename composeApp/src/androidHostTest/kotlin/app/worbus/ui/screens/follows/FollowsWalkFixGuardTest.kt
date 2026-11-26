@@ -39,7 +39,15 @@ class FollowsWalkFixGuardTest {
 
 	@Test
 	fun theControlFollowsLbBotAndTheReadInFlight() {
-		assertTrue("followChipState(announced, mbid, answer, readFailed, available, reading)" in chip)
+		assertTrue("followChipState(announced, mbid, answer, available, reading)" in chip)
+	}
+
+	@Test
+	fun aFailedFirstReadIsRetriedWithTheDesktopsBackoff() {
+		// Ruling 27: the manager retries through the pure rule and its delay.
+		val manager = sourceFile("src/commonMain/kotlin/app/worbus/domain/manager/LbBotManager.kt").readText()
+		assertTrue("followsRetryAfter(read, followsStore.answer.value != null, _available.value)" in manager)
+		assertTrue("val wait = followsRetryDelayMs(followsFailures++)" in manager && "delay(wait)" in manager)
 	}
 
 	@Test
@@ -50,12 +58,12 @@ class FollowsWalkFixGuardTest {
 
 	@Test
 	fun theFollowsRowsKeepTheirWordsAndHeadersDoNotTruncate() {
-		// B-563.
-		assertTrue("maxLines = lineLines" in row, "LibraryRow lets a caller give its line more lines")
+		// B-563, Ruling 28: the state words are lines of their own under the facts, never under the ellipsis.
+		assertTrue("stateLines.forEach { Text(it) }" in row, "LibraryRow draws each state line whole")
 		assertTrue("maxLines = titleLines" in header, "GroupHeader lets a caller keep its title whole")
-		assertEquals(2, Regex("""lineLines = FOLLOWS_ROW_LINES""").findAll(follows).count(), "both row kinds")
+		assertEquals(2, Regex("""stateLines = text.state""").findAll(follows).count(), "both row kinds")
+		assertTrue("followsReleaseRowText(" in follows && "followsFollowRowText(" in follows)
 		assertEquals(2, Regex("""titleLines = Int.MAX_VALUE""").findAll(follows).count(), "both section headers")
-		assertEquals(2, Regex("""followsRowLine\(""").findAll(follows).count(), "both row kinds put their state first")
 	}
 
 	@Test

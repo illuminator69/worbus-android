@@ -19,21 +19,18 @@ class FollowControlTest {
 		announced: Boolean = true,
 		mbid: String = this.mbid,
 		answer: LbFollows? = this.answer,
-		readFailed: Boolean = false,
 		available: Boolean = true,
 		reading: Boolean = false
-	) = followChipState(announced, mbid, answer, readFailed, available, reading)
+	) = followChipState(announced, mbid, answer, available, reading)
 
 	@Test
 	fun theControlIsShownHeldOrAbsent() {
 		assertEquals(FollowChipState.Hidden, chip(announced = false))
 		assertEquals(FollowChipState.Hidden, chip(mbid = ""))
-		// The read is out: the place is held, so the hero does not move when it lands.
+		// The read is out (or a failed first read waits for its retry): the place is held.
 		assertEquals(FollowChipState.Reserved, chip(answer = null, reading = true))
-		// No answer and none on its way: no control and no blank gap.
+		// The first read failed with no earlier answer and nothing is on its way: no control and no blank gap.
 		assertEquals(FollowChipState.Hidden, chip(answer = null))
-		// The first read failed: no control and no blank gap (the desktop's review, point a).
-		assertEquals(FollowChipState.Hidden, chip(answer = null, readFailed = true))
 		val following = chip()
 		assertEquals(FollowChipState.Shown(following = true, follow = answer.follows.single()), following)
 		// A re-read with an answer held keeps the control as it is (the sheet re-reads when opened, B-564).
@@ -45,14 +42,37 @@ class FollowControlTest {
 	}
 
 	@Test
-	fun lbBotDownOrAFailedReadHidesTheControlAsTheDesktopDoes() {
-		// B-564: the desktop's rule. lb-bot unavailable: no control, though an answer is held, and no held place.
+	fun lbBotKnownUnavailableHidesTheControlAsTheDesktopDoes() {
+		// B-564, Ruling 27: lb-bot unavailable (the hub's verdict): no control, though an answer is held.
 		assertEquals(FollowChipState.Hidden, chip(available = false))
 		assertEquals(FollowChipState.Hidden, chip(available = false, answer = null, reading = true))
-		// The last read failed and nothing fresher came: the old answer is not shown as if it were current.
-		assertEquals(FollowChipState.Hidden, chip(readFailed = true))
-		// A new read is out after the failure: the place is held for it.
-		assertEquals(FollowChipState.Reserved, chip(readFailed = true, reading = true))
+	}
+
+	@Test
+	fun aLaterFailedReadKeepsTheEarlierAnswer() {
+		// Ruling 27: as the desktop's query, a failed read keeps the last good answer, and the control shows it.
+		val store = FollowsStore()
+		store.readEnded(store.ticket(), FollowsRead.Answer(answer))
+		store.readEnded(store.ticket(), FollowsRead.Unavailable)
+		assertEquals(answer, store.answer.value)
+		assertEquals(FollowChipState.Shown(following = true, follow = answer.follows.single()), chip(answer = store.answer.value))
+	}
+
+	@Test
+	fun aFailedFirstReadIsRetriedAsTheDesktopsQueryIs() {
+		// Ruling 27: TanStack Query's default backoff (min(1000 * 2^n, 30000) ms), retried while it fails, as the
+		// desktop's production build (`retry: true`) does.
+		assertEquals(
+			listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L, 30_000L),
+			(0..6).map { followsRetryDelayMs(it) }
+		)
+		assertEquals(30_000L, followsRetryDelayMs(40), "no overflow")
+		// Only a failed read with no answer held, while lb-bot is there.
+		assertEquals(true, followsRetryAfter(FollowsRead.Unavailable, answerHeld = false, available = true))
+		assertEquals(false, followsRetryAfter(FollowsRead.Unavailable, answerHeld = true, available = true))
+		assertEquals(false, followsRetryAfter(FollowsRead.Unavailable, answerHeld = false, available = false))
+		assertEquals(false, followsRetryAfter(FollowsRead.Older, answerHeld = false, available = true))
+		assertEquals(false, followsRetryAfter(FollowsRead.Answer(answer), answerHeld = true, available = true))
 	}
 
 	@Test

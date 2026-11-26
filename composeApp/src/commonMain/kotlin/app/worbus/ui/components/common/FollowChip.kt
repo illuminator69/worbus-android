@@ -85,7 +85,7 @@ import worbus.composeapp.generated.resources.wishlist_via_follow_mine
  *   ([FollowChipState.Reserved]) and absent when a first read failed (no blank gap). One width for both labels
  *   (both are laid out, one is drawn), so it never changes size, and it is ONE node whose label changes, so focus
  *   and TalkBack stay on it across Follow and Following. 48 dp target, a switch's role and state. Absent while
- *   lb-bot is unavailable or the last read failed (B-564, the desktop's rule).
+ *   lb-bot is unavailable, or when the first read failed and no retry is coming (B-564, the desktop's rule).
  * - "Follow" follows with lb-bot's defaults at once; "Following" opens a sheet (one resting place, fully shown)
  *   with the types, the switch and its line, and Unfollow; its body scrolls (B-560), and it re-reads the follows
  *   when it opens (B-564).
@@ -97,8 +97,8 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier, active
 	val lbBot = koinInject<LbBotManager>()
 	val announced by lbBot.followsAnnounced.collectAsState()
 	val answer by lbBot.follows.collectAsState()
-	val readFailed by lbBot.followsReadFailed.collectAsState()
-	// B-564, the desktop's rule: no control while lb-bot is unavailable; its place held only while a read is out.
+	// B-564, the desktop's rule (Ruling 27): no control while lb-bot is unavailable; a held answer is kept after a
+	// failed read; with none, the place is held only while a read (or a first read's retry) is out.
 	val available by lbBot.available.collectAsState()
 	val reading by lbBot.followsReading.collectAsState()
 	val scope = rememberCoroutineScope()
@@ -116,7 +116,7 @@ fun FollowChip(mbid: String, name: String, modifier: Modifier = Modifier, active
 	// stop, what adding by itself means) shows in it.
 	LaunchedEffect(sheet.open) { if (sheet.open) lbBot.refreshFollows() }
 
-	val state = followChipState(announced, mbid, answer, readFailed, available, reading)
+	val state = followChipState(announced, mbid, answer, available, reading)
 	if (state == FollowChipState.Hidden) {
 		// Re-review 3: hidden with its sheet open (lb-bot gone, the routes missing), the sheet is reset, so it never
 		// opens by itself when the chip comes back.
