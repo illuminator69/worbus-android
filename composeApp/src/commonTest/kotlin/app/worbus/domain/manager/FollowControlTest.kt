@@ -59,20 +59,20 @@ class FollowControlTest {
 	}
 
 	@Test
-	fun aFailedFirstReadIsRetriedAsTheDesktopsQueryIs() {
-		// Ruling 27: TanStack Query's default backoff (min(1000 * 2^n, 30000) ms), retried while it fails, as the
-		// desktop's production build (`retry: true`) does.
-		assertEquals(
-			listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L, 30_000L),
-			(0..6).map { followsRetryDelayMs(it) }
-		)
+	fun aFailedFirstReadIsRetriedFiveTimesThenStops() {
+		// Ruling 29: TanStack Query's backoff (min(1000 * 2^n, 30000) ms) for five attempts, 1, 2, 4, 8 and 16 s; after
+		// the last the control hides until the next read trigger.
+		assertEquals(5, FOLLOWS_RETRIES)
+		assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L), (0 until FOLLOWS_RETRIES).map { followsRetryDelayMs(it) })
 		assertEquals(30_000L, followsRetryDelayMs(40), "no overflow")
+		assertEquals(true, followsRetryAfter(FollowsRead.Unavailable, answerHeld = false, available = true, retried = 0))
+		assertEquals(true, followsRetryAfter(FollowsRead.Unavailable, answerHeld = false, available = true, retried = 4))
+		assertEquals(false, followsRetryAfter(FollowsRead.Unavailable, answerHeld = false, available = true, retried = 5), "the cap")
 		// Only a failed read with no answer held, while lb-bot is there.
-		assertEquals(true, followsRetryAfter(FollowsRead.Unavailable, answerHeld = false, available = true))
-		assertEquals(false, followsRetryAfter(FollowsRead.Unavailable, answerHeld = true, available = true))
-		assertEquals(false, followsRetryAfter(FollowsRead.Unavailable, answerHeld = false, available = false))
-		assertEquals(false, followsRetryAfter(FollowsRead.Older, answerHeld = false, available = true))
-		assertEquals(false, followsRetryAfter(FollowsRead.Answer(answer), answerHeld = true, available = true))
+		assertEquals(false, followsRetryAfter(FollowsRead.Unavailable, answerHeld = true, available = true, retried = 0))
+		assertEquals(false, followsRetryAfter(FollowsRead.Unavailable, answerHeld = false, available = false, retried = 0))
+		assertEquals(false, followsRetryAfter(FollowsRead.Older, answerHeld = false, available = true, retried = 0))
+		assertEquals(false, followsRetryAfter(FollowsRead.Answer(answer), answerHeld = true, available = true, retried = 0))
 	}
 
 	@Test

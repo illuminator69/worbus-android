@@ -194,12 +194,14 @@ class FreshViewModel(
 		load()
 		// Follow an artist: the scope and its counts follow the follows answer (a write here or a read).
 		viewModelScope.launch {
-			combine(lbBotManager.follows, lbBotManager.followsAnnounced, lbBotManager.followsReadFailed) { answer, announced, failed ->
-				Triple(answer, announced, failed)
+			combine(
+				lbBotManager.follows, lbBotManager.followsAnnounced, lbBotManager.followsReadFailed, lbBotManager.followsReading
+			) { answer, announced, failed, reading ->
+				Triple(answer, announced, followsPendingOf(announced, answer, failed, reading))
 			}
-				.collect { (answer, announced, failed) ->
+				.collect { (answer, announced, pending) ->
 					followed = if (announced) followedMbids(answer) else emptySet()
-					followsPending = followsPendingOf(announced, answer, failed)
+					followsPending = pending
 					_state.value = recompute(
 						_state.value.copy(
 							followsAnnounced = announced,

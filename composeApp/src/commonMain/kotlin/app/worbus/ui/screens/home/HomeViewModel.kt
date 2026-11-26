@@ -263,9 +263,9 @@ class HomeViewModel(
 		}
 		// Follow an artist: a stored "Artists you follow" scope follows the follows answer.
 		viewModelScope.launch {
-			combine(lbBotManager.followsAnnounced, lbBotManager.follows, lbBotManager.followsReadFailed) { a, b, c ->
-				Triple(a, b, c)
-			}.collect {
+			combine(
+				lbBotManager.followsAnnounced, lbBotManager.follows, lbBotManager.followsReadFailed, lbBotManager.followsReading
+			) { a, b, c, d -> listOf(a, b, c, d) }.collect {
 				val filters = freshFilters()
 				lastFeed?.let { feed -> _fresh.value = freshShelf(feed, filters = filters) }
 				_freshScopeWaits.value = freshScopeWaits(filters)
@@ -277,7 +277,10 @@ class HomeViewModel(
 	private fun freshFilters() = FreshFilters.of(
 		preferenceManager,
 		if (lbBotManager.followsAnnounced.value) followedMbids(lbBotManager.follows.value) else emptySet(),
-		followsPendingOf(lbBotManager.followsAnnounced.value, lbBotManager.follows.value, lbBotManager.followsReadFailed.value)
+		followsPendingOf(
+			lbBotManager.followsAnnounced.value, lbBotManager.follows.value, lbBotManager.followsReadFailed.value,
+			lbBotManager.followsReading.value
+		)
 	)
 
 	/** The last Fresh feed read, so a visit can redraw the shelf under the page's filters as they are now. */

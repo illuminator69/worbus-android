@@ -200,7 +200,9 @@ class DiscoverViewModel(
 		}
 		// Follow an artist: the Fresh rows under a stored "Artists you follow" scope, and the stack's reason.
 		viewModelScope.launch {
-			combine(lbBotManager.follows, lbBotManager.followsReadFailed) { a, b -> a to b }.collect {
+			combine(lbBotManager.follows, lbBotManager.followsReadFailed, lbBotManager.followsReading) { a, b, c ->
+				Triple(a, b, c)
+			}.collect {
 				val followed = followedNow()
 				val rows = lastFreshFeed?.let { feed ->
 					discoverFreshRows(feed, ROW_LIMIT, FreshFilters.of(preferenceManager, followed, followsPendingNow()))
@@ -212,7 +214,8 @@ class DiscoverViewModel(
 
 
 	private fun followsPendingNow(): Boolean = followsPendingOf(
-		lbBotManager.followsAnnounced.value, lbBotManager.follows.value, lbBotManager.followsReadFailed.value
+		lbBotManager.followsAnnounced.value, lbBotManager.follows.value, lbBotManager.followsReadFailed.value,
+		lbBotManager.followsReading.value
 	)
 
 	private fun followedNow(): Set<String> =

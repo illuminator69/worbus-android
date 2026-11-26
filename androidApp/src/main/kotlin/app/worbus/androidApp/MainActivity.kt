@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import app.worbus.App
@@ -74,6 +75,7 @@ class MainActivity : ComponentActivity() {
 		// with the intent the activity was last given, and the link it carried already opened its page.
 		if (savedInstanceState == null) handleDeepLink(intent)
 		observeFills()
+		reportForeground()
 		setContent { App() }
 	}
 
@@ -96,6 +98,23 @@ class MainActivity : ComponentActivity() {
 	 * driven both on every foreground entry and on each live event. It marks a row notified only
 	 * once the notifier has accepted it, so this stays exactly-once across process death too.
 	 */
+	/**
+	 * Follow an artist, Ruling 29: the app's foreground signal for the manager. A failed first follows read's retry
+	 * waits while the activity is below STARTED, so it never runs in the background.
+	 */
+	private fun reportForeground() {
+		lifecycleScope.launch {
+			repeatOnLifecycle(Lifecycle.State.STARTED) {
+				lbBot.setAppForeground(true)
+				try {
+					awaitCancellation()
+				} finally {
+					lbBot.setAppForeground(false)
+				}
+			}
+		}
+	}
+
 	private fun observeFills() {
 		val notifier = FillNotifier(applicationContext)
 		// Delivered from the manager's own `settle`, so a fill that settles while the

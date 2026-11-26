@@ -161,10 +161,15 @@ class FollowsModelTest {
 
 	@Test
 	fun theFollowsArePendingOnlyWhileAReadIsOut() {
-		assertEquals(true, followsPendingOf(announced = true, answer = null, readFailed = false))
-		assertEquals(false, followsPendingOf(announced = true, answer = null, readFailed = true), "a failed first read: no place held")
-		assertEquals(false, followsPendingOf(announced = true, answer = LbFollows(), readFailed = false))
-		assertEquals(false, followsPendingOf(announced = false, answer = null, readFailed = false), "an older server")
+		assertEquals(true, followsPendingOf(announced = true, answer = null, readFailed = false, reading = false))
+		assertEquals(
+			false, followsPendingOf(announced = true, answer = null, readFailed = true, reading = false),
+			"a failed first read with no retry coming: no place held"
+		)
+		// Ruling 29: a failed first read waiting for its retry is still pending (the stored scope waits, as the desktop).
+		assertEquals(true, followsPendingOf(announced = true, answer = null, readFailed = true, reading = true))
+		assertEquals(false, followsPendingOf(announced = true, answer = LbFollows(), readFailed = false, reading = true))
+		assertEquals(false, followsPendingOf(announced = false, answer = null, readFailed = false, reading = true), "an older server")
 	}
 
 	@Test

@@ -1,5 +1,9 @@
 package app.worbus.domain.manager
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+
 /*
  * Follow an artist (I-007): "followed" is this app's mark on a Fresh row, never a Fresh field (contract Ruling 2).
  * A row is followed when ANY of its credited artists is one the caller follows, so a collaboration shows under
@@ -20,12 +24,13 @@ fun isFollowing(mbid: String, followed: Set<String>): Boolean =
 	mbid.isNotBlank() && mbid.trim().lowercase() in followed
 
 /**
- * The follows are being read and none has answered: the hub names the routes, no answer is held and the last read
- * did not fail. A stored Following scope waits (no other scope's rows first), and the Follow control holds its
- * place. Not pending once a read failed with no earlier answer: then there is no control and the scope falls back.
+ * The follows are being read and none has answered: the hub names the routes, no answer is held, and the last read
+ * did not fail or a failed first read waits for its retry ([reading], Ruling 29, as the desktop's query stays pending
+ * through its retries). A stored Following scope waits (no other scope's rows first). Not pending once a first read
+ * failed and no retry is coming: then the scope falls back.
  */
-fun followsPendingOf(announced: Boolean, answer: LbFollows?, readFailed: Boolean): Boolean =
-	announced && answer == null && !readFailed
+fun followsPendingOf(announced: Boolean, answer: LbFollows?, readFailed: Boolean, reading: Boolean): Boolean =
+	announced && answer == null && (reading || !readFailed)
 
 const val ROUTE_FOLLOWS_GET = "GET /lb/follows"
 const val ROUTE_FOLLOWS_SET = "POST /lb/follows"
@@ -75,13 +80,25 @@ fun followChipState(
 	return FollowChipState.Shown(following = follow != null, follow = follow)
 }
 
+/** Ruling 29: a failed first follows read is tried again at most this many times (1, 2, 4, 8 and 16 s apart). */
+const val FOLLOWS_RETRIES = 5
+
 /**
- * Ruling 27: a failed follows read is tried again only while it is the FIRST answer that is missing (none held), lb-bot
- * is there and the route is (not [FollowsRead.Older]). The desktop's query does the same through TanStack Query: its
- * production build retries a failed read without a count (`retry: true`), [followsRetryDelayMs] apart.
+ * Rulings 27 and 29: a failed follows read is tried again only while it is the FIRST answer that is missing (none
+ * held), lb-bot is there, the route is (not [FollowsRead.Older]), and fewer than [FOLLOWS_RETRIES] retries were made
+ * ([retried]). After the last the control hides until the next read trigger (a Fresh visit, an artist page, an advert).
  */
-fun followsRetryAfter(read: FollowsRead, answerHeld: Boolean, available: Boolean): Boolean =
-	read == FollowsRead.Unavailable && !answerHeld && available
+fun followsRetryAfter(read: FollowsRead, answerHeld: Boolean, available: Boolean, retried: Int): Boolean =
+	read == FollowsRead.Unavailable && !answerHeld && available && retried < FOLLOWS_RETRIES
+
+/**
+ * Ruling 29: a retry waits its backoff ([waitMs]), then waits while the app is in the background ([foreground] false),
+ * so it never fires behind the user's back. [sleep] is the clock (the test's is instant).
+ */
+suspend fun awaitFollowsRetry(waitMs: Long, foreground: StateFlow<Boolean>, sleep: suspend (Long) -> Unit = { delay(it) }) {
+	sleep(waitMs)
+	foreground.first { it }
+}
 
 /** TanStack Query's default `retryDelay`: `min(1000 * 2^failures, 30000)` ms (1 s, 2 s, 4 s, 8 s, 16 s, then 30 s). */
 fun followsRetryDelayMs(failures: Int): Long =

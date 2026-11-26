@@ -44,10 +44,31 @@ class FollowsWalkFixGuardTest {
 
 	@Test
 	fun aFailedFirstReadIsRetriedWithTheDesktopsBackoff() {
-		// Ruling 27: the manager retries through the pure rule and its delay.
+		// Rulings 27 and 29: the manager retries through the pure rule (capped), its delay, and the foreground wait.
 		val manager = sourceFile("src/commonMain/kotlin/app/worbus/domain/manager/LbBotManager.kt").readText()
-		assertTrue("followsRetryAfter(read, followsStore.answer.value != null, _available.value)" in manager)
-		assertTrue("val wait = followsRetryDelayMs(followsFailures++)" in manager && "delay(wait)" in manager)
+		assertTrue("followsRetryAfter(read, followsStore.answer.value != null, _available.value, followsFailures)" in manager)
+		assertTrue("val wait = followsRetryDelayMs(followsFailures++)" in manager)
+		assertTrue("awaitFollowsRetry(wait, appForeground)" in manager)
+	}
+
+	@Test
+	fun theActivityTellsTheManagerWhenTheAppIsInTheForeground() {
+		// Ruling 29: the retry pauses in the background; the activity's STARTED state is the app's foreground signal.
+		val activity = sourceFile("../androidApp/src/main/kotlin/app/worbus/androidApp/MainActivity.kt").readText()
+		assertTrue("lbBot.setAppForeground(true)" in activity && "lbBot.setAppForeground(false)" in activity)
+	}
+
+	@Test
+	fun theStoredScopeWaitsWhileARetryWaits() {
+		// Ruling 29: Fresh, Home's shelf and Discover read the follows as pending while a retry waits.
+		for (path in listOf(
+			"src/commonMain/kotlin/app/worbus/ui/screens/fresh/viewmodels/FreshViewModel.kt",
+			"src/commonMain/kotlin/app/worbus/ui/screens/home/HomeViewModel.kt",
+			"src/commonMain/kotlin/app/worbus/ui/screens/discover/viewmodels/DiscoverViewModel.kt"
+		)) {
+			val text = sourceFile(path).readText()
+			assertTrue("lbBotManager.followsReading" in text, "$path reads the retry")
+		}
 	}
 
 	@Test
