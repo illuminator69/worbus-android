@@ -76,14 +76,54 @@ internal fun decodePlayerState(raw: String?): Result<PlayerUiState?> =
 
 /**
  * What a launch puts back into the player: the [saved] state, paused — or nothing, when
- * nothing usable was saved or a queue is [current]ly loaded. Restoring is for an empty player
- * only; a queue somebody has started since the process came up is never replaced by last
- * session's.
+ * nothing usable was saved, a queue is [current]ly loaded, or the player already holds items
+ * ([playerItemIds], B-580: a media button or the shade's resume player started it through the
+ * service with no UI, and the saved queue pushed over it would reload it, a gap in the music).
+ * Restoring is for an empty player only; a queue somebody has started since the process came up
+ * is never replaced by last session's.
  */
-internal fun stateToRestore(saved: PlayerUiState?, current: PlayerUiState): PlayerUiState? =
+internal fun stateToRestore(
+	saved: PlayerUiState?,
+	current: PlayerUiState,
+	playerItemIds: List<String> = emptyList()
+): PlayerUiState? =
 	saved
-		?.takeIf { current.queue.isEmpty() }
+		?.takeIf { current.queue.isEmpty() && playerItemIds.isEmpty() }
 		?.copy(isPaused = true, isLoading = false)
+
+/**
+ * B-580: the UI state to take over when the service already loaded the saved queue ([playerItemIds]
+ * are the ids the player holds, in order) before the view model's restore ran: the saved state, as
+ * the player really is (the service resumes in queue order, repeat off, normal speed, whatever
+ * play state the player has). Null when there is nothing to adopt: the UI already shows a queue,
+ * nothing was saved, or the player holds some other queue than the saved one.
+ */
+internal fun adoptedState(
+	saved: PlayerUiState?,
+	current: PlayerUiState,
+	playerItemIds: List<String>
+): PlayerUiState? =
+	saved
+		?.takeIf { current.queue.isEmpty() && playerItemIds.isNotEmpty() && it.queue.map { s -> s.id } == playerItemIds }
+		?.copy(isLoading = false, isShuffleEnabled = false, playOrder = null, repeatMode = 0, playbackSpeed = 1f)
+
+/** Where playback resumes: the saved queue, the index and the position in the current song. */
+internal class ResumptionPlan(val songs: List<DomainSong>, val index: Int, val positionMs: Long) {
+	val ids: List<String> get() = songs.map { it.id }
+}
+
+/**
+ * B-580: what the app's own restore and the service's `onPlaybackResumption` both start from: the
+ * [saved] queue, the current index (the first song when it points nowhere) and the position
+ * (`progress` of that song's length). Null when nothing was saved or the queue is empty.
+ */
+internal fun resumptionPlan(saved: PlayerUiState?): ResumptionPlan? {
+	if (saved == null || saved.queue.isEmpty()) return null
+	val index = if (saved.currentIndex in saved.queue.indices) saved.currentIndex else 0
+	val durationMs = saved.queue[index].duration.inWholeMilliseconds
+	val positionMs = if (durationMs > 0) (saved.progress * durationMs).toLong() else 0L
+	return ResumptionPlan(saved.queue, index, positionMs)
+}
 
 /**
  * B-437 (the owner, 2026-11-14: refresh the queue's songs' cover ids): the [state] with every queued song's

@@ -82,4 +82,54 @@ class PlayerStateRepositoryTest {
 		val started = PlayerUiState(queue = listOf(song("x")), currentIndex = 0)
 		assertNull(stateToRestore(playing, current = started))
 	}
+
+	// ---- B-580: resuming Worbus from the saved queue (the shade's resume player, a media button).
+
+	@Test
+	fun theResumptionPlanIsTheSavedQueueItsIndexAndTheSongsPosition() {
+		val plan = resumptionPlan(playing)!!
+		assertEquals(listOf("a", "b", "c"), plan.ids)
+		assertEquals(1, plan.index)
+		assertEquals(80_000L, plan.positionMs) // 0.4 of 200 s
+	}
+
+	@Test
+	fun anIndexThatPointsNowhereResumesAtTheFirstSong() {
+		val plan = resumptionPlan(playing.copy(currentIndex = 9))!!
+		assertEquals(0, plan.index)
+		assertEquals(80_000L, plan.positionMs)
+	}
+
+	@Test
+	fun nothingSavedOrAnEmptyQueueHasNoResumptionPlan() {
+		assertNull(resumptionPlan(null))
+		assertNull(resumptionPlan(PlayerUiState()))
+	}
+
+	@Test
+	fun theRestoreRuleRefusesAPlayerThatAlreadyHoldsItems() {
+		assertNull(stateToRestore(playing, current = PlayerUiState(), playerItemIds = listOf("a", "b", "c")))
+		// and still restores into an empty player
+		assertEquals(
+			playing.copy(isPaused = true, isLoading = false),
+			stateToRestore(playing, current = PlayerUiState(), playerItemIds = emptyList())
+		)
+	}
+
+	@Test
+	fun theQueueTheServiceLoadedIsAdoptedAsTheScreensQueue() {
+		val adopted = adoptedState(playing.copy(isShuffleEnabled = true, repeatMode = 2), PlayerUiState(), listOf("a", "b", "c"))!!
+		assertEquals(playing.queue, adopted.queue)
+		assertEquals(false, adopted.isShuffleEnabled)
+		assertEquals(0, adopted.repeatMode)
+		assertEquals(false, adopted.isLoading)
+	}
+
+	@Test
+	fun anotherQueueInThePlayerOrAScreenThatShowsOneIsNotAdopted() {
+		assertNull(adoptedState(playing, PlayerUiState(), listOf("x", "y")))
+		assertNull(adoptedState(playing, PlayerUiState(queue = listOf(song("x"))), listOf("a", "b", "c")))
+		assertNull(adoptedState(playing, PlayerUiState(), emptyList()))
+		assertNull(adoptedState(null, PlayerUiState(), listOf("a")))
+	}
 }

@@ -108,6 +108,7 @@ import app.worbus.domain.manager.EqualiserManager
 import app.worbus.domain.manager.HubManager
 import app.worbus.domain.manager.PreferenceManager
 import app.worbus.domain.manager.PreviewManager
+import app.worbus.domain.repositories.resumptionPlan
 import app.worbus.domain.manager.SessionManager
 import app.worbus.domain.manager.SnackBarManager
 import app.worbus.domain.manager.streamConfigChanges
@@ -165,6 +166,8 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 
 	private val syncManager: SyncManager by inject()
 	private val sessionManager: SessionManager by inject()
+	private val downloadManager: DownloadManager by inject()
+	private val stateRepository: PlayerStateRepository by inject()
 	private val reachability: ServerReachability by inject()
 	private val preferenceManager: PreferenceManager by inject()
 	private val hubManager: HubManager by inject()
@@ -181,6 +184,11 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 	private val searchRepository: SearchRepository by inject()
 
 	private val searchResultsCache = mutableMapOf<String, List<Any>>()
+
+	/** B-580: the same song-to-item mapping the app's own restore uses (`SongMediaItems`). */
+	private val songItems by lazy {
+		SongMediaItems(sessionManager, downloadManager, connectivityManager, preferenceManager)
+	}
 
 	private var equaliser: Equalizer? = null
 	private var audioEffectSessionId: Int = C.AUDIO_SESSION_ID_UNSET
@@ -534,11 +542,41 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 			browser: MediaSession.ControllerInfo,
 			params: LibraryParams?
 		): ListenableFuture<LibraryResult<MediaItem>> {
+			// B-580: Android's shade asks for the "recent" root to draw the resume player; its one child
+			// is the saved current song (onGetChildren), answered from the same saved state as below.
+			val rootId = if (params?.isRecent == true) MEDIA_RECENT_ID else MEDIA_ROOT_ID
 			val rootItem = MediaItem.Builder()
-				.setMediaId(MEDIA_ROOT_ID)
+				.setMediaId(rootId)
 				.setMediaMetadata(browsableFolder("Worbus", FOLDER_TYPE_MIXED))
 				.build()
 			return Futures.immediateFuture(LibraryResult.ofItem(rootItem, params))
+		}
+
+		/**
+		 * B-580: Android's media resumption, and a Bluetooth or media-button play with the app closed.
+		 * The saved queue, current song and position come back as the items to play, built by the
+		 * one mapping the app's restore uses (`SongMediaItems`); with nothing saved, a failed future,
+		 * which media3 reads as "nothing to resume". `isForPlayback = false` (metadata only, to draw the
+		 * shade) starts nothing here: this only returns items, and media3 plays them only when asked to.
+		 */
+		override fun onPlaybackResumption(
+			mediaSession: MediaSession,
+			controller: MediaSession.ControllerInfo,
+			isForPlayback: Boolean
+		): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+			val plan = resumptionPlan(stateRepository.savedState())
+				?: throw IllegalStateException("nothing saved to resume")
+			val items = if (isForPlayback) {
+				plan.songs.map { songItems.toMediaItem(it) }
+			} else {
+				// metadata only: just the current song
+				listOf(songItems.toMediaItem(plan.songs[plan.index]))
+			}
+			MediaSession.MediaItemsWithStartPosition(
+				items,
+				if (isForPlayback) plan.index else 0,
+				plan.positionMs
+			)
 		}
 
 		override fun onGetChildren(
@@ -552,6 +590,11 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 			try {
 				val children: List<MediaItem> = when {
 					parentId == MEDIA_ROOT_ID -> rootChildren()
+
+					// B-580: the recent root's one child: the song the saved queue stopped on.
+					parentId == MEDIA_RECENT_ID -> resumptionPlan(stateRepository.savedState())
+						?.let { listOf(it.songs[it.index].toBrowsableSongItem()) }
+						.orEmpty()
 
 					// One page of rows, no songs (row 4a): this read every album with every song
 					// and ignored the page it was asked for.
@@ -916,6 +959,7 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 		const val EXTRA_PLAY_ORDER_TURN_ON = "playOrderTurnOn"
 
 		const val MEDIA_ROOT_ID = "navic_root"
+		const val MEDIA_RECENT_ID = "navic_recent"
 		const val MEDIA_SHUFFLE_ID = "navic_shuffle"
 		const val MEDIA_ALBUMS_ID = "navic_albums"
 		const val MEDIA_ARTISTS_ID = "navic_artists"
@@ -981,6 +1025,9 @@ private const val AVAILABILITY_GRACE_MS = 2_000L
 
 /** How many songs ahead of the current one [AndroidMediaPlayerViewModel] asks Navidrome to transcode. */
 private const val WARM_AHEAD = 2
+
+/** B-580: how long the restore waits for the controller to see what the service's player holds. */
+private const val PLAYER_CONNECT_WAIT_MS = 1_500L
 
 /** Remembered warm-up urls, so a timeline that re-emits every few seconds re-requests nothing. */
 private const val WARMED_URLS_MAX = 64
@@ -1081,6 +1128,15 @@ class AndroidMediaPlayerViewModel(
 		}
 	}
 
+	/** B-580: what the service's player holds, once the controller is connected (bounded wait). */
+	override suspend fun playerItemIds(): List<String> {
+		val c = withTimeoutOrNull(PLAYER_CONNECT_WAIT_MS) {
+			while (controller == null) delay(25)
+			controller
+		} ?: return emptyList()
+		return withContext(Dispatchers.Main) { (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId } }
+	}
+
 	private fun connectToService() {
 		viewModelScope.launch {
 			val sessionToken = PlaybackService.newSessionToken(application)
@@ -1092,64 +1148,16 @@ class AndroidMediaPlayerViewModel(
 		}
 	}
 
-	/**
-	 * Whether a downloaded copy should actually be played, given the current connection.
-	 *
-	 * Always yes off a metered link. On cellular it follows `preferDownloadsOnCellular`: on (the
-	 * default) plays the download and spends no data; off streams the server's original, which is
-	 * what you want when the downloads are space-saving transcodes and you'd rather have the
-	 * original away from Wi-Fi.
-	 */
-	private fun useDownloadFor(localPath: String?): Boolean {
-		if (localPath == null) return false
-		// A file we already have always beats a stream we can't fetch — "prefer the server's
-		// original" can't mean "play nothing" when there's no usable connection.
-		if (!connectivityManager.isOnline.value) return true
-		if (!connectivityManager.isCellular.value) return true
-		return preferenceManager.preferDownloadsOnCellular
+	/** B-580: the one place a song becomes a player item, shared with the service's resumption. */
+	private val songItems by lazy {
+		SongMediaItems(sessionManager, downloadManager, connectivityManager, preferenceManager)
 	}
 
-	/** What the current network's quality setting asks Navidrome for; a transcode when [isTranscode]. */
-	private class StreamRequest(val bitrate: Int, val format: String?) {
-		val isTranscode: Boolean get() = bitrate > 0 || format != null
-	}
+	private fun useDownloadFor(localPath: String?): Boolean = songItems.useDownloadFor(localPath)
 
-	private fun currentStreamRequest(): StreamRequest {
-		val isCellular = connectivityManager.isCellular.value
-		val bitrate = if (preferenceManager.isAdvancedTranscodingActive) {
-			if (isCellular) preferenceManager.customMaxBitrateCellular else preferenceManager.customMaxBitrateWifi
-		} else {
-			if (isCellular) preferenceManager.streamingQualityCellular.bitrateAndroid else preferenceManager.streamingQualityWifi.bitrateAndroid
-		}
-		val container = if (preferenceManager.isAdvancedTranscodingActive) {
-			if (isCellular) preferenceManager.customFormatCellular else preferenceManager.customFormatWifi
-		} else {
-			if (isCellular) preferenceManager.streamingQualityCellular.containerAndroid else preferenceManager.streamingQualityWifi.containerAndroid
-		}
-		return StreamRequest(bitrate, container?.takeIf { it.isNotBlank() })
-	}
+	private fun currentStreamRequest(): SongMediaItems.StreamRequest = songItems.currentStreamRequest()
 
-	private fun getStreamUrl(id: String): Uri {
-		val request = currentStreamRequest()
-
-		// No `estimateContentLength`, on any request. It asks Navidrome to declare a
-		// Content-Length it COMPUTES as `bitrate / 8 * duration`, because a transcode's
-		// real size is unknown until it has been produced — and for VBR Opus that guess
-		// was measured 6 % short to 11 % long. ExoPlayer trusts it twice over: the Ogg
-		// extractor reads a track's DURATION off the last page it finds at the declared
-		// end, so a short guess yields a whole-second duration seconds too early (the
-		// "bar sits at the end while the audio keeps going, and the next song starts at
-		// 0:10" bug); and Navidrome cuts the body off at the declared length, ending the
-		// response in a reset through Cloudflare.
-		//
-		// Without it, a transcode Navidrome has already cached is served whole, with its
-		// exact length and Range support, and one it has not is streamed complete with
-		// no length at all. The cost falls on that second case only: ExoPlayer cannot
-		// seek inside a stream of unknown length (see [seek]), and the duration comes from
-		// the library instead of the player (see [currentDurationMs]).
-		// [warmUpcomingTranscodes] makes it rare by getting upcoming songs cached first.
-		return sessionManager.api.getStreamUrl(id, request.bitrate, request.format).toUri()
-	}
+	private fun getStreamUrl(id: String): Uri = songItems.getStreamUrl(id)
 
 	private val warmedUrls = LinkedHashSet<String>()
 
@@ -1815,15 +1823,10 @@ class AndroidMediaPlayerViewModel(
 				state.queue.map { it.toMediaItem() }
 			}
 
-			val index = if (state.currentIndex in mediaItems.indices) state.currentIndex else 0
-
-			val songDurationMs = state.queue.getOrNull(index)?.duration?.inWholeMilliseconds ?: 0L
-
-			val position = if (songDurationMs > 0) {
-				(state.progress * songDurationMs).toLong()
-			} else {
-				0L
-			}
+			// B-580: the index and position are the shared plan's, as the service's resumption reads them.
+			val plan = resumptionPlan(state) ?: return@launch
+			val index = plan.index
+			val position = plan.positionMs
 
 			// W1: a shuffled queue comes back in its own play order (persisted with it), or, from a
 			// build that kept none, with the playing song first.
@@ -2991,67 +2994,7 @@ class AndroidMediaPlayerViewModel(
 		_uiState.update { it.copy(playbackSpeed = value) }
 	}
 
-	private fun DomainSong.toMediaItem(): MediaItem {
-		val displayArtist = artists.joinToString { it.name }.ifBlank { artistName }
-		val albumArtistName = albumArtists.joinToString { it.name }.ifBlank { artistName }
-
-		val metadataBuilder = MediaMetadata.Builder()
-			.setTitle(title)
-			.setSubtitle(displayArtist)
-			.setArtist(displayArtist)
-			.setAlbumArtist(albumArtistName)
-			.setAlbumTitle(albumTitle)
-			.setDurationMs(duration.inWholeMilliseconds)
-			.setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
-
-		metadataBuilder.setArtworkUri(
-			coverArtId?.let { sessionManager.getCoverArtUrl(it).toUri() }
-		)
-
-		val metadata = metadataBuilder.build()
-
-		val uri = when {
-			id.startsWith("radio_") && !filePath.isNullOrEmpty() -> {
-				filePath.toUri()
-			}
-
-			// A preview: not in the library, not downloadable, and its bytes come
-			// from the preview sidecar rather than from Navidrome. `filePath` is
-			// the arbitrary-URL escape hatch the `radio_` branch above already
-			// established, and the signed URL the hub minted is the only address
-			// that works — `getStreamUrl(id)` would build a Subsonic request for
-			// an id this server has never heard of.
-			PreviewManager.isPreviewId(id) && !filePath.isNullOrEmpty() -> {
-				filePath.toUri()
-			}
-
-			else -> {
-				val localPath = downloadManager.getDownloadedFilePath(id).takeIf { useDownloadFor(it) }
-				if (localPath != null) {
-					File(localPath).toUri()
-				} else {
-					getStreamUrl(id)
-				}
-			}
-		}
-
-		val builder = MediaItem.Builder()
-			.setUri(uri)
-			.setMediaId(id)
-			.setMediaMetadata(metadata)
-
-		// The Cast MediaItemConverter requires a MIME type (it throws without
-		// one); ExoPlayer also benefits for container sniffing.
-		if (!mimeType.isNullOrBlank()) {
-			builder.setMimeType(mimeType)
-		}
-
-		if (id.startsWith("radio_")) {
-			builder.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().build())
-		}
-
-		return builder.build()
-	}
+	private fun DomainSong.toMediaItem(): MediaItem = songItems.toMediaItem(this)
 }
 
 /** How long an order the service accepted is shown without its timeline (W1 review finding 4). */

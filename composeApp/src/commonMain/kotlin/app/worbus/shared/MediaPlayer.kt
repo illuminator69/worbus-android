@@ -43,6 +43,7 @@ import app.worbus.domain.models.toSavedQueueKind
 import app.worbus.domain.repositories.PlayerStateRepository
 import app.worbus.domain.repositories.SavedQueueRepository
 import app.worbus.domain.repositories.SongRepository
+import app.worbus.domain.repositories.adoptedState
 import app.worbus.domain.repositories.stateToRestore
 import app.worbus.domain.repositories.withCurrentCovers
 import app.worbus.ui.core.PlayerUiState
@@ -817,12 +818,29 @@ abstract class MediaPlayerViewModel(
 		return isOnline || isDownloaded
 	}
 
+	/**
+	 * The ids of the items the local player already holds when the restore runs (B-580). Platforms
+	 * with no service-side player have none. Android waits briefly for its controller.
+	 */
+	protected open suspend fun playerItemIds(): List<String> = emptyList()
+
 	private suspend fun restoreState() {
 		// Read once, so that "nothing persisted" and "no longer decodes" are answers. This used
 		// to wait for the first state that did decode, which on a fresh install never came —
 		// and `primeIndex` and `observeAndSaveState` wait behind this call, so nothing was ever
 		// persisted either (Q-049).
-		val restored = stateToRestore(stateRepository.savedState(), _uiState.value) ?: return
+		val saved = stateRepository.savedState()
+		// B-580: a media button or the shade's resume player may have started the service's player from
+		// this same saved queue before any screen existed; pushing it again would reload it (a gap).
+		val held = playerItemIds()
+		val restored = stateToRestore(saved, _uiState.value, held)
+		if (restored == null) {
+			adoptedState(saved, _uiState.value, held)?.let {
+				_uiState.value = it
+				syncPlayerWithState(it) // the player holds items: this only re-derives playback from it
+			}
+			return
+		}
 		// B-437: with the cover ids Room holds now, before the player is given the songs (their artwork).
 		val savedState = withCurrentCovers(restored, roomCoverIds(restored.queue)) ?: restored
 		_uiState.value = savedState
