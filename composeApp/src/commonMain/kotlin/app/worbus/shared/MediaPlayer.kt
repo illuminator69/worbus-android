@@ -852,11 +852,14 @@ abstract class MediaPlayerViewModel(
 				// shows the player's own queue (a Room read; nothing is sent to the player).
 				restoreSkipped = true
 				try {
-					val rebuilt = rebuiltFromPlayer(_uiState.value, held, songRepository.songsByIds(held.ids))
-					if (rebuilt != null) {
-						if (rebuilt.missing > 0) Logger.w("MediaPlayerViewModel", "${rebuilt.missing} of the player's ${held.ids.size} songs are not in the library; left out of the screen's queue")
-						_uiState.value = rebuilt.state
-						syncPlayerWithState(rebuilt.state) // the player holds items: this only re-derives playback from it
+					val known = songRepository.songsByIds(held.ids)
+					// Read the screen's state after the Room read: a queue the user started meanwhile wins.
+					val rebuilt = rebuiltFromPlayer(_uiState.value, held, known)
+					if (rebuilt?.missing ?: 0 > 0) Logger.w("MediaPlayerViewModel", "${rebuilt?.missing} of the player's ${held.ids.size} songs are not in the library; the screen's queue is left empty")
+					val state = rebuilt?.state
+					if (state != null) {
+						_uiState.value = state
+						syncPlayerWithState(state) // the player holds items: this only re-derives playback from it
 					}
 				} catch (e: Exception) {
 					if (e is kotlin.coroutines.cancellation.CancellationException) throw e

@@ -638,8 +638,9 @@ Rules that are easy to violate and produce "it looks right and the wrong thing p
   repeat and speed) instead of pushing it again; with nothing saved the controller is not waited for.
   When the player holds a queue that is NOT the saved one (a browse play from Android Auto or a headset
   started it with no UI), the restore is skipped, the screen's queue is rebuilt from the player's items
-  through Room (`rebuiltFromPlayer`, `SongRepository.songsByIds`: a local read; songs Room lacks are left
-  out and logged; nothing is sent to the player), and `shouldPersistState` keeps the saved queue unwritten
+  through Room (`rebuiltFromPlayer`, `SongRepository.songsByIds`: a local read; if Room lacks any song the
+  screen is left empty and the count logged, since a shorter queue would put the screen's indices out of
+  step with the player's; nothing is sent to the player), and `shouldPersistState` keeps the saved queue unwritten
   while the screen's queue is still empty, so the periodic save cannot replace it with an empty state. Upstream's
   `PlayerStateRepository.state` flow is gone here: check `restoreState` after a merge that
   touches either file.

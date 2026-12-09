@@ -125,21 +125,23 @@ internal fun adoptedState(
 			playbackSpeed = held.speed
 		)
 
-/** The screen state rebuilt from the player's own items, and how many of its songs Room could not give. */
-internal class RebuiltQueue(val state: PlayerUiState, val missing: Int)
+/** The screen state rebuilt from the player's own items (null when Room lacks any), and how many Room could not give. */
+internal class RebuiltQueue(val state: PlayerUiState?, val missing: Int)
 
 /**
  * B-580 (N-A): when the player already holds a queue that is not the saved one (a browse play from
  * Android Auto or a headset started it with no UI), the screen shows THAT queue: the songs [known] to
  * Room, in the player's order, the current song and position the player has, and its shuffle, repeat
- * and speed ([adoptedState]'s rule). Songs Room does not hold are left out and counted. Null when the
- * screen already shows a queue, the player holds none, or no song resolves. Nothing is sent to the player.
+ * and speed ([adoptedState]'s rule). When any song is not in Room the screen is left empty and the count
+ * says why: a shorter screen queue would put the screen's indices out of step with the player's, so the
+ * current song would stop tracking and an index edit would hit the wrong row. Null when the screen
+ * already shows a queue or the player holds none. Nothing is sent to the player.
  */
 internal fun rebuiltFromPlayer(current: PlayerUiState, held: PlayerHeld, known: Collection<DomainSong>): RebuiltQueue? {
 	if (current.queue.isNotEmpty() || held.ids.isEmpty()) return null
 	val byId = known.associateBy { it.id }
 	val queue = held.ids.mapNotNull { byId[it] }
-	if (queue.isEmpty()) return null
+	if (queue.size < held.ids.size) return RebuiltQueue(null, held.ids.size - queue.size)
 	val playingId = held.ids.getOrNull(held.index)
 	val index = queue.indexOfFirst { it.id == playingId }.takeIf { it >= 0 } ?: 0
 	val durationMs = queue[index].duration.inWholeMilliseconds
@@ -155,7 +157,7 @@ internal fun rebuiltFromPlayer(current: PlayerUiState, held: PlayerHeld, known: 
 		repeatMode = held.repeatMode,
 		playbackSpeed = held.speed
 	)
-	return RebuiltQueue(state, held.ids.size - queue.size)
+	return RebuiltQueue(state, 0)
 }
 
 /**

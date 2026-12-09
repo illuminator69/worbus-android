@@ -159,23 +159,23 @@ class PlayerStateRepositoryTest {
 	fun thePlayersQueueIsRebuiltInItsOrderWithItsCurrentSongAndModes() {
 		val held = PlayerHeld(listOf("x", "y", "z"), shuffle = true, repeatMode = 2, speed = 1.5f, index = 1, positionMs = 50_000)
 		val r = rebuiltFromPlayer(PlayerUiState(), held, listOf(song("z"), song("x"), song("y")))!!
-		assertEquals(listOf("x", "y", "z"), r.state.queue.map { it.id })
-		assertEquals(1, r.state.currentIndex)
-		assertEquals("y", r.state.currentSong?.id)
-		assertEquals(0.25f, r.state.progress)
-		assertEquals(true, r.state.isShuffleEnabled)
-		assertEquals(2, r.state.repeatMode)
+		val st = r.state!!
+		assertEquals(listOf("x", "y", "z"), st.queue.map { it.id })
+		assertEquals(1, st.currentIndex)
+		assertEquals("y", st.currentSong?.id)
+		assertEquals(0.25f, st.progress)
+		assertEquals(true, st.isShuffleEnabled)
+		assertEquals(2, st.repeatMode)
 		assertEquals(0, r.missing)
 	}
 
 	@Test
-	fun songsRoomLacksAreLeftOutAndCounted() {
+	fun aSongRoomLacksLeavesTheScreenEmptyRatherThanOutOfStep() {
 		val held = PlayerHeld(listOf("x", "gone", "z"), index = 2)
 		val r = rebuiltFromPlayer(PlayerUiState(), held, listOf(song("x"), song("z")))!!
-		assertEquals(listOf("x", "z"), r.state.queue.map { it.id })
-		assertEquals(1, r.state.currentIndex) // still z
+		assertNull(r.state) // a two-song screen queue over a three-item player would put every index after "gone" out of step
 		assertEquals(1, r.missing)
-		assertNull(rebuiltFromPlayer(PlayerUiState(), PlayerHeld(listOf("gone")), emptyList()))
+		assertNull(rebuiltFromPlayer(PlayerUiState(), PlayerHeld(listOf("gone")), emptyList())!!.state)
 		assertNull(rebuiltFromPlayer(playing, PlayerHeld(listOf("a")), listOf(song("a"))))
 		assertNull(rebuiltFromPlayer(PlayerUiState(), PlayerHeld(), listOf(song("a"))))
 	}
