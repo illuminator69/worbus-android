@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,21 +24,13 @@ import kotlinx.coroutines.flow.stateIn
 import app.worbus.domain.models.settings.OfflineMode
 import android.net.ConnectivityManager as AndroidConnectivityManager
 
-private data class NetworkStatus(
-	val isOnline: Boolean = false,
-	val isCellular: Boolean = false
-) {
-	companion object {
-		fun fromCaps(
-			caps: NetworkCapabilities
-		) = NetworkStatus(
-			isOnline = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-				&& caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
-			isCellular = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
-				|| !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-		)
-	}
-}
+private fun NetworkCapabilities.toNetworkCaps(network: Network?) = NetworkCaps(
+	id = network?.hashCode() ?: -1,
+	validated = hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+		&& hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+	cellular = hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+		|| !hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+)
 
 @SuppressLint("MissingPermission")
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -56,36 +47,36 @@ actual class ConnectivityManager(
 		context.getSystemService(Context.CONNECTIVITY_SERVICE) as AndroidConnectivityManager
 
 	private val networkStatus = callbackFlow {
+		val fold = NetworkFold()
+		// B-575: the DEFAULT network's callback (API 24+, our minSdk). An INTERNET request reports every
+		// network, so the old one's onLost used to mark the phone offline while it was online on the new one.
 		val callback = object : AndroidConnectivityManager.NetworkCallback() {
 			override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
 				super.onCapabilitiesChanged(network, caps)
-				trySend(NetworkStatus.fromCaps(caps))
+				trySend(fold.caps(caps.toNetworkCaps(network)))
 			}
 
 			override fun onLost(network: Network) {
 				super.onLost(network)
-				trySend(NetworkStatus())
+				trySend(fold.lost(network.hashCode()))
 			}
 		}
 
-		val request = NetworkRequest.Builder()
-			.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-			.build()
+		connectivityManager.registerDefaultNetworkCallback(callback)
 
-		connectivityManager.registerNetworkCallback(request, callback)
-
+		val active = connectivityManager.activeNetwork
 		trySend(
 			connectivityManager
-				.getNetworkCapabilities(connectivityManager.activeNetwork)
-				?.let { NetworkStatus.fromCaps(it) }
-				?: NetworkStatus()
+				.getNetworkCapabilities(active)
+				?.let { fold.caps(it.toNetworkCaps(active)) }
+				?: NetworkState()
 		)
 
 		awaitClose { connectivityManager.unregisterNetworkCallback(callback) }
 	}
 		.flowOn(dispatcher)
 		.conflate()
-		.stateIn(scope, started, NetworkStatus())
+		.stateIn(scope, started, NetworkState())
 
 	actual val isCellular = networkStatus
 		.map { it.isCellular }

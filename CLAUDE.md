@@ -635,6 +635,12 @@ Rules that are easy to violate and produce "it looks right and the wrong thing p
   empty player only, never over a queue started since the process came up. Upstream's
   `PlayerStateRepository.state` flow is gone here: check `restoreState` after a merge that
   touches either file.
+- **The online flag follows the default network (B-575).** `ConnectivityManager.android.kt` registers
+  `registerDefaultNetworkCallback`, not an INTERNET request (which reports every network, so the old
+  network's `onLost` after a Wi-Fi/cellular handover marked the phone offline while it was online on the
+  other, and the next song was skipped at its boundary). `NetworkFold` keeps the current network:
+  `caps(n)` makes it current, `lost(n)` clears only when `n` is current (`NetworkFoldTest`). Read from
+  code and unit-tested; the handover itself is not walked on a device.
 - **Android Auto knows nothing about the hub.** Its `resolveStreamUrl` builds a *local* Navidrome
   URL, so browsing or playing from Auto during a remote session may start local playback. Untested
   as of alpha59.
