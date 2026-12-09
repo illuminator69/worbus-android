@@ -45,6 +45,8 @@ import app.worbus.domain.repositories.SavedQueueRepository
 import app.worbus.domain.repositories.SongRepository
 import app.worbus.domain.repositories.PlayerHeld
 import app.worbus.domain.repositories.adoptedState
+import app.worbus.domain.repositories.rebuiltFromPlayer
+import app.worbus.domain.repositories.shouldPersistState
 import app.worbus.domain.repositories.stateToRestore
 import app.worbus.domain.repositories.withCurrentCovers
 import app.worbus.ui.core.PlayerUiState
@@ -825,6 +827,9 @@ abstract class MediaPlayerViewModel(
 	 */
 	protected open suspend fun heldPlayer(): PlayerHeld = PlayerHeld()
 
+	/** N-A: the restore was skipped for a player holding another queue; see [shouldPersistState]. */
+	@Volatile private var restoreSkipped = false
+
 	private suspend fun restoreState() {
 		// Read once, so that "nothing persisted" and "no longer decodes" are answers. This used
 		// to wait for the first state that did decode, which on a fresh install never came —
@@ -843,6 +848,20 @@ abstract class MediaPlayerViewModel(
 				syncPlayerWithState(adopted) // the player holds items: this only re-derives playback from it
 			} else if (held.ids.isNotEmpty() && saved != null) {
 				Logger.w("MediaPlayerViewModel", "restore skipped: the player already holds ${held.ids.size} items that are not the saved queue (${saved.queue.size} songs)")
+				// N-A: the saved queue stays untouched until the screen holds a queue again, and the screen
+				// shows the player's own queue (a Room read; nothing is sent to the player).
+				restoreSkipped = true
+				try {
+					val rebuilt = rebuiltFromPlayer(_uiState.value, held, songRepository.songsByIds(held.ids))
+					if (rebuilt != null) {
+						if (rebuilt.missing > 0) Logger.w("MediaPlayerViewModel", "${rebuilt.missing} of the player's ${held.ids.size} songs are not in the library; left out of the screen's queue")
+						_uiState.value = rebuilt.state
+						syncPlayerWithState(rebuilt.state) // the player holds items: this only re-derives playback from it
+					}
+				} catch (e: Exception) {
+					if (e is kotlin.coroutines.cancellation.CancellationException) throw e
+					Logger.w("MediaPlayerViewModel", "could not rebuild the screen's queue from the player", e)
+				}
 			}
 			return
 		}
@@ -906,6 +925,9 @@ abstract class MediaPlayerViewModel(
 			_uiState
 				.sample(1.seconds)
 				.collect { state ->
+					// N-A: a skipped restore with a still-empty screen must not replace the saved queue.
+					if (state.queue.isNotEmpty()) restoreSkipped = false
+					if (!shouldPersistState(state, restoreSkipped)) return@collect
 					try {
 						// upstream's PlayerStateRepository now takes the state object and
 						// serialises it itself; saveState(json)/loadState() are gone.

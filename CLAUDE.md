@@ -635,7 +635,12 @@ Rules that are easy to violate and produce "it looks right and the wrong thing p
   empty player only: not over a queue started since the process came up, and (B-580) not over a
   player that already holds items (`playerItemIds()`, which waits up to 1.5 s for the controller);
   when those items are the saved queue, `adoptedState` takes it as the screen's queue (with the player's own shuffle,
-  repeat and speed) instead of pushing it again; with nothing saved the controller is not waited for. Upstream's
+  repeat and speed) instead of pushing it again; with nothing saved the controller is not waited for.
+  When the player holds a queue that is NOT the saved one (a browse play from Android Auto or a headset
+  started it with no UI), the restore is skipped, the screen's queue is rebuilt from the player's items
+  through Room (`rebuiltFromPlayer`, `SongRepository.songsByIds`: a local read; songs Room lacks are left
+  out and logged; nothing is sent to the player), and `shouldPersistState` keeps the saved queue unwritten
+  while the screen's queue is still empty, so the periodic save cannot replace it with an empty state. Upstream's
   `PlayerStateRepository.state` flow is gone here: check `restoreState` after a merge that
   touches either file.
 - **The online flag follows the default network (B-575).** `ConnectivityManager.android.kt` registers

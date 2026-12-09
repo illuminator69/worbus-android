@@ -96,7 +96,10 @@ data class PlayerHeld(
 	val ids: List<String> = emptyList(),
 	val shuffle: Boolean = false,
 	val repeatMode: Int = 0,
-	val speed: Float = 1f
+	val speed: Float = 1f,
+	/** The player's current item index and position in it. */
+	val index: Int = 0,
+	val positionMs: Long = 0L
 )
 
 /**
@@ -121,6 +124,48 @@ internal fun adoptedState(
 			repeatMode = held.repeatMode,
 			playbackSpeed = held.speed
 		)
+
+/** The screen state rebuilt from the player's own items, and how many of its songs Room could not give. */
+internal class RebuiltQueue(val state: PlayerUiState, val missing: Int)
+
+/**
+ * B-580 (N-A): when the player already holds a queue that is not the saved one (a browse play from
+ * Android Auto or a headset started it with no UI), the screen shows THAT queue: the songs [known] to
+ * Room, in the player's order, the current song and position the player has, and its shuffle, repeat
+ * and speed ([adoptedState]'s rule). Songs Room does not hold are left out and counted. Null when the
+ * screen already shows a queue, the player holds none, or no song resolves. Nothing is sent to the player.
+ */
+internal fun rebuiltFromPlayer(current: PlayerUiState, held: PlayerHeld, known: Collection<DomainSong>): RebuiltQueue? {
+	if (current.queue.isNotEmpty() || held.ids.isEmpty()) return null
+	val byId = known.associateBy { it.id }
+	val queue = held.ids.mapNotNull { byId[it] }
+	if (queue.isEmpty()) return null
+	val playingId = held.ids.getOrNull(held.index)
+	val index = queue.indexOfFirst { it.id == playingId }.takeIf { it >= 0 } ?: 0
+	val durationMs = queue[index].duration.inWholeMilliseconds
+	val progress = if (durationMs > 0) (held.positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+	val state = current.copy(
+		queue = queue,
+		currentSong = queue[index],
+		currentIndex = index,
+		progress = progress,
+		isLoading = false,
+		isShuffleEnabled = held.shuffle,
+		playOrder = null,
+		repeatMode = held.repeatMode,
+		playbackSpeed = held.speed
+	)
+	return RebuiltQueue(state, held.ids.size - queue.size)
+}
+
+/**
+ * Whether the periodic save may write [state]. While the restore was skipped (the player holds a queue
+ * that is not the saved one) and the screen's queue is still empty, the empty state would replace the
+ * saved queue for good, so nothing is written; as soon as the screen holds a queue (the user started
+ * one, or it was rebuilt from the player) saving resumes, and a later Clear queue saves its empty state.
+ */
+internal fun shouldPersistState(state: PlayerUiState, restoreSkipped: Boolean): Boolean =
+	!(restoreSkipped && state.queue.isEmpty())
 
 /** Where playback resumes: the saved queue, the index and the position in the current song. */
 internal class ResumptionPlan(val songs: List<DomainSong>, val index: Int, val positionMs: Long) {

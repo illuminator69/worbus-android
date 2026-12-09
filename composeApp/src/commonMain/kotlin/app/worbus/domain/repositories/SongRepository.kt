@@ -79,6 +79,10 @@ class SongRepository(
 	fun observeCoverIds(ids: List<String>): Flow<Map<String, String?>> =
 		chunkedCoverIds(ids, COVER_IDS_CHUNK, songDao::observeCoverIds)
 
+	/** B-580: these songs as Room holds them (a song it does not hold is absent); a local read, no network. */
+	suspend fun songsByIds(ids: List<String>): List<DomainSong> =
+		ids.distinct().chunked(COVER_IDS_CHUNK).flatMap { songDao.getSongsByIds(it) }.map { it.toDomainModel() }
+
 	suspend fun getAllSongs(): List<DomainSong> {
 		return songDao.getAllSongs().map { it.toDomainModel() }
 	}

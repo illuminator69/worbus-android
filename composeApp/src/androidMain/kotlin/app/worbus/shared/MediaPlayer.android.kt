@@ -833,7 +833,8 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 		}
 
 		private fun resolveStreamUrl(songId: String): Uri {
-			val isCellular = connectivityManager.isCellular.value
+			// N-B: read the network directly; with no UI nothing collects `isCellular`, so `.value` is its initial guess.
+			val isCellular = connectivityManager.currentStatus().isCellular
 			val bitrate = if (preferenceManager.isAdvancedTranscodingActive) {
 				if (isCellular) preferenceManager.customMaxBitrateCellular else preferenceManager.customMaxBitrateWifi
 			} else {
@@ -1136,7 +1137,9 @@ class AndroidMediaPlayerViewModel(
 				ids = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId },
 				shuffle = c.shuffleModeEnabled,
 				repeatMode = c.repeatMode,
-				speed = c.playbackParameters.speed
+				speed = c.playbackParameters.speed,
+				index = c.currentMediaItemIndex.coerceAtLeast(0),
+				positionMs = c.currentPosition.coerceAtLeast(0L)
 			)
 		}
 	}

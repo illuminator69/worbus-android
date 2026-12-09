@@ -145,4 +145,38 @@ class PlayerStateRepositoryTest {
 		assertEquals(false, plain.isShuffleEnabled)
 		assertEquals(0, plain.repeatMode)
 	}
+
+	// ---- N-A: a skipped restore keeps the saved queue and shows the player's own queue.
+
+	@Test
+	fun aSkippedRestoreWithAnEmptyScreenDoesNotSave() {
+		assertEquals(false, shouldPersistState(PlayerUiState(), restoreSkipped = true))
+		assertEquals(true, shouldPersistState(PlayerUiState(), restoreSkipped = false)) // a Clear queue still saves
+		assertEquals(true, shouldPersistState(playing, restoreSkipped = true)) // the screen holds a queue again
+	}
+
+	@Test
+	fun thePlayersQueueIsRebuiltInItsOrderWithItsCurrentSongAndModes() {
+		val held = PlayerHeld(listOf("x", "y", "z"), shuffle = true, repeatMode = 2, speed = 1.5f, index = 1, positionMs = 50_000)
+		val r = rebuiltFromPlayer(PlayerUiState(), held, listOf(song("z"), song("x"), song("y")))!!
+		assertEquals(listOf("x", "y", "z"), r.state.queue.map { it.id })
+		assertEquals(1, r.state.currentIndex)
+		assertEquals("y", r.state.currentSong?.id)
+		assertEquals(0.25f, r.state.progress)
+		assertEquals(true, r.state.isShuffleEnabled)
+		assertEquals(2, r.state.repeatMode)
+		assertEquals(0, r.missing)
+	}
+
+	@Test
+	fun songsRoomLacksAreLeftOutAndCounted() {
+		val held = PlayerHeld(listOf("x", "gone", "z"), index = 2)
+		val r = rebuiltFromPlayer(PlayerUiState(), held, listOf(song("x"), song("z")))!!
+		assertEquals(listOf("x", "z"), r.state.queue.map { it.id })
+		assertEquals(1, r.state.currentIndex) // still z
+		assertEquals(1, r.missing)
+		assertNull(rebuiltFromPlayer(PlayerUiState(), PlayerHeld(listOf("gone")), emptyList()))
+		assertNull(rebuiltFromPlayer(playing, PlayerHeld(listOf("a")), listOf(song("a"))))
+		assertNull(rebuiltFromPlayer(PlayerUiState(), PlayerHeld(), listOf(song("a"))))
+	}
 }
