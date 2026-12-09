@@ -140,7 +140,6 @@
     <string name="title_layout">Mise en forme</string>
     <string name="subtitle_playback">Comportement de l'audio et du scrobbling</string>
     <string name="subtitle_developer">Débogage, tests, logs</string>
-    <string name="subtitle_gapless_playback">Expérimental. Nécessite un redémarrage de l'application. Cela peut ne pas fonctionner sur certains appareils si l'audio offload est activé</string>
     <string name="subtitle_audio_offload">Expérimental. Nécessite un redémarrage de l'application. Cela peut ne pas fonctionner sur certains appareils si la lecture continue est activée</string>
     <string name="subtitle_now_playing_background_style">Choisissez statique si vous avez des problèmes de performances</string>
     <string name="option_now_playing_background_style">Style du fond d'écran</string>
@@ -154,7 +153,6 @@
     <string name="option_sort_playlist_duration">Par durée</string>
     <string name="option_sort_ascending">Ascendant</string>
     <string name="option_sort_descending">Descendant</string>
-    <string name="option_gapless_playback">Lecture continue</string>
     <string name="option_audio_offload">Déchargement audio</string>
     <string name="option_position_top">Haut</string>
     <string name="option_position_bottom">Bas</string>

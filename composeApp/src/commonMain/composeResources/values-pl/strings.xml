@@ -54,7 +54,6 @@
     <string name="subtitle_developer">Debuggowanie, testowanie, logi</string>
     <string name="subtitle_about">Informacje o aplikacji, wersja, aktualizacje i licencje</string>
     <string name="subtitle_playlist">Playlista</string>
-    <string name="subtitle_gapless_playback">Eksperymentalne. Wymaga restartu aplikacji. Może wywołać konflikt z funkcją odciążania audio na niektórych urządzeniach</string>
     <string name="subtitle_audio_offload">Eksperymentalne. Wymaga restartu aplikacji. Może wywołać konflikt z funkcją ciągłego odtwarzania na niektórych urządzeniach</string>
     <string name="subtitle_now_playing_background_style">Wybierz statyczny, jeżeli masz problemy z wydajnością</string>
     <string name="option_now_playing_background_style_static">Statyczny</string>
@@ -106,7 +105,6 @@
     <string name="option_playlist_name">Nazwa</string>
     <string name="option_choose_theme">Motyw aplikacji</string>
     <string name="option_choose_app_icon">Ikona aplikacji</string>
-    <string name="option_gapless_playback">Ciągłe odtwarzanie</string>
     <string name="option_audio_offload">Offloadowanie audio</string>
     <string name="option_live_status">Status</string>
     <string name="option_image_cache_size">Rozmiar obrazu w pamięci podręcznej</string>

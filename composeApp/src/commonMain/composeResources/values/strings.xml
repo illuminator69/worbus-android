@@ -63,8 +63,7 @@
 	<string name="subtitle_developer">Debugging, testing, logs</string>
 	<string name="subtitle_about">Version, source code, logs</string>
 	<string name="subtitle_playlist">Playlist</string>
-	<string name="subtitle_gapless_playback">Applies after the app is closed and reopened. May conflict with audio offload on some devices</string>
-	<string name="subtitle_audio_offload">Experimental. Applies after the app is closed and reopened. May conflict with gapless playback on some devices</string>
+	<string name="subtitle_audio_offload">Experimental. Can save battery on some phones. Used only where songs still play without gaps. Applies after the app is closed and reopened.</string>
 	<string name="subtitle_now_playing_background_style">Choose static if you have performance issues</string>
 	<string name="subtitle_check_for_updates">Check GitHub for updates when the app opens</string>
 	<string name="subtitle_offline_mode">Dictates when the app should go into an offline mode. Requires application restart</string>
@@ -131,7 +130,6 @@
 	<string name="option_preamp_without_rg">Without ReplayGain tags</string>
 	<string name="option_preamp_tip">Setting either of the preamp options to a very high value might cause audio distortion.</string>
 	<string name="option_dynamic_replaygain_tip">Setting ReplayGain to Dynamic will use the album gain if an album is playing. Otherwise, the track gain will be used instead.</string>
-	<string name="option_gapless_playback">Gapless playback</string>
 	<string name="option_audio_offload">Audio offload</string>
 	<string name="option_live_status">Live status</string>
 	<string name="option_image_cache_size">Image cache size</string>

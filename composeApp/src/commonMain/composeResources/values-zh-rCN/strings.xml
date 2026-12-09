@@ -31,7 +31,6 @@
     <string name="subtitle_developer">调试</string>
     <string name="subtitle_about">应用信息、版本与许可证</string>
     <string name="subtitle_playlist">播放列表</string>
-    <string name="subtitle_gapless_playback">实验性功能。需要重启应用。可能在某些设备上与音频卸载冲突</string>
     <string name="subtitle_audio_offload">实验性功能。需要重启应用。可能在某些设备上与无缝播放冲突</string>
     <string name="subtitle_now_playing_background_style">若有性能问题，请选择静态</string>
     <string name="option_now_playing_background_style">背景样式</string>
@@ -68,7 +67,6 @@
     <string name="option_sort_descending">倒序</string>
     <string name="option_playlist_name">歌单名称</string>
     <string name="option_choose_theme">应用主题</string>
-    <string name="option_gapless_playback">无缝播放</string>
     <string name="option_audio_offload">音频分载</string>
     <string name="option_position_top">顶部</string>
     <string name="option_position_bottom">底部</string>

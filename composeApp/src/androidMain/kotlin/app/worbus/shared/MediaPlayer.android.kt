@@ -108,6 +108,7 @@ import app.worbus.domain.manager.EqualiserManager
 import app.worbus.domain.manager.HubManager
 import app.worbus.domain.manager.PreferenceManager
 import app.worbus.domain.manager.PreviewManager
+import app.worbus.exoplayer.offloadPreferences
 import app.worbus.domain.repositories.resumptionPlan
 import app.worbus.domain.manager.SessionManager
 import app.worbus.domain.manager.SnackBarManager
@@ -308,19 +309,9 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 				setMediaNotificationProvider(notificationProvider)
 				playOrderEngine = installPlayOrder(this)
 				trackSelectionParameters =
-					trackSelectionParameters.buildUpon().setAudioOffloadPreferences(
-						TrackSelectionParameters.AudioOffloadPreferences
-							.Builder()
-							.setIsGaplessSupportRequired(preferenceManager.gaplessPlayback)
-							.setAudioOffloadMode(
-								if (preferenceManager.audioOffload) {
-									TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
-								} else {
-									TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
-								}
-							)
-							.build()
-					).build()
+					trackSelectionParameters.buildUpon()
+						.setAudioOffloadPreferences(offloadPreferences(preferenceManager.audioOffload))
+						.build()
 			}
 
 		scrobbleManager =

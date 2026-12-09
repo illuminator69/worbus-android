@@ -49,7 +49,6 @@
     <string name="subtitle_developer">デバッグとテスト</string>
     <string name="subtitle_about">アプリ情報、バージョン、ライセンス</string>
     <string name="subtitle_playlist">プレイリスト</string>
-    <string name="subtitle_gapless_playback">実験的機能。アプリケーションの再起動が必要です。一部のデバイスではオーディオオフロードと競合する可能性があります</string>
     <string name="subtitle_audio_offload">実験的な機能です。アプリの再起動が必要です。一部のデバイスではギャップレス再生と競合する場合があります</string>
     <string name="subtitle_now_playing_background_style">パフォーマンスの問題がある場合は、静的を選択してください</string>
     <string name="subtitle_check_for_updates">重要なバグ修正を含むアップデートもあるため、この設定はオンにしておくことをお勧めします</string>
@@ -106,7 +105,6 @@
     <string name="title_developer">開発者向けオプション</string>
     <string name="title_about">このアプリについて</string>
     <string name="title_delete_playlist">このプレイリストを削除しますか？</string>
-    <string name="option_gapless_playback">ギャップレス再生</string>
     <string name="option_audio_offload">オーディオオフロード</string>
     <string name="option_live_status">現在のステータス</string>
 </resources>

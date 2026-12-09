@@ -53,7 +53,6 @@
     <string name="subtitle_now_playing">Променете "Сега възпроизвежда" и текст на песента екрани</string>
     <string name="subtitle_about">Информация за приложението, версия, актуализации и лицензи</string>
     <string name="subtitle_playlist">Плейлист</string>
-    <string name="subtitle_gapless_playback">Експериментално. Нужно е рестартиране на приложението. Може да има конфликт с разтоварване на звука за някои устройства</string>
     <string name="subtitle_audio_offload">Експериментално. Нужно е рестартиране на приложението. Може да има конфликт с безмеждинно възпроизвеждане</string>
     <string name="subtitle_developer">Отсраняване на грешки, тестване и сигнали</string>
     <string name="subtitle_check_for_updates">Провери GitHub за актуализации, когато приложението се отвори</string>

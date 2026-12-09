@@ -29,7 +29,6 @@
     <string name="subtitle_developer">Debuggen, testen en logboeken</string>
     <string name="subtitle_about">App informatie, versie, updates en licensies</string>
     <string name="subtitle_playlist">Playlist</string>
-    <string name="subtitle_gapless_playback">Experimenteel. Vereist het herstarten van de applicatie. Dit kan conflicteren met audio offload op sommige apparaten</string>
     <string name="subtitle_audio_offload">Experimenteel. Vereist het herstarten van de applicatie. Kan conflicteren met gapless playback op sommige apparaten</string>
     <string name="subtitle_now_playing_background_style">Kies statisch als je prestatieproblemen ondervindt</string>
     <string name="option_now_playing_background_style">Achtergrondstijl</string>
@@ -67,7 +66,6 @@
     <string name="option_sort_descending">Aflopend</string>
     <string name="option_playlist_name">Naam</string>
     <string name="option_choose_theme">Applicatiethema</string>
-    <string name="option_gapless_playback">Gapless playback</string>
     <string name="option_position_top">Top</string>
     <string name="option_position_bottom">Onderaan</string>
     <string name="option_bottom_bar_collapse_mode">Ingeklapte modus</string>

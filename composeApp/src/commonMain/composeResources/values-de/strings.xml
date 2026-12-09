@@ -120,7 +120,6 @@
     <string name="subtitle_trigger_sync">Erzwingt ein sofortiges Laden der Audiothek</string>
     <string name="subtitle_pending_actions">%1$d Datei wartet auf Netzwerk</string>
     <string name="subtitle_developer">Debugging, testen, logs</string>
-    <string name="subtitle_gapless_playback">Experimentell. Benötigt einen Neustart. Kann Probleme mit der Wiedergabe des Audios hervorrufen</string>
     <string name="subtitle_audio_offload">Experimentell. Benötigt einen Neustart. Kann Probleme mit der Nahtlosen-Wiedergabe erzeugen</string>
     <string name="subtitle_now_playing_background_style">Wähle statisch aus, falls du Probleme mit deiner Performance hast</string>
     <string name="subtitle_check_for_updates">Bei Start der App nach Updates suchen</string>
@@ -139,7 +138,6 @@
     <string name="option_sort_ascending">Aufsteigend</string>
     <string name="option_sort_descending">Absteigend</string>
     <string name="option_choose_theme">App Theme</string>
-    <string name="option_gapless_playback">Nahtlose Wiedergabe</string>
     <string name="option_audio_offload">Audio-Auslagerung</string>
     <string name="option_live_status">Status</string>
     <string name="option_image_cache_size">Bild Cache Größe</string>

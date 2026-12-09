@@ -647,6 +647,12 @@ Rules that are easy to violate and produce "it looks right and the wrong thing p
 - **Android Auto knows nothing about the hub.** Its `resolveStreamUrl` builds a *local* Navidrome
   URL, so browsing or playing from Auto during a remote session may start local playback. Untested
   as of alpha59.
+- **No "Gapless playback" switch; audio offload always requires gapless support (B-576).** The switch was
+  read only as `setIsGaplessSupportRequired` inside the offload preferences, and offload is off by
+  default, so it did nothing. `offloadPreferences(audioOffload)` (`exoplayer/OffloadPreferences.kt`,
+  `OffloadPreferencesTest`) requires gapless in both modes, so offload is used only where songs still
+  play without gaps. `PreferenceManager.gaplessPlayback` stays stored, unread. Opus transcodes still end
+  with the encoder's padding (B-576's other half, not fixed here).
 - **Android can resume Worbus from its saved queue (B-580).** `LibrarySessionCallback.onPlaybackResumption`
   answers from `PlayerStateRepository.savedState()` through `resumptionPlan` (ids, index, position;
   `syncPlayerWithState` reads the same plan) and builds the items with `SongMediaItems`, the one

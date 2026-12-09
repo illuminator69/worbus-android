@@ -56,7 +56,6 @@
     <string name="subtitle_developer">Налагодження, тестування та журнали</string>
     <string name="subtitle_about">Відомості про застосунок, версію, оновлення та ліцензії</string>
     <string name="subtitle_playlist">Плейлист</string>
-    <string name="subtitle_gapless_playback">Експериментальна функція. Потрібен перезапуск застосунку. На деяких пристроях може конфліктувати з апаратним розвантаженням аудіо</string>
     <string name="subtitle_audio_offload">Експериментальна функція. Потрібен перезапуск застосунку. На деяких пристроях може конфліктувати з безперервним відтворенням</string>
     <string name="subtitle_now_playing_background_style">Якщо є проблеми з продуктивністю, виберіть статичний фон</string>
     <string name="subtitle_check_for_updates">Перевіряти оновлення на GitHub під час запуску застосунку</string>
@@ -111,7 +110,6 @@
     <string name="option_playlist_name">Назва</string>
     <string name="option_choose_theme">Тема застосунку</string>
     <string name="option_choose_app_icon">Значок застосунку</string>
-    <string name="option_gapless_playback">Безперервне відтворення</string>
     <string name="option_audio_offload">Апаратне розвантаження аудіо</string>
     <string name="option_live_status">Статус у реальному часі</string>
     <string name="option_image_cache_size">Розмір кешу зображень</string>

@@ -27,7 +27,6 @@ import worbus.composeapp.generated.resources.Res
 import worbus.composeapp.generated.resources.option_audio_offload
 import worbus.composeapp.generated.resources.option_dynamic_replaygain_tip
 import worbus.composeapp.generated.resources.option_equaliser
-import worbus.composeapp.generated.resources.option_gapless_playback
 import worbus.composeapp.generated.resources.option_preamp_tip
 import worbus.composeapp.generated.resources.option_preamp_with_rg
 import worbus.composeapp.generated.resources.option_preamp_without_rg
@@ -36,7 +35,6 @@ import worbus.composeapp.generated.resources.option_title_preamp
 import worbus.composeapp.generated.resources.subtitle_audio_offload
 import worbus.composeapp.generated.resources.subtitle_equaliser
 import worbus.composeapp.generated.resources.subtitle_equaliser_disabled
-import worbus.composeapp.generated.resources.subtitle_gapless_playback
 import worbus.composeapp.generated.resources.title_output
 import worbus.composeapp.generated.resources.title_sound
 import worbus.composeapp.generated.resources.title_sound_advanced
@@ -101,14 +99,7 @@ fun AudioEffectsScreen() {
 								)
 							)
 						},
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 2)
-					)
-					SettingsToggleItem(
-						checked = preferenceManager.gaplessPlayback,
-						onCheckedChange = { preferenceManager.gaplessPlayback = it },
-						content = { Text(stringResource(Res.string.option_gapless_playback)) },
-						supportingContent = { Text(stringResource(Res.string.subtitle_gapless_playback)) },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 2)
+						shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 1)
 					)
 				}
 

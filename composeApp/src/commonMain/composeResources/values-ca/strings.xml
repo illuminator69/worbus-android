@@ -54,7 +54,6 @@
     <string name="subtitle_developer">Depuració, proves, registres</string>
     <string name="subtitle_about">Informació de l'app, versió, actualitzacions, llicències</string>
     <string name="subtitle_playlist">Llista de reproducció</string>
-    <string name="subtitle_gapless_playback">Experimental. Requereix reiniciar l'aplicació. Podria entrar en conflicte amb la relegació d'àudio en alguns dispositius</string>
     <string name="subtitle_audio_offload">Experimental. Requereix reiniciar l'aplicació. Podria entrar en conflicte amb la reproducció sense buits en alguns dispositius</string>
     <string name="subtitle_now_playing_background_style">Trieu estàtic si trobeu problemes de rendiment</string>
     <string name="subtitle_check_for_updates">Busca actualitzacions al GitHub en obrir l'app</string>
@@ -106,7 +105,6 @@
     <string name="option_playlist_name">Títol</string>
     <string name="option_choose_theme">Tema de l'app</string>
     <string name="option_choose_app_icon">Icona de l'app</string>
-    <string name="option_gapless_playback">Reproducció sense buits</string>
     <string name="option_audio_offload">Relegació d'àudio</string>
     <string name="option_live_status">Estat en directe</string>
     <string name="option_image_cache_size">Tamany de la memòria cau d'imatges</string>

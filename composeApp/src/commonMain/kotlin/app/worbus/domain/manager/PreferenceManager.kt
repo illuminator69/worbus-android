@@ -69,6 +69,7 @@ class PreferenceManager(
 	var replayGainMode by preference(ReplayGainMode.Off)
 	var rgAmpGain by preference(0f)
 	var ampGain by preference(0f)
+	/** B-576: no longer read. The "Gapless playback" switch is gone and offload always requires gapless support; the stored key stays so a backup or an old build still round-trips. */
 	var gaplessPlayback by preference(true)
 	var audioOffload by preference(false)
 

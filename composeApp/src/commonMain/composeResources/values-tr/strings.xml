@@ -184,7 +184,6 @@
     <string name="subtitle_data_storage">Bellek ve veri kullanımı senkronize ediliyor</string>
     <string name="subtitle_trigger_sync">Kütüphanenin tamamının hemen indirilmesini zorla</string>
     <string name="subtitle_developer">Hata ayıklama, test etme, günlükler</string>
-    <string name="subtitle_gapless_playback">Deneyseldir. Uygulamanın yeniden başlatılmasını gerektirir. Bazı cihazlarda ses yük boşaltma (audio offload) özelliği ile çakışabilir.</string>
     <string name="subtitle_audio_offload">Deneyseldir.Uygulamanın yeniden başlatılması gerekebilir.Bazı cihazlarda kesintisiz çalma özelliği ile çakışabilir</string>
     <string name="subtitle_now_playing_background_style">Performans sorunları yaşıyorsanız statik seçeneğini seçin</string>
     <string name="subtitle_check_for_updates">Uygulama açıldığında güncellemeleri Github'dan kontrol et</string>
@@ -193,7 +192,6 @@
     <string name="title_sort_by">Şu kriterlere göre sırala</string>
     <string name="title_direction">Yön</string>
     <string name="option_lyrics_keep_alive">Şarkı sözleri görünümünde ekranı açık tut</string>
-    <string name="option_gapless_playback">Kesintisiz oynatma</string>
     <string name="option_audio_offload">Audio offload</string>
     <string name="option_live_status">Canlı Durum</string>
     <string name="option_image_cache_size">Resim önbellek boyutu</string>

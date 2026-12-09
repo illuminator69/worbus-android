@@ -130,7 +130,6 @@
     <string name="subtitle_bottom_app_bar">Настройка нижней панели и мини-плеера</string>
     <string name="subtitle_playback">Аудио-эффекты и поведение, история прослушивания</string>
     <string name="subtitle_developer">Отладка, тестирование, логи</string>
-    <string name="subtitle_gapless_playback">Экспериментальная функция. Требуется перезапуск приложения. На некоторых устройствах может возникать конфликт при выносе аудиообработки</string>
     <string name="subtitle_audio_offload">Экспериментальная функция. Требуется перезапуск приложения. Может конфликтовать с режимом воспроизведения без пропусков</string>
     <string name="subtitle_now_playing_background_style">Выберите статический, если у вас есть проблемы с производительностью</string>
     <string name="option_now_playing_background_style">Стиль фона</string>
@@ -148,7 +147,6 @@
     <string name="option_sort_ascending">Восходящий</string>
     <string name="option_sort_descending">Нисходящий</string>
     <string name="option_choose_theme">Тема приложения</string>
-    <string name="option_gapless_playback">Воспроизведение без пропусков</string>
     <string name="option_audio_offload">Вынос аудиообработки</string>
     <string name="option_position_top">Сверху</string>
     <string name="option_position_bottom">Снизу</string>

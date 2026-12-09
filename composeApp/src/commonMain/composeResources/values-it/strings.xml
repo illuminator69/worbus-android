@@ -120,7 +120,6 @@
     <string name="title_layout">Layout</string>
     <string name="subtitle_playback">Effetti e comportamento audio, scrobbling</string>
     <string name="subtitle_developer">Debugging, testing, logs</string>
-    <string name="subtitle_gapless_playback">Sperimentale. Richiede il riavvio dell’applicazione. Sperimentale. Potrebbe conflittuale con l'audio offload su alcuni dispositivi</string>
     <string name="subtitle_audio_offload">Sperimentale. Richiede il riavvio dell’applicazione. Potrebbe conflittuale con il gapless playback su alcuni dispositivi</string>
     <string name="subtitle_now_playing_background_style">Scegli statico se hai problemi con le performance</string>
     <string name="option_now_playing_background_style">Stile sfondo</string>
@@ -134,7 +133,6 @@
     <string name="option_sort_playlist_duration">Durata</string>
     <string name="option_sort_ascending">Crescente</string>
     <string name="option_sort_descending">Decrescente</string>
-    <string name="option_gapless_playback">Riproduzione continua</string>
     <string name="option_audio_offload">Offload audio</string>
     <string name="option_position_top">Alta</string>
     <string name="option_position_bottom">Bassa</string>
