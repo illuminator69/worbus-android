@@ -35,8 +35,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
-import app.worbus.domain.manager.CastBridgeState
-import app.worbus.domain.manager.CastBridgeStatus
 import app.worbus.domain.manager.DeviceKindIcon
 import app.worbus.domain.manager.HUB_FEATURE_VOLUME_TARGET
 import app.worbus.domain.manager.HubDevice
@@ -74,14 +72,12 @@ import kotlin.math.roundToInt
 fun DevicePickerSheet(onDismissRequest: () -> Unit) {
 	val hubManager = koinInject<HubManager>()
 	val mediaPlayer = koinInject<MediaPlayerViewModel>()
-	val castBridgeStatus = koinInject<CastBridgeStatus>()
 	val preferenceManager = koinInject<PreferenceManager>()
 	val connected by hubManager.connected.collectAsState()
 	val connectionError by hubManager.connectionError.collectAsState()
 	val devices by hubManager.devices.collectAsState()
 	val myDeviceId by hubManager.myDeviceId.collectAsState()
 	val activeDeviceId by hubManager.activeDeviceId.collectAsState()
-	val speakers by castBridgeStatus.speakers.collectAsState()
 	val hubFeatures by hubManager.hubFeatures.collectAsState()
 	// A row's own volume needs a hub that reads `target`: an older one would set the
 	// PLAYING device's level instead.
@@ -223,7 +219,7 @@ fun DevicePickerSheet(onDismissRequest: () -> Unit) {
 	) {
 		// Layout only (I-039; the transfer controls below are round-b's and were not run): a
 		// title over a divider, as upstream's sheets head theirs, and the list in a scroll, so a
-		// long device list and the Chromecast section under it stay reachable.
+		// long device list stays reachable.
 		SheetHeader("Connect to a device")
 		Column(
 			modifier = Modifier
@@ -258,40 +254,6 @@ fun DevicePickerSheet(onDismissRequest: () -> Unit) {
 				if (showExtra) extraDevices.forEach { key(it.id) { renderDevice(it) } }
 			}
 
-			// Chromecasts reach the list ABOVE, as ordinary hub devices, once somebody bridges
-			// them — so casting is just a transfer and transfer-with-resume works for free. What
-			// this section adds is the part you otherwise can't see: whether this phone found the
-			// speaker at all, and who is presenting it. Rendered even when empty, because a failed
-			// scan and a speaker that is simply off used to look identical.
-			Text("Chromecasts on this network", style = MaterialTheme.typography.titleMedium)
-			if (speakers.isEmpty()) {
-				Text(
-					"Searching…",
-					style = MaterialTheme.typography.bodyMedium,
-					color = MaterialTheme.colorScheme.onSurfaceVariant
-				)
-			}
-			speakers.forEach { speaker ->
-				Column {
-					Text(
-						speaker.name,
-						style = MaterialTheme.typography.bodyLarge,
-						maxLines = 1,
-						overflow = TextOverflow.Ellipsis
-					)
-					Text(
-						when (speaker.state) {
-							CastBridgeState.BRIDGING -> "ready · transfer to it above"
-							CastBridgeState.CLAIMING -> "connecting…"
-							CastBridgeState.BRIDGED_ELSEWHERE -> "ready · published by another device"
-							CastBridgeState.HUB_DISABLED -> "found, but the hub is off"
-							CastBridgeState.IDLE -> "found"
-						},
-						style = MaterialTheme.typography.bodySmall,
-						color = MaterialTheme.colorScheme.onSurfaceVariant
-					)
-				}
-			}
 			Spacer(Modifier.height(24.dp))
 		}
 	}

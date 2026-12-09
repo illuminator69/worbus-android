@@ -719,6 +719,16 @@ for the permission, and with the permission declined the re-query raised it agai
 (`BridgeLiveness.kt`), looked at every 5 s; the permission itself is still asked for by
 `checkLocalNetworkPermission` in `App.kt`.
 
+**A resolve that never answers no longer stops discovery (B-577).** `CastDiscovery` hands each found
+service to `ResolveQueue` (one resolve at a time, `RESOLVE_TIMEOUT_MS` = 10 s each): on the deadline it
+logs `CastDiscovery: resolve of <name> timed out after 10 s, skipped`, the resolve is cancelled (API 34+
+calls `stopServiceResolution` on its listener) and the next find goes on; `draining` is reset in a
+`finally`. Before this one silent resolve shut the queue for the life of the process
+(`ResolveQueueTest`, real 100 ms deadlines). The device picker has no "Chromecasts on this network"
+section any more (owner, 2026-12-08): a bridged speaker is an ordinary hub row in the list; to tell a
+discovery fault from a bridge fault read the `CastDiscovery` and `CastBridgeManager` log lines.
+`CastBridgeStatus` stays (`CastScrobbler`, `PlatformModule`). Not reproduced on a device.
+
 **The gain processor (B-278, from upstream `d8380643`).** `exoplayer/AudioGainProcessor.kt` is 0 dB =
 unity (it used to add 1 dB and clip every song), 16-bit only, samples rounded. Everything the output
 gain depends on goes in through ONE call, `AudioGainManager.update(rgAmp, amp, tags, mode)`, made only

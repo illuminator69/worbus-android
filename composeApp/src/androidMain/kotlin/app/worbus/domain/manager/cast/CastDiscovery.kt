@@ -1,6 +1,7 @@
 package app.worbus.domain.manager.cast
 
 import android.content.Context
+import android.os.Build
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,9 @@ private const val SERVICE_TYPE = "_googlecast._tcp."
 private const val REQUERY_FAST_MS = 3_000L
 private const val REQUERY_FAST_TRIES = 10
 private const val REQUERY_SLOW_MS = 60_000L
+
+/** B-577: how long one NsdManager resolve may stay unanswered before it is abandoned. */
+private const val RESOLVE_TIMEOUT_MS = 10_000L
 
 /** How long to wait before re-arming discovery after the system refuses to start it. */
 private const val START_RETRY_MS = 10_000L
@@ -108,13 +112,17 @@ class CastDiscovery(private val context: Context) {
 	private val lastSeen = mutableMapOf<String, Long>()
 
 	/**
-	 * Resolves must be serialised. Below API 34 a second `resolveService` while one is in flight
+	 * Resolves must be serialised, and each one has a deadline (B-577: a resolve NsdManager never
+	 * answers used to hold the queue shut until the process restarted). Below API 34 a second `resolveService` while one is in flight
 	 * fails the whole thing with FAILURE_ALREADY_ACTIVE, and with several speakers on the LAN
 	 * that means most of them are never resolved at all.
 	 */
-	private val resolveMutex = Mutex()
-	private val resolveQueue = ArrayDeque<NsdServiceInfo>()
-	private var draining = false
+	private val resolveQueue = ResolveQueue<NsdServiceInfo, DiscoveredCast>(
+		timeoutMs = RESOLVE_TIMEOUT_MS,
+		resolver = ::resolveOne,
+		onResolved = ::upsert,
+		onTimeout = { Logger.w(TAG, "resolve of ${it.serviceName} timed out after ${RESOLVE_TIMEOUT_MS / 1000} s, skipped") }
+	)
 
 	fun start() {
 		if (_running.value) return
@@ -233,26 +241,11 @@ class CastDiscovery(private val context: Context) {
 		runCatching { manager.stopServiceDiscovery(l) }
 	}
 
-	private suspend fun enqueueResolve(service: NsdServiceInfo) {
-		resolveMutex.withLock {
-			resolveQueue.addLast(service)
-			if (draining) return
-			draining = true
-		}
-		drainResolves()
-	}
+	private suspend fun enqueueResolve(service: NsdServiceInfo) = resolveQueue.enqueue(service)
 
-	private suspend fun drainResolves() {
-		while (true) {
-			val next = resolveMutex.withLock {
-				resolveQueue.removeFirstOrNull().also { if (it == null) draining = false }
-			} ?: return
-			resolveOne(next)
-		}
-	}
-
-	private suspend fun resolveOne(service: NsdServiceInfo) {
-		val manager = nsd ?: return
+	/** One NsdManager resolve. Cancelled at its deadline (or with the drain), it releases its listener. */
+	private suspend fun resolveOne(service: NsdServiceInfo): DiscoveredCast? {
+		val manager = nsd ?: return null
 		val done = kotlinx.coroutines.CompletableDeferred<NsdServiceInfo?>()
 		val cb = object : NsdManager.ResolveListener {
 			override fun onResolveFailed(serviceInfo: NsdServiceInfo?, errorCode: Int) {
@@ -266,9 +259,16 @@ class CastDiscovery(private val context: Context) {
 		runCatching { @Suppress("DEPRECATION") manager.resolveService(service, cb) }
 			.onFailure { done.complete(null) }
 
-		val resolved = done.await() ?: return
-		val device = resolved.toDiscoveredCast() ?: return
-		upsert(device)
+		val resolved = try {
+			done.await()
+		} catch (e: kotlinx.coroutines.CancellationException) {
+			// B-577: the deadline passed (or the drain was cancelled). API 34+ can drop the pending
+			// resolve; below that the listener stays registered, which is why the queue moves on
+			// by itself rather than waiting for NsdManager.
+			if (Build.VERSION.SDK_INT >= 34) runCatching { manager.stopServiceResolution(cb) }
+			throw e
+		} ?: return null
+		return resolved.toDiscoveredCast()
 	}
 
 	/**
