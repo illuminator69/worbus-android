@@ -118,7 +118,7 @@ class PlayerStateRepositoryTest {
 
 	@Test
 	fun theQueueTheServiceLoadedIsAdoptedAsTheScreensQueue() {
-		val adopted = adoptedState(playing.copy(isShuffleEnabled = true, repeatMode = 2), PlayerUiState(), listOf("a", "b", "c"))!!
+		val adopted = adoptedState(playing.copy(isShuffleEnabled = true, repeatMode = 2, playbackSpeed = 1.5f), PlayerUiState(), PlayerHeld(listOf("a", "b", "c")))!!
 		assertEquals(playing.queue, adopted.queue)
 		assertEquals(false, adopted.isShuffleEnabled)
 		assertEquals(0, adopted.repeatMode)
@@ -127,9 +127,22 @@ class PlayerStateRepositoryTest {
 
 	@Test
 	fun anotherQueueInThePlayerOrAScreenThatShowsOneIsNotAdopted() {
-		assertNull(adoptedState(playing, PlayerUiState(), listOf("x", "y")))
-		assertNull(adoptedState(playing, PlayerUiState(queue = listOf(song("x"))), listOf("a", "b", "c")))
-		assertNull(adoptedState(playing, PlayerUiState(), emptyList()))
-		assertNull(adoptedState(null, PlayerUiState(), listOf("a")))
+		assertNull(adoptedState(playing, PlayerUiState(), PlayerHeld(listOf("x", "y"))))
+		assertNull(adoptedState(playing, PlayerUiState(queue = listOf(song("x"))), PlayerHeld(listOf("a", "b", "c"))))
+		assertNull(adoptedState(playing, PlayerUiState(), PlayerHeld()))
+		assertNull(adoptedState(null, PlayerUiState(), PlayerHeld(listOf("a"))))
+	}
+
+	@Test
+	fun theScreenTakesTheModesOfThePlayerNotTheSavedOnes() {
+		val saved = playing.copy(isShuffleEnabled = true, repeatMode = 2, playbackSpeed = 1.5f)
+		val adopted = adoptedState(saved, PlayerUiState(), PlayerHeld(listOf("a", "b", "c"), shuffle = true, repeatMode = 1, speed = 1.25f))!!
+		assertEquals(true, adopted.isShuffleEnabled)
+		assertEquals(1, adopted.repeatMode)
+		assertEquals(1.25f, adopted.playbackSpeed)
+		assertNull(adopted.playOrder)
+		val plain = adoptedState(saved, PlayerUiState(), PlayerHeld(listOf("a", "b", "c")))!!
+		assertEquals(false, plain.isShuffleEnabled)
+		assertEquals(0, plain.repeatMode)
 	}
 }

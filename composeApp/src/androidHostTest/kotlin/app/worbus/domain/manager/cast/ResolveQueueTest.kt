@@ -38,13 +38,14 @@ class ResolveQueueTest {
 	fun aCancelledDrainDoesNotLeaveTheQueueShut() = runBlocking {
 		val resolved = mutableListOf<String>()
 		val gate = CompletableDeferred<Unit>()
+		val started = CompletableDeferred<Unit>()
 		val q = ResolveQueue<String, String>(
 			timeoutMs = 60_000,
-			resolver = { if (it == "stuck") { gate.await(); it } else it },
+			resolver = { if (it == "stuck") { started.complete(Unit); gate.await(); it } else it },
 			onResolved = { resolved += it }
 		)
 		val first = launch(Dispatchers.Default) { q.enqueue("stuck") }
-		delay(50)
+		withTimeout(5_000) { started.await() }
 		assertTrue(q.isDraining())
 		first.cancelAndJoin()
 		assertFalse(q.isDraining())
@@ -59,5 +60,21 @@ class ResolveQueueTest {
 		val jobs = listOf("a", "b", "c").map { async(Dispatchers.Default) { q.enqueue(it) } }
 		withTimeout(5_000) { jobs.forEach { it.await() } }
 		assertEquals(listOf("a", "b", "c"), resolved.sorted())
+	}
+
+	@Test
+	fun aResolverThatThrowsCostsOnlyItsOwnEntry() = runBlocking {
+		val resolved = mutableListOf<String>()
+		val failed = mutableListOf<String>()
+		val q = ResolveQueue<String, String>(
+			timeoutMs = 1_000,
+			resolver = { if (it == "bad") throw IllegalStateException("boom") else it },
+			onResolved = { resolved += it },
+			onError = { item, _ -> failed += item }
+		)
+		withTimeout(5_000) { q.enqueue("bad"); q.enqueue("good") }
+		assertEquals(listOf("good"), resolved)
+		assertEquals(listOf("bad"), failed)
+		assertFalse(q.isDraining())
 	}
 }

@@ -130,7 +130,6 @@
     <string name="subtitle_bottom_app_bar">Настройка нижней панели и мини-плеера</string>
     <string name="subtitle_playback">Аудио-эффекты и поведение, история прослушивания</string>
     <string name="subtitle_developer">Отладка, тестирование, логи</string>
-    <string name="subtitle_audio_offload">Экспериментальная функция. Требуется перезапуск приложения. Может конфликтовать с режимом воспроизведения без пропусков</string>
     <string name="subtitle_now_playing_background_style">Выберите статический, если у вас есть проблемы с производительностью</string>
     <string name="option_now_playing_background_style">Стиль фона</string>
     <string name="option_now_playing_background_style_static">Статический</string>

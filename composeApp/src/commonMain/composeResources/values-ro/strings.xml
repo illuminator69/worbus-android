@@ -56,7 +56,6 @@
     <string name="subtitle_developer">Depanare, testare, jurnale</string>
     <string name="subtitle_about">Informații aplicație, versiune, actualizări, licențe</string>
     <string name="subtitle_playlist">Playlist</string>
-    <string name="subtitle_audio_offload">Experimental. Necesită repornirea aplicației. Poate intra în conflict cu redarea fără pauze pe unele dispozitive</string>
     <string name="subtitle_now_playing_background_style">Alegeți static dacă aveți probleme de performanță</string>
     <string name="subtitle_check_for_updates">Verifică GitHub pentru actualizări la deschiderea aplicației</string>
     <string name="subtitle_offline_mode">Determină când aplicația ar trebui să intre în modul offline. Necesită repornirea aplicației</string>

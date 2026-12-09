@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import app.worbus.domain.manager.ConnectivityManager
 import app.worbus.domain.manager.DownloadManager
 import app.worbus.domain.manager.PreferenceManager
 import app.worbus.domain.manager.PreviewManager
@@ -21,9 +20,12 @@ import java.io.File
 class SongMediaItems(
 	private val sessionManager: SessionManager,
 	private val downloadManager: DownloadManager,
-	private val connectivityManager: ConnectivityManager,
+	/** What the connection is when an item is built: the view model's flows, or the service's direct read (B-580). */
+	private val network: () -> Net,
 	private val preferenceManager: PreferenceManager
 ) {
+	class Net(val online: Boolean, val cellular: Boolean)
+
 	/**
 	 * Whether a downloaded copy should actually be played, given the current connection.
 	 *
@@ -33,12 +35,8 @@ class SongMediaItems(
 	 * original away from Wi-Fi.
 	 */
 	fun useDownloadFor(localPath: String?): Boolean {
-		if (localPath == null) return false
-		// A file we already have always beats a stream we can't fetch — "prefer the server's
-		// original" can't mean "play nothing" when there's no usable connection.
-		if (!connectivityManager.isOnline.value) return true
-		if (!connectivityManager.isCellular.value) return true
-		return preferenceManager.preferDownloadsOnCellular
+		val n = network()
+		return downloadedCopyPreferred(localPath, n.online, n.cellular, preferenceManager.preferDownloadsOnCellular)
 	}
 
 	/** What the current network's quality setting asks Navidrome for; a transcode when [isTranscode]. */
@@ -47,7 +45,7 @@ class SongMediaItems(
 	}
 
 	fun currentStreamRequest(): StreamRequest {
-		val isCellular = connectivityManager.isCellular.value
+		val isCellular = network().cellular
 		val bitrate = if (preferenceManager.isAdvancedTranscodingActive) {
 			if (isCellular) preferenceManager.customMaxBitrateCellular else preferenceManager.customMaxBitrateWifi
 		} else {
@@ -145,3 +143,21 @@ class SongMediaItems(
 		builder.build()
 	}
 }
+
+/**
+ * Whether a downloaded copy at [localPath] should be played: always yes off a metered link; on cellular
+ * it follows `preferDownloadsOnCellular`. A file we already have beats a stream we cannot fetch.
+ */
+internal fun downloadedCopyPreferred(localPath: String?, online: Boolean, cellular: Boolean, preferOnCellular: Boolean): Boolean {
+	if (localPath == null) return false
+	if (!online) return true
+	if (!cellular) return true
+	return preferOnCellular
+}
+
+/** B-580: the resume player's child must be playable (and not browsable), or SystemUI draws no player. */
+internal fun asPlayable(item: MediaItem): MediaItem =
+	item
+		.buildUpon()
+		.setMediaMetadata(item.mediaMetadata.buildUpon().setIsPlayable(true).setIsBrowsable(false).build())
+		.build()

@@ -54,7 +54,6 @@
     <string name="subtitle_developer">Depuració, proves, registres</string>
     <string name="subtitle_about">Informació de l'app, versió, actualitzacions, llicències</string>
     <string name="subtitle_playlist">Llista de reproducció</string>
-    <string name="subtitle_audio_offload">Experimental. Requereix reiniciar l'aplicació. Podria entrar en conflicte amb la reproducció sense buits en alguns dispositius</string>
     <string name="subtitle_now_playing_background_style">Trieu estàtic si trobeu problemes de rendiment</string>
     <string name="subtitle_check_for_updates">Busca actualitzacions al GitHub en obrir l'app</string>
     <string name="subtitle_offline_mode">Indica quan l'app hauria de passar al mode sense xarxa. Requereix reiniciar l'aplicació</string>

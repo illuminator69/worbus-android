@@ -1,5 +1,6 @@
 package app.worbus.domain.manager.cast
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -21,7 +22,8 @@ internal class ResolveQueue<T, R : Any>(
 	private val timeoutMs: Long,
 	private val resolver: suspend (T) -> R?,
 	private val onResolved: (R) -> Unit,
-	private val onTimeout: (T) -> Unit = {}
+	private val onTimeout: (T) -> Unit = {},
+	private val onError: (T, Throwable) -> Unit = { _, _ -> }
 ) {
 	private val mutex = Mutex()
 	private val queue = ArrayDeque<T>()
@@ -54,8 +56,20 @@ internal class ResolveQueue<T, R : Any>(
 				} catch (e: TimeoutCancellationException) {
 					onTimeout(next)
 					null
+				} catch (e: CancellationException) {
+					throw e
+				} catch (e: Exception) {
+					// A resolver that throws costs its own entry only; the drain goes on (M-6).
+					onError(next, e)
+					null
 				}
-				resolved?.let(onResolved)
+				try {
+					resolved?.let(onResolved)
+				} catch (e: CancellationException) {
+					throw e
+				} catch (e: Exception) {
+					onError(next, e)
+				}
 			}
 		} finally {
 			if (!clean) withContext(NonCancellable) { mutex.withLock { draining = false } }

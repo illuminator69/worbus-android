@@ -33,7 +33,6 @@
     <string name="subtitle_developer">أخطاء وتيستات</string>
     <string name="subtitle_about">معلومات التطبيق، الإصدار، التراخيص</string>
     <string name="subtitle_playlist">قايمة التشغيل</string>
-    <string name="subtitle_audio_offload">محتاج تعيد تشغيل التطبيق. تجريبي. لو التشغيل بدون فواصل شغال، ممكن ما يشتغلش على بعض الأجهزة</string>
     <string name="subtitle_now_playing_background_style">اختار ثابت لو عندك مشاكل في الأداء</string>
     <string name="option_now_playing_background_style">نمط الخلفية</string>
     <string name="option_now_playing_background_style_static">ثابت</string>

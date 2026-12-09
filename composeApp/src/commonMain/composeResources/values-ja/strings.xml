@@ -49,7 +49,6 @@
     <string name="subtitle_developer">デバッグとテスト</string>
     <string name="subtitle_about">アプリ情報、バージョン、ライセンス</string>
     <string name="subtitle_playlist">プレイリスト</string>
-    <string name="subtitle_audio_offload">実験的な機能です。アプリの再起動が必要です。一部のデバイスではギャップレス再生と競合する場合があります</string>
     <string name="subtitle_now_playing_background_style">パフォーマンスの問題がある場合は、静的を選択してください</string>
     <string name="subtitle_check_for_updates">重要なバグ修正を含むアップデートもあるため、この設定はオンにしておくことをお勧めします</string>
     <string name="subtitle_offline_mode">アプリがオフラインモードに移行するタイミングを指定します。アプリの再起動が必要です</string>

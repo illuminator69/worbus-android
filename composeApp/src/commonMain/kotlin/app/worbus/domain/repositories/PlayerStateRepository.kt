@@ -91,21 +91,36 @@ internal fun stateToRestore(
 		?.takeIf { current.queue.isEmpty() && playerItemIds.isEmpty() }
 		?.copy(isPaused = true, isLoading = false)
 
+/** What the local player holds and is set to when the restore runs (B-580). */
+data class PlayerHeld(
+	val ids: List<String> = emptyList(),
+	val shuffle: Boolean = false,
+	val repeatMode: Int = 0,
+	val speed: Float = 1f
+)
+
 /**
- * B-580: the UI state to take over when the service already loaded the saved queue ([playerItemIds]
- * are the ids the player holds, in order) before the view model's restore ran: the saved state, as
- * the player really is (the service resumes in queue order, repeat off, normal speed, whatever
- * play state the player has). Null when there is nothing to adopt: the UI already shows a queue,
- * nothing was saved, or the player holds some other queue than the saved one.
+ * B-580: the UI state to take over when the service already loaded the saved queue before the view
+ * model's restore ran. The queue and the rest come from [saved]; the modes (shuffle, repeat, speed) are
+ * the PLAYER's, never the saved ones, so the screen does not claim a mode the player is not in (a
+ * resume from the shade or a headset plays the saved queue in queue order). The play-or-pause state is
+ * left to the first `updatePlaybackState`, which derives it from the player. Null when there is nothing
+ * to adopt: the screen already shows a queue, nothing was saved, or the player holds some other queue.
  */
 internal fun adoptedState(
 	saved: PlayerUiState?,
 	current: PlayerUiState,
-	playerItemIds: List<String>
+	held: PlayerHeld
 ): PlayerUiState? =
 	saved
-		?.takeIf { current.queue.isEmpty() && playerItemIds.isNotEmpty() && it.queue.map { s -> s.id } == playerItemIds }
-		?.copy(isLoading = false, isShuffleEnabled = false, playOrder = null, repeatMode = 0, playbackSpeed = 1f)
+		?.takeIf { current.queue.isEmpty() && held.ids.isNotEmpty() && it.queue.map { s -> s.id } == held.ids }
+		?.copy(
+			isLoading = false,
+			isShuffleEnabled = held.shuffle,
+			playOrder = null,
+			repeatMode = held.repeatMode,
+			playbackSpeed = held.speed
+		)
 
 /** Where playback resumes: the saved queue, the index and the position in the current song. */
 internal class ResumptionPlan(val songs: List<DomainSong>, val index: Int, val positionMs: Long) {

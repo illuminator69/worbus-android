@@ -54,7 +54,6 @@
     <string name="subtitle_developer">Debugging, testningar, loggar</string>
     <string name="subtitle_about">App info, version, uppdateringar och licenser</string>
     <string name="subtitle_playlist">Spellista</string>
-    <string name="subtitle_audio_offload">Experimentell. Kräver att applikationen startas om. Kan ha konflikter med pauslös uppspelning på vissa enheter</string>
     <string name="subtitle_now_playing_background_style">Välj statisk om du har prestandard problem</string>
     <string name="subtitle_check_for_updates">Titta GitHub för uppdateringar när appen öppnas</string>
 </resources>

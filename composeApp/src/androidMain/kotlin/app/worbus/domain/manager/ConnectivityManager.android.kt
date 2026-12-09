@@ -48,6 +48,15 @@ actual class ConnectivityManager(
 
 	private val networkStatus = callbackFlow {
 		val fold = NetworkFold()
+		// N-1: the initial read goes through the fold BEFORE the callback is registered, so a newer answer
+		// from the callback always wins over it.
+		val active = connectivityManager.activeNetwork
+		trySend(
+			connectivityManager
+				.getNetworkCapabilities(active)
+				?.let { fold.caps(it.toNetworkCaps(active)) }
+				?: NetworkState()
+		)
 		// B-575: the DEFAULT network's callback (API 24+, our minSdk). An INTERNET request reports every
 		// network, so the old one's onLost used to mark the phone offline while it was online on the new one.
 		val callback = object : AndroidConnectivityManager.NetworkCallback() {
@@ -64,19 +73,22 @@ actual class ConnectivityManager(
 
 		connectivityManager.registerDefaultNetworkCallback(callback)
 
-		val active = connectivityManager.activeNetwork
-		trySend(
-			connectivityManager
-				.getNetworkCapabilities(active)
-				?.let { fold.caps(it.toNetworkCaps(active)) }
-				?: NetworkState()
-		)
-
 		awaitClose { connectivityManager.unregisterNetworkCallback(callback) }
 	}
 		.flowOn(dispatcher)
 		.conflate()
 		.stateIn(scope, started, NetworkState())
+
+	/**
+	 * B-580: the network as it is now, read directly, for a caller with no collector (the service started
+	 * by a media button): the flows below are `WhileSubscribed` and hold only their initial guess until
+	 * someone collects. No active network reads as offline.
+	 */
+	internal fun currentStatus(): NetworkState {
+		val active = connectivityManager.activeNetwork
+		val c = connectivityManager.getNetworkCapabilities(active)?.toNetworkCaps(active) ?: return NetworkState()
+		return NetworkState(c.validated, c.cellular)
+	}
 
 	actual val isCellular = networkStatus
 		.map { it.isCellular }

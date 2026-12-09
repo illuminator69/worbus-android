@@ -634,8 +634,8 @@ Rules that are easy to violate and produce "it looks right and the wrong thing p
   never replaced; both watched on the emulator, 2026-10-12. `stateToRestore` restores into an
   empty player only: not over a queue started since the process came up, and (B-580) not over a
   player that already holds items (`playerItemIds()`, which waits up to 1.5 s for the controller);
-  when those items are the saved queue, `adoptedState` takes it as the screen's queue (shuffle and
-  repeat off: the service resumes in queue order) instead of pushing it again. Upstream's
+  when those items are the saved queue, `adoptedState` takes it as the screen's queue (with the player's own shuffle,
+  repeat and speed) instead of pushing it again; with nothing saved the controller is not waited for. Upstream's
   `PlayerStateRepository.state` flow is gone here: check `restoreState` after a merge that
   touches either file.
 - **The online flag follows the default network (B-575).** `ConnectivityManager.android.kt` registers
@@ -658,10 +658,14 @@ Rules that are easy to violate and produce "it looks right and the wrong thing p
   `syncPlayerWithState` reads the same plan) and builds the items with `SongMediaItems`, the one
   song-to-item mapping (moved out of the view model; the service has Koin, the Navidrome session and
   the downloads at a cold start because the Application starts them). Nothing saved is a failed future
-  ("nothing to resume"); `isForPlayback = false` returns only the current song and starts nothing.
-  `onGetLibraryRoot` with `params.isRecent` answers `MEDIA_RECENT_ID`, whose one child is the saved
-  current song (the shade's resume player). It resumes in queue order with repeat off; a hub session is
-  not consulted (the same as a play after a cold start in the app). Tests: `PlayerStateRepositoryTest`.
+  ("nothing to resume"); `isForPlayback = false` returns only the current song and starts nothing. Both
+  branches mark the item playable and not browsable (`asPlayable`): media3 1.11 answers the shade's
+  "recent" root itself and asks `onPlaybackResumption(false)` for its child, which SystemUI draws as a
+  resume player only when playable; the app has no recent root of its own. The items are built with the
+  network read directly (`ConnectivityManager.currentStatus()`, `songItemsNow`), because with no UI nothing
+  collects the connectivity flows; no active network reads as offline (downloads only). A resume from the
+  shade or a headset plays the saved queue in queue order, repeat off, whatever mode was saved; the screen
+  takes shuffle, repeat and speed from the player (`adoptedState`, `PlayerHeld`). Tests: `PlayerStateRepositoryTest`, `SongMediaItemsTest`.
   Not walked on a device.
 - **Q-040 (releasing the in-process `MediaController` on a swipe, so the service can stop) was
   built and reverted 2026-10-02** and is kept on the local branch `q040-wip`: it needed

@@ -56,7 +56,6 @@
     <string name="subtitle_developer">Налагодження, тестування та журнали</string>
     <string name="subtitle_about">Відомості про застосунок, версію, оновлення та ліцензії</string>
     <string name="subtitle_playlist">Плейлист</string>
-    <string name="subtitle_audio_offload">Експериментальна функція. Потрібен перезапуск застосунку. На деяких пристроях може конфліктувати з безперервним відтворенням</string>
     <string name="subtitle_now_playing_background_style">Якщо є проблеми з продуктивністю, виберіть статичний фон</string>
     <string name="subtitle_check_for_updates">Перевіряти оновлення на GitHub під час запуску застосунку</string>
     <string name="subtitle_offline_mode">Визначає, коли застосунок переходить в автономний режим. Потрібен перезапуск застосунку</string>

@@ -43,6 +43,7 @@ import app.worbus.domain.models.toSavedQueueKind
 import app.worbus.domain.repositories.PlayerStateRepository
 import app.worbus.domain.repositories.SavedQueueRepository
 import app.worbus.domain.repositories.SongRepository
+import app.worbus.domain.repositories.PlayerHeld
 import app.worbus.domain.repositories.adoptedState
 import app.worbus.domain.repositories.stateToRestore
 import app.worbus.domain.repositories.withCurrentCovers
@@ -822,7 +823,7 @@ abstract class MediaPlayerViewModel(
 	 * The ids of the items the local player already holds when the restore runs (B-580). Platforms
 	 * with no service-side player have none. Android waits briefly for its controller.
 	 */
-	protected open suspend fun playerItemIds(): List<String> = emptyList()
+	protected open suspend fun heldPlayer(): PlayerHeld = PlayerHeld()
 
 	private suspend fun restoreState() {
 		// Read once, so that "nothing persisted" and "no longer decodes" are answers. This used
@@ -832,12 +833,16 @@ abstract class MediaPlayerViewModel(
 		val saved = stateRepository.savedState()
 		// B-580: a media button or the shade's resume player may have started the service's player from
 		// this same saved queue before any screen existed; pushing it again would reload it (a gap).
-		val held = playerItemIds()
-		val restored = stateToRestore(saved, _uiState.value, held)
+		// Nothing saved: no controller wait (restore, `_restored` and the saving wait behind this).
+		val held = if (saved == null || saved.queue.isEmpty()) PlayerHeld() else heldPlayer()
+		val restored = stateToRestore(saved, _uiState.value, held.ids)
 		if (restored == null) {
-			adoptedState(saved, _uiState.value, held)?.let {
-				_uiState.value = it
-				syncPlayerWithState(it) // the player holds items: this only re-derives playback from it
+			val adopted = adoptedState(saved, _uiState.value, held)
+			if (adopted != null) {
+				_uiState.value = adopted
+				syncPlayerWithState(adopted) // the player holds items: this only re-derives playback from it
+			} else if (held.ids.isNotEmpty() && saved != null) {
+				Logger.w("MediaPlayerViewModel", "restore skipped: the player already holds ${held.ids.size} items that are not the saved queue (${saved.queue.size} songs)")
 			}
 			return
 		}

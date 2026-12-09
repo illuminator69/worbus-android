@@ -120,7 +120,6 @@
     <string name="subtitle_trigger_sync">Erzwingt ein sofortiges Laden der Audiothek</string>
     <string name="subtitle_pending_actions">%1$d Datei wartet auf Netzwerk</string>
     <string name="subtitle_developer">Debugging, testen, logs</string>
-    <string name="subtitle_audio_offload">Experimentell. Benötigt einen Neustart. Kann Probleme mit der Nahtlosen-Wiedergabe erzeugen</string>
     <string name="subtitle_now_playing_background_style">Wähle statisch aus, falls du Probleme mit deiner Performance hast</string>
     <string name="subtitle_check_for_updates">Bei Start der App nach Updates suchen</string>
     <string name="option_now_playing_background_style">Hintergrundstil</string>

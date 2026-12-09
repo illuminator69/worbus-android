@@ -121,6 +121,7 @@ class CastDiscovery(private val context: Context) {
 		timeoutMs = RESOLVE_TIMEOUT_MS,
 		resolver = ::resolveOne,
 		onResolved = ::upsert,
+		onError = { service, e -> Logger.w(TAG, "resolve of ${service.serviceName} failed, skipped", e) },
 		onTimeout = { Logger.w(TAG, "resolve of ${it.serviceName} timed out after ${RESOLVE_TIMEOUT_MS / 1000} s, skipped") }
 	)
 

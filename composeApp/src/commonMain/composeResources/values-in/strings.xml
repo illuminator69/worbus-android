@@ -164,7 +164,6 @@
     <string name="notice_deleted_share">Berbagi telah dihapus.</string>
     <string name="option_bottom_bar_visibility_mode_all_screens">Semua layar</string>
     <string name="option_alphabetical_scroll">Pengguliran alfabetis</string>
-    <string name="subtitle_audio_offload">Eksperimental. Membutuhkan restart aplikasi. Dapat bertentangan dengan pemutaran tanpa jeda pada beberapa perangkat</string>
     <string name="info_syncing">Sinkronisasi...</string>
     <string name="title_direction">Arah</string>
     <string name="title_shares">Berbagi</string>

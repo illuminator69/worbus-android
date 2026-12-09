@@ -29,7 +29,6 @@
     <string name="subtitle_developer">Debuggen, testen en logboeken</string>
     <string name="subtitle_about">App informatie, versie, updates en licensies</string>
     <string name="subtitle_playlist">Playlist</string>
-    <string name="subtitle_audio_offload">Experimenteel. Vereist het herstarten van de applicatie. Kan conflicteren met gapless playback op sommige apparaten</string>
     <string name="subtitle_now_playing_background_style">Kies statisch als je prestatieproblemen ondervindt</string>
     <string name="option_now_playing_background_style">Achtergrondstijl</string>
     <string name="option_now_playing_background_style_static">Statisch</string>

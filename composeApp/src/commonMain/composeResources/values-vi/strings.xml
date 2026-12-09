@@ -56,7 +56,6 @@
     <string name="subtitle_developer">Debugging, Thử nghiệm, Nhật ký</string>
     <string name="subtitle_about">Thông tin, phiên bản, cập nhật, bản quyền</string>
     <string name="subtitle_playlist">Danh sách phát</string>
-    <string name="subtitle_audio_offload">Tính năng thử nghiệm. Yêu cầu khởi động lại ứng dụng. Có thể xung đột với tính năng phát nhạc liền mạch trên một số thiết bị</string>
     <string name="subtitle_now_playing_background_style">Chọn tĩnh nếu bạn thấy lag</string>
     <string name="subtitle_check_for_updates">Kiểm tra bản cập nhật trên GitHub khi mở app</string>
     <string name="subtitle_offline_mode">Xác định khi nào ứng dụng sẽ chuyển sang chế độ ngoại tuyến. Yêu cầu khởi động lại ứng dụng</string>

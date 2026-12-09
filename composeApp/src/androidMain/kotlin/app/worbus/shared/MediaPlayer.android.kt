@@ -108,7 +108,9 @@ import app.worbus.domain.manager.EqualiserManager
 import app.worbus.domain.manager.HubManager
 import app.worbus.domain.manager.PreferenceManager
 import app.worbus.domain.manager.PreviewManager
+import app.worbus.domain.manager.onlineFor
 import app.worbus.exoplayer.offloadPreferences
+import app.worbus.domain.repositories.PlayerHeld
 import app.worbus.domain.repositories.resumptionPlan
 import app.worbus.domain.manager.SessionManager
 import app.worbus.domain.manager.SnackBarManager
@@ -186,9 +188,17 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 
 	private val searchResultsCache = mutableMapOf<String, List<Any>>()
 
-	/** B-580: the same song-to-item mapping the app's own restore uses (`SongMediaItems`). */
-	private val songItems by lazy {
-		SongMediaItems(sessionManager, downloadManager, connectivityManager, preferenceManager)
+	/**
+	 * B-580: the same song-to-item mapping the app's own restore uses (`SongMediaItems`), built for one
+	 * resumption with the network as it is right now. With no UI nothing collects the connectivity flows,
+	 * so their `.value` would be the initial guess, not the network: read it directly. With no active
+	 * network that is offline (`NetworkState()`): downloaded copies play and the rest cannot be fetched,
+	 * the same as the app offline.
+	 */
+	private fun songItemsNow(): SongMediaItems {
+		val status = connectivityManager.currentStatus()
+		val online = onlineFor(preferenceManager.offlineMode, status.isOnline, status.isCellular, reachability.reachable.value)
+		return SongMediaItems(sessionManager, downloadManager, { SongMediaItems.Net(online, status.isCellular) }, preferenceManager)
 	}
 
 	private var equaliser: Equalizer? = null
@@ -533,11 +543,10 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 			browser: MediaSession.ControllerInfo,
 			params: LibraryParams?
 		): ListenableFuture<LibraryResult<MediaItem>> {
-			// B-580: Android's shade asks for the "recent" root to draw the resume player; its one child
-			// is the saved current song (onGetChildren), answered from the same saved state as below.
-			val rootId = if (params?.isRecent == true) MEDIA_RECENT_ID else MEDIA_ROOT_ID
+			// B-580: the shade's "recent" root is media3 1.11's own (it answers it and asks
+			// onPlaybackResumption(false) for the child), so no app root is built for it.
 			val rootItem = MediaItem.Builder()
-				.setMediaId(rootId)
+				.setMediaId(MEDIA_ROOT_ID)
 				.setMediaMetadata(browsableFolder("Worbus", FOLDER_TYPE_MIXED))
 				.build()
 			return Futures.immediateFuture(LibraryResult.ofItem(rootItem, params))
@@ -557,11 +566,14 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 		): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
 			val plan = resumptionPlan(stateRepository.savedState())
 				?: throw IllegalStateException("nothing saved to resume")
+			val songItems = songItemsNow()
+			// Playable and not browsable on both branches: media3 hands the metadata-only item to
+			// SystemUI as the recent root's child, which draws a resume player only for a playable one.
 			val items = if (isForPlayback) {
-				plan.songs.map { songItems.toMediaItem(it) }
+				plan.songs.map { asPlayable(songItems.toMediaItem(it)) }
 			} else {
 				// metadata only: just the current song
-				listOf(songItems.toMediaItem(plan.songs[plan.index]))
+				listOf(asPlayable(songItems.toMediaItem(plan.songs[plan.index])))
 			}
 			MediaSession.MediaItemsWithStartPosition(
 				items,
@@ -581,11 +593,6 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 			try {
 				val children: List<MediaItem> = when {
 					parentId == MEDIA_ROOT_ID -> rootChildren()
-
-					// B-580: the recent root's one child: the song the saved queue stopped on.
-					parentId == MEDIA_RECENT_ID -> resumptionPlan(stateRepository.savedState())
-						?.let { listOf(it.songs[it.index].toBrowsableSongItem()) }
-						.orEmpty()
 
 					// One page of rows, no songs (row 4a): this read every album with every song
 					// and ignored the page it was asked for.
@@ -950,7 +957,6 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 		const val EXTRA_PLAY_ORDER_TURN_ON = "playOrderTurnOn"
 
 		const val MEDIA_ROOT_ID = "navic_root"
-		const val MEDIA_RECENT_ID = "navic_recent"
 		const val MEDIA_SHUFFLE_ID = "navic_shuffle"
 		const val MEDIA_ALBUMS_ID = "navic_albums"
 		const val MEDIA_ARTISTS_ID = "navic_artists"
@@ -1119,13 +1125,20 @@ class AndroidMediaPlayerViewModel(
 		}
 	}
 
-	/** B-580: what the service's player holds, once the controller is connected (bounded wait). */
-	override suspend fun playerItemIds(): List<String> {
+	/** B-580: what the service's player holds and is set to, once the controller is connected (bounded wait). */
+	override suspend fun heldPlayer(): PlayerHeld {
 		val c = withTimeoutOrNull(PLAYER_CONNECT_WAIT_MS) {
 			while (controller == null) delay(25)
 			controller
-		} ?: return emptyList()
-		return withContext(Dispatchers.Main) { (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId } }
+		} ?: return PlayerHeld()
+		return withContext(Dispatchers.Main) {
+			PlayerHeld(
+				ids = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId },
+				shuffle = c.shuffleModeEnabled,
+				repeatMode = c.repeatMode,
+				speed = c.playbackParameters.speed
+			)
+		}
 	}
 
 	private fun connectToService() {
@@ -1141,7 +1154,9 @@ class AndroidMediaPlayerViewModel(
 
 	/** B-580: the one place a song becomes a player item, shared with the service's resumption. */
 	private val songItems by lazy {
-		SongMediaItems(sessionManager, downloadManager, connectivityManager, preferenceManager)
+		SongMediaItems(sessionManager, downloadManager, {
+			SongMediaItems.Net(connectivityManager.isOnline.value, connectivityManager.isCellular.value)
+		}, preferenceManager)
 	}
 
 	private fun useDownloadFor(localPath: String?): Boolean = songItems.useDownloadFor(localPath)

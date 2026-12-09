@@ -111,7 +111,6 @@
     <string name="title_layout">Layout</string>
     <string name="subtitle_playback">Comportamento do audio, scrobbling, letras</string>
     <string name="subtitle_developer">Depuração e testes</string>
-    <string name="subtitle_audio_offload">Experimental. Requer reinicialização do aplicativo. Pode entrar em conflito com a reprodução sem intervalos em alguns dispositivos</string>
     <string name="subtitle_now_playing_background_style">Escolha estático caso tenha problemas de desempenho</string>
     <string name="option_now_playing_background_style">Estilo do plano de fundo</string>
     <string name="option_now_playing_background_style_static">Estático</string>
