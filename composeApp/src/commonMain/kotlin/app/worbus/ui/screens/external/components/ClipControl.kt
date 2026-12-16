@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -52,18 +53,23 @@ fun ClipControl(
 			.size(48.dp)
 			.clip(CircleShape)
 			.clickable(role = Role.Button, onClick = onClick)
-			.semantics { contentDescription = label },
+			// B-525: one node, role Button, labelled. Merging alone was not enough: the spinner and the ring are
+			// progress indicators with a semantics node of their own, so while a clip played the tree held the
+			// labelled text on a child and an unlabelled Button beside it. The glyphs below say nothing.
+			.semantics(mergeDescendants = true) { contentDescription = label },
 		contentAlignment = Alignment.Center
 	) {
-		when (phase) {
-			ClipPhase.LOADING -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-			ClipPhase.PLAYING -> {
-				ClipRing(progress)
-				Box(Modifier.size(10.dp).background(LocalContentColor.current, RoundedCornerShape(2.dp)))
+		Box(Modifier.matchParentSize().clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+			when (phase) {
+				ClipPhase.LOADING -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+				ClipPhase.PLAYING -> {
+					ClipRing(progress)
+					Box(Modifier.size(10.dp).background(LocalContentColor.current, RoundedCornerShape(2.dp)))
+				}
+				ClipPhase.COULD_NOT_CHECK -> Icon(Icons.Outlined.Refresh, null, Modifier.size(20.dp))
+				ClipPhase.NONE, ClipPhase.FAILED -> Icon(Icons.Filled.Play, null, Modifier.size(20.dp).alpha(0.38f))
+				ClipPhase.IDLE -> Icon(Icons.Filled.Play, null, Modifier.size(20.dp))
 			}
-			ClipPhase.COULD_NOT_CHECK -> Icon(Icons.Outlined.Refresh, null, Modifier.size(20.dp))
-			ClipPhase.NONE, ClipPhase.FAILED -> Icon(Icons.Filled.Play, null, Modifier.size(20.dp).alpha(0.38f))
-			ClipPhase.IDLE -> Icon(Icons.Filled.Play, null, Modifier.size(20.dp))
 		}
 	}
 }
