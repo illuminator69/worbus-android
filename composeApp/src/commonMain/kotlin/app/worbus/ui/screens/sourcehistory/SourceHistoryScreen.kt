@@ -188,7 +188,11 @@ fun SourceHistoryScreen(initial: SourceHistorySection = SourceHistorySection.Req
 		}
 	}
 
-	wishlist.confirmRemove?.let { ask ->
+	val liveRemove = wishlistViewModel.liveConfirm(wishlist)
+	androidx.compose.runtime.LaunchedEffect(wishlist.confirmRemove != null && liveRemove == null) {
+		if (wishlist.confirmRemove != null && liveRemove == null) wishlistViewModel.dismissRemove()
+	}
+	liveRemove?.let { ask ->
 		RemoveAskDialog(ask, onConfirm = wishlistViewModel::confirmRemove, onDismissRequest = wishlistViewModel::dismissRemove)
 	}
 

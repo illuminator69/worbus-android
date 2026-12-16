@@ -30,6 +30,7 @@ import app.worbus.data.database.dao.ArtistDao
 import app.worbus.domain.repositories.DbRepository
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeoutOrNull
 import app.worbus.domain.manager.AllFilesNote
 import app.worbus.domain.manager.ConnectivityManager
@@ -44,6 +45,7 @@ import app.worbus.domain.manager.LbResolvedEdition
 import app.worbus.ui.screens.external.AlbumWishlist
 import app.worbus.ui.screens.external.WishlistAction
 import app.worbus.domain.manager.RemoveAsk
+import app.worbus.domain.manager.liveRemoveAsk
 import app.worbus.domain.manager.removeAskFor
 import app.worbus.ui.screens.external.albumWishlistAfter
 import app.worbus.domain.manager.allFilesNote
@@ -868,6 +870,21 @@ class ExternalAlbumViewModel(
 	@Volatile
 	private var wishlistAsked = false
 
+	/** B-507: the Remove waiting for a yes (the row's identity and title; the count is read live, see [removeAsk]). */
+	private val _removeAsk = MutableStateFlow<RemoveAsk?>(null)
+
+	/** Who was reading when the question was asked. */
+	private var pendingReader = lbBotManager.wishlistReader.value
+
+	/**
+	 * B-507 (review I-1): the question as the list holds it now: the live count, and null (closed) once the row is
+	 * gone, nobody else asks, or the account or role changed.
+	 */
+	val removeAsk: StateFlow<RemoveAsk?> = combine(_removeAsk, _state, lbBotManager.wishlistReader) { pending, ui, reader ->
+		pending?.let { liveRemoveAsk(it, ui.request.wishlist?.entry(rgid), reader, pendingReader) }
+	}.onEach { if (it == null && _removeAsk.value != null) _removeAsk.value = null }
+		.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
 	init {
 		// Non-admin asks (plan correction 7): the page used to read the wishlist once, so an ask decided or
 		// withdrawn on another device never reached it. It follows lb-bot's `wishlistChanged` notice (and a
@@ -898,6 +915,7 @@ class ExternalAlbumViewModel(
 			val held = _state.value.request.wishlist ?: return
 			val ask = removeAskFor(held.entry(rgid), lbBotManager.wishlistReader.value, withdraw = false, title = releaseTitle())
 			if (ask != null) {
+				pendingReader = lbBotManager.wishlistReader.value
 				_removeAsk.value = ask
 				return
 			}
@@ -905,16 +923,12 @@ class ExternalAlbumViewModel(
 		runWishlistAct(action)
 	}
 
-	private val _removeAsk = MutableStateFlow<RemoveAsk?>(null)
-
-	/** B-507: the Remove waiting for a yes, or null. */
-	val removeAsk: StateFlow<RemoveAsk?> = _removeAsk.asStateFlow()
-
-	/** The yes: the Remove the question interrupted. */
+	/** The yes: the Remove the question interrupted, unless the list moved under it (then it only closes). */
 	fun confirmWishlistRemove() {
-		if (_removeAsk.value == null) return
+		val pending = _removeAsk.value ?: return
+		val live = liveRemoveAsk(pending, _state.value.request.wishlist?.entry(rgid), lbBotManager.wishlistReader.value, pendingReader)
 		_removeAsk.value = null
-		runWishlistAct(WishlistAction.REMOVE)
+		if (live != null) runWishlistAct(WishlistAction.REMOVE)
 	}
 
 	/** Cancel, Back or a tap outside: nothing changes. */

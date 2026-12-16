@@ -24,6 +24,7 @@ import app.worbus.domain.manager.WishlistPlacement
 import app.worbus.domain.manager.WishlistReader
 import app.worbus.domain.manager.WishlistWrite
 import app.worbus.domain.manager.placeWishlistRows
+import app.worbus.domain.manager.liveRemoveAsk
 import app.worbus.domain.manager.removeAskFor
 import app.worbus.domain.manager.wishlistAfterWrite
 import app.worbus.domain.manager.wishlistSections
@@ -185,14 +186,34 @@ class WishlistViewModel(
 		val state = _state.value
 		val reader = state.reader ?: return remove(item.rgid, withdraw)
 		val ask = removeAskFor(item, reader, withdraw, item.title.ifBlank { item.rgid })
-		if (ask == null) remove(item.rgid, withdraw) else _state.update { it.copy(confirmRemove = ask) }
+		if (ask == null) remove(item.rgid, withdraw)
+		else {
+			pendingReader = reader
+			_state.update { it.copy(confirmRemove = ask) }
+		}
 	}
 
-	/** The yes: the Remove the question interrupted. */
+	/** Who was reading when the question was asked (the question dies with that account or role). */
+	private var pendingReader: WishlistReader? = null
+
+	/**
+	 * The question as the list holds it now (B-507, review I-1): the live count, or null when it no longer applies
+	 * (the row is gone, nobody else asks, another account). The screen shows this, never the frozen ask.
+	 */
+	fun liveConfirm(ui: WishlistUi): RemoveAsk? {
+		val pending = ui.confirmRemove ?: return null
+		val reader = ui.reader ?: return null
+		val was = pendingReader ?: return null
+		return liveRemoveAsk(pending, ui.items.firstOrNull { it.rgid == pending.rgid }, reader, was)
+	}
+
+	/** The yes: the Remove the question interrupted, unless the list moved under it (then it only closes). */
 	fun confirmRemove() {
-		val ask = _state.value.confirmRemove ?: return
+		val ui = _state.value
+		val pending = ui.confirmRemove ?: return
+		val live = liveConfirm(ui)
 		_state.update { it.copy(confirmRemove = null) }
-		remove(ask.rgid)
+		if (live != null) remove(pending.rgid)
 	}
 
 	/** Cancel (or Back, or a tap outside): nothing changes. */

@@ -288,6 +288,26 @@ class WishlistAsksTest {
 	}
 
 	@Test
+	fun aPendingRemoveFollowsTheListUnderIt() {
+		val row = LbWishlistItem(rgid = "rg1", title = "OK Computer", askers = askers("bob", "alice", "ilya"))
+		val pending = RemoveAsk("rg1", "OK Computer", 2)
+		// Nothing changed: the same ask.
+		assertEquals(pending, liveRemoveAsk(pending, row, admin, admin))
+		// Another person asked meanwhile: the dialog states 3, not the 2 it was opened with.
+		assertEquals(RemoveAsk("rg1", "OK Computer", 3), liveRemoveAsk(pending, row.copy(askers = askers("bob", "alice", "carol", "ilya")), admin, admin))
+		// One of them withdrew: 1.
+		assertEquals(RemoveAsk("rg1", "OK Computer", 1), liveRemoveAsk(pending, row.copy(askers = askers("bob", "ilya")), admin, admin))
+		// The row is gone, or another row sits there: dismiss.
+		assertNull(liveRemoveAsk(pending, null, admin, admin))
+		assertNull(liveRemoveAsk(pending, row.copy(rgid = "rg2"), admin, admin))
+		// Nobody else asks any more (count 0): dismiss, never "0 other people".
+		assertNull(liveRemoveAsk(pending, row.copy(askers = askers("ilya")), admin, admin))
+		// Another account or a lost admin role: dismiss.
+		assertNull(liveRemoveAsk(pending, row, admin.copy(account = "bob"), admin))
+		assertNull(liveRemoveAsk(pending, row, admin.copy(admin = false), admin))
+	}
+
+	@Test
 	fun anAdminsRemoveOfOthersAsksNeedsAConfirmThatSaysHowMany() {
 		val row = LbWishlistItem(rgid = "rg1", title = "OK Computer", askers = askers("bob", "alice", "ilya"))
 		assertEquals(RemoveAsk("rg1", "OK Computer", 2), removeAskFor(row, admin, withdraw = false, title = "OK Computer"))

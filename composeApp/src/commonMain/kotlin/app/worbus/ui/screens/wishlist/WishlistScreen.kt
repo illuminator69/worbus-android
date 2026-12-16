@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +66,12 @@ fun WishlistScreen() {
 	val scope = rememberCoroutineScope()
 	var refreshing by remember { mutableStateOf(false) }
 
-	state.confirmRemove?.let { ask ->
+	// B-507: the question states the live count; when the list moved under it so that it no longer applies, it closes.
+	val liveRemove = viewModel.liveConfirm(state)
+	LaunchedEffect(state.confirmRemove != null && liveRemove == null) {
+		if (state.confirmRemove != null && liveRemove == null) viewModel.dismissRemove()
+	}
+	liveRemove?.let { ask ->
 		RemoveAskDialog(ask, onConfirm = viewModel::confirmRemove, onDismissRequest = viewModel::dismissRemove)
 	}
 

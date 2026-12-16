@@ -48,6 +48,18 @@ fun removeAskFor(item: LbWishlistItem?, reader: WishlistReader, withdraw: Boolea
 }
 
 /**
+ * The confirm [pending] as it stands now (B-507, review I-1): the dialog states the live count and a Remove never
+ * runs on a stale ask. [item] is the row as the list holds it now, [reader] who reads it now, [pendingFor] who was
+ * reading when the confirm was asked. Null means dismiss the dialog and remove nothing: the row is gone, nobody else
+ * asks for it any more, or the account or role changed. Otherwise the ask carries the current count.
+ */
+fun liveRemoveAsk(pending: RemoveAsk, item: LbWishlistItem?, reader: WishlistReader, pendingFor: WishlistReader): RemoveAsk? {
+	if (reader != pendingFor) return null
+	if (item == null || item.rgid != pending.rgid) return null
+	return removeAskFor(item, reader, withdraw = false, title = pending.title)
+}
+
+/**
  * The answer of `POST /lb/wishlist`, `/lb/wishlist/remove` and `/lb/wishlist/decide`. An add echoes the
  * whole envelope; remove and decide echo `wishlist` only, so every envelope key is nullable: absent is
  * "keep what was read" ([wishlistAfterWrite]), never "false".
