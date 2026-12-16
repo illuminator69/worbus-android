@@ -277,6 +277,12 @@ abstract class MediaPlayerViewModel(
 	 */
 	val localUiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
+	/**
+	 * Why the local player's index last changed (B-391, PROTOCOL §5.3 `moveCause`). The player's own
+	 * transitions and errors write it; HubManager marks a move it ordered and reads it for a report.
+	 */
+	val moveCauses = app.worbus.domain.manager.MoveCauseTracker()
+
 	// navi-connect: while another device is the active receiver, HubManager
 	// pushes a resolved snapshot of the REMOTE session here so the whole player
 	// UI (mini player, now-playing, queue) mirrors what's actually playing

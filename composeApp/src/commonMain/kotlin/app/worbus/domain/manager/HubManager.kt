@@ -2395,6 +2395,10 @@ class HubManager(
 			return
 		}
 		hubDrivenUntilMs = nowMs() + 2000
+		// B-391 (C3): a move the hub orders goes through the same player calls a tap does, and media3
+		// reports both as a SEEK. Mark it BEFORE the player is called, so it is never noted as the
+		// user's and its report carries no `moveCause`.
+		if (cmd == "load" || cmd == "jump" || cmd == "queueChanged") mediaPlayer.moveCauses.ordered()
 		// PROTOCOL §5.2: the hub numbers the directives that change what a report says. The
 		// number is owed back on EVERY way out of this function (§5.3, duty 1: carried out,
 		// refused, failed or superseded), hence the `finally`. And only once the command has
@@ -2932,12 +2936,10 @@ class HubManager(
 		state.currentSong?.duration?.inWholeMilliseconds?.let { (state.progress * it).toLong() } ?: 0L
 
 	/** One `report` of [state]. [applied] must have been read before [state] was. */
-	private fun reportOf(state: PlayerUiState, applied: Int): JsonObject = buildJsonObject {
-		put("t", "report")
-		put("positionMs", positionOf(state))
-		put("index", state.currentIndex.coerceAtLeast(0))
-		put("isPlaying", !state.isPaused)
-		put("applied", applied)
+	private fun reportOf(state: PlayerUiState, applied: Int): JsonObject {
+		val index = state.currentIndex.coerceAtLeast(0)
+		// PROTOCOL §5.3 `moveCause` (B-391): sticky per index, absent when unknown or when the hub ordered the move.
+		return hubReportFrame(positionOf(state), index, !state.isPaused, applied, mediaPlayer.moveCauses.causeFor(index))
 	}
 
 	private var lastRoutedAtMs = 0L

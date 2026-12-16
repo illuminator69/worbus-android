@@ -100,6 +100,7 @@ import app.worbus.data.database.dao.RadioDao
 import app.worbus.data.database.dao.SongDao
 import app.worbus.data.database.mappers.toDomainModel
 import app.worbus.di.ResourceProvider
+import app.worbus.domain.manager.MoveCause
 import app.worbus.domain.manager.AndroidScrobbleManager
 import app.worbus.domain.manager.AudioGainManager
 import app.worbus.domain.manager.ConnectivityManager
@@ -1277,6 +1278,23 @@ class AndroidMediaPlayerViewModel(
 			controller?.apply {
 				addListener(object : Player.Listener {
 					override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+						// B-391: say why the index moved BEFORE the state that carries it goes out. media3 reports
+						// next, previous, a row tap and every media-session, notification and headset control as
+						// a SEEK; a track that ended is AUTO. A cause already noted (an error skip) stays, and a
+						// move the hub ordered is marked by HubManager and is never overwritten (MoveCauseTracker).
+						if (!showsRemote()) {
+							when (reason) {
+								Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> {
+									moveCauses.noteIfNone(MoveCause.User)
+									moveCauses.moved(currentMediaItemIndex)
+								}
+								Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> {
+									moveCauses.noteIfNone(MoveCause.End)
+									moveCauses.moved(currentMediaItemIndex)
+								}
+								else -> moveCauses.queueReplaced(currentMediaItemIndex)
+							}
+						}
 						updatePlaybackState()
 						// B-148: a transition of the remote session's. Nothing below concerns it:
 						// re-resolving and warming are the local queue's, and the availability skip
@@ -1314,6 +1332,8 @@ class AndroidMediaPlayerViewModel(
 										if (c.currentMediaItem?.mediaId != id) return@launch
 										if (isAvailable(id)) return@launch
 										if (c.hasNextMediaItem()) {
+											// The player moves on by itself because it cannot play this one (B-391).
+											moveCauses.note(MoveCause.Error)
 											c.seekToNextMediaItem()
 										} else {
 											// No next item: an unavailable LAST track would leave
@@ -1374,6 +1394,8 @@ class AndroidMediaPlayerViewModel(
 					}
 
 					override fun onPlayerError(error: PlaybackException) {
+						// B-391: an arrival that read as "the track ended" was in fact a track that would not play.
+						if (!showsRemote()) moveCauses.playerFailed(currentMediaItemIndex)
 						// A dropped connection surfaces as a source error and parks the player in
 						// STATE_IDLE, where nothing revives it. Remember to prepare() once we're
 						// online again (see the re-resolution collector) so the song resumes on
@@ -1506,6 +1528,8 @@ class AndroidMediaPlayerViewModel(
 			return
 		}
 
+		// B-391: skipped because it cannot be played, not because anyone asked.
+		moveCauses.note(MoveCause.Error)
 		if (nextAvailableIdx <= currentIdx) {
 			Logger.i(
 				"MediaPlayer",

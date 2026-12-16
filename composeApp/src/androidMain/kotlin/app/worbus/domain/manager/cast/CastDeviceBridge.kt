@@ -1,5 +1,7 @@
 package app.worbus.domain.manager.cast
 
+import app.worbus.domain.manager.MoveCause
+import app.worbus.domain.manager.MoveCauseTracker
 import android.os.SystemClock
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.webSocket
@@ -541,17 +543,13 @@ internal class CastDeviceBridge(
 		}
 	}
 
+	/** B-391 (C3): why this bridge's index last changed; a hub-ordered move carries none. */
+	private val moveCauses = MoveCauseTracker()
+
 	private fun report(ended: Boolean = false) {
 		if (releasing) return
-		scope.launch {
-			sendFrame(buildJsonObject {
-				put("t", "report")
-				put("index", index)
-				put("isPlaying", playing)
-				put("positionMs", lastPositionMs)
-				if (ended) put("ended", true)
-			})
-		}
+		val cause = if (ended) null else moveCauses.causeFor(index)
+		scope.launch { sendFrame(castReportFrame(index, playing, lastPositionMs, ended, cause)) }
 	}
 
 	// ------------------------------------------------------------------ hub commands
@@ -567,7 +565,9 @@ internal class CastDeviceBridge(
 				"load" -> {
 					releasing = false
 					tracks = msg["tracks"]?.jsonArray?.toTracks() ?: emptyList()
+					moveCauses.ordered()
 					index = msg["index"]?.jsonPrimitive?.int ?: 0
+					moveCauses.moved(index)
 					// Honour `play`. Never load-playing-then-pause: in Feishin the async play
 					// could land after the pause, leaving audio running under a store that read
 					// PAUSED — and since engines act on status *changes*, every later pause,
@@ -611,7 +611,9 @@ internal class CastDeviceBridge(
 				}
 
 				"jump" -> {
+					moveCauses.ordered()
 					index = msg["index"]?.jsonPrimitive?.int ?: 0
+					moveCauses.moved(index)
 					loadCurrent(0L, true)
 				}
 
@@ -669,6 +671,8 @@ internal class CastDeviceBridge(
 					tracks = msg["tracks"]?.jsonArray?.toTracks() ?: emptyList()
 					val relocated = tracks.indexOfFirst { it.id == currentId }
 					index = if (relocated >= 0) relocated else msg["index"]?.jsonPrimitive?.int ?: 0
+					moveCauses.ordered()
+					moveCauses.moved(index)
 				}
 
 				"setVolume" -> {
@@ -1066,7 +1070,10 @@ internal class CastDeviceBridge(
 			status.finished -> {
 				// The bridge IS the receiver — nothing else advances this queue.
 				if (index < tracks.size - 1) {
+					// B-391: moved on by itself at the track's end; the report at the new index says so.
+					moveCauses.note(MoveCause.End)
 					index += 1
+					moveCauses.moved(index)
 					scope.launch { loadCurrent(0L, true) }
 				} else {
 					playing = false
@@ -1441,3 +1448,16 @@ internal suspend fun <T> dialActiveAddress(active: () -> String?, dial: suspend 
 	val url = active() ?: throw app.worbus.domain.manager.HubNoAddressAnswered()
 	return dial(url)
 }
+
+/**
+ * One bridge `report` (B-391, contract C3). [ended] means the whole queue finished (PROTOCOL §5.3): it
+ * carries no `moveCause`, whatever [cause] says.
+ */
+internal fun castReportFrame(index: Int, playing: Boolean, positionMs: Long, ended: Boolean, cause: MoveCause?): JsonObject =
+	buildJsonObject {
+		put("t", "report")
+		put("index", index)
+		put("isPlaying", playing)
+		put("positionMs", positionMs)
+		if (ended) put("ended", true) else if (cause != null) put("moveCause", cause.wire)
+	}
