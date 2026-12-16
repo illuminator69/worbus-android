@@ -671,8 +671,8 @@ internal class CastDeviceBridge(
 					tracks = msg["tracks"]?.jsonArray?.toTracks() ?: emptyList()
 					val relocated = tracks.indexOfFirst { it.id == currentId }
 					index = if (relocated >= 0) relocated else msg["index"]?.jsonPrimitive?.int ?: 0
-					moveCauses.ordered()
-					moveCauses.moved(index)
+					// The same track at the same index is no move: an `end` bound to it stays.
+					moveCauses.queueChanged(index, sameTrack = relocated >= 0)
 				}
 
 				"setVolume" -> {

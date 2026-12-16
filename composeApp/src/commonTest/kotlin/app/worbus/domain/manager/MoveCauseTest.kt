@@ -90,6 +90,80 @@ class MoveCauseTest {
 	}
 
 	@Test
+	fun a_player_error_long_after_an_automatic_arrival_leaves_end_alone() {
+		tracker.note(MoveCause.End)
+		tracker.moved(2)
+		now += 1_000
+		tracker.playerFailed(2) // the track would not play: the arrival was a failure
+		assertEquals(MoveCause.Error, tracker.causeFor(2))
+		tracker.note(MoveCause.End)
+		tracker.moved(3)
+		now += 3 * 60_000
+		tracker.playerFailed(3) // a network drop three minutes in is not why we arrived here
+		assertEquals(MoveCause.End, tracker.causeFor(3))
+	}
+
+	@Test
+	fun a_note_no_index_change_followed_does_not_label_a_later_move() {
+		tracker.note(MoveCause.User) // Next at the end of a queue: nothing moved
+		now += MoveCauseTracker.NOTE_TTL_MS + 1
+		tracker.moved(5)
+		assertNull(tracker.causeFor(5))
+		tracker.note(MoveCause.User)
+		now += MoveCauseTracker.NOTE_TTL_MS - 1
+		tracker.moved(6)
+		assertEquals(MoveCause.User, tracker.causeFor(6))
+	}
+
+	@Test
+	fun a_stale_note_does_not_block_a_default() {
+		tracker.note(MoveCause.Error)
+		now += MoveCauseTracker.NOTE_TTL_MS + 1
+		tracker.noteIfNone(MoveCause.End)
+		tracker.moved(1)
+		assertEquals(MoveCause.End, tracker.causeFor(1))
+	}
+
+	@Test
+	fun a_queue_edit_that_keeps_the_index_keeps_its_cause() {
+		tracker.note(MoveCause.End)
+		tracker.moved(4)
+		tracker.queueChanged(4, sameTrack = true)
+		assertEquals(MoveCause.End, tracker.causeFor(4))
+		// the edit moved the index, or took the track away: the cause is gone, and it was the hub's doing
+		tracker.queueChanged(3, sameTrack = true)
+		assertNull(tracker.causeFor(3))
+		assertNull(tracker.causeFor(4))
+		tracker.note(MoveCause.End)
+		tracker.moved(3)
+		tracker.queueChanged(3, sameTrack = false)
+		assertNull(tracker.causeFor(3))
+	}
+
+	@Test
+	fun a_queue_edit_does_not_swallow_a_later_user_move() {
+		tracker.queueChanged(1, sameTrack = true)
+		now += MoveCauseTracker.ORDERED_WINDOW_MS + 1
+		tracker.note(MoveCause.User)
+		tracker.moved(2)
+		assertEquals(MoveCause.User, tracker.causeFor(2))
+	}
+
+	@Test
+	fun a_transition_gives_its_cause_as_a_default_and_a_replaced_queue_none() {
+		tracker.transition(MoveCause.User, 1)
+		assertEquals(MoveCause.User, tracker.causeFor(1))
+		tracker.note(MoveCause.Error) // the availability skip noted it before the seek
+		tracker.transition(MoveCause.User, 2)
+		assertEquals(MoveCause.Error, tracker.causeFor(2))
+		tracker.transition(MoveCause.End, 3)
+		assertEquals(MoveCause.End, tracker.causeFor(3))
+		tracker.transition(null, 4)
+		assertNull(tracker.causeFor(4))
+		assertNull(tracker.causeFor(3))
+	}
+
+	@Test
 	fun a_directive_then_a_user_next_walk() {
 		tracker.ordered()
 		tracker.moved(1) // do:jump applied, report: no cause

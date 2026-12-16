@@ -35,22 +35,29 @@ enum class MoveCause(val wire: String) {
  */
 class MoveCauseTracker(private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() }) {
 	private var noted: MoveCause? = null
+	private var notedAtMs = 0L
+	private var movedAtMs = 0L
 	private var orderedUntilMs = 0L
 	private var boundIndex = -1
 	private var bound: MoveCause? = null
 
 	private fun orderedActive() = orderedUntilMs != 0L && nowMs() < orderedUntilMs
 
+	/** The note still worth binding: a note no index change followed within [NOTE_TTL_MS] explains nothing. */
+	private fun freshNote(): MoveCause? = noted?.takeIf { nowMs() - notedAtMs <= NOTE_TTL_MS }
+
 	/** Say why the NEXT index change happens; the last word before the change wins, but see [ordered]. */
 	fun note(cause: MoveCause) {
 		if (orderedActive()) return
 		noted = cause
+		notedAtMs = nowMs()
 	}
 
 	/** [note], unless a cause was noted already: what the player's own transitions say is only a default. */
 	fun noteIfNone(cause: MoveCause) {
-		if (orderedActive() || noted != null) return
+		if (orderedActive() || freshNote() != null) return
 		noted = cause
+		notedAtMs = nowMs()
 	}
 
 	/** The hub ordered the next change (do:load, do:jump): it will carry no cause. */
@@ -61,8 +68,9 @@ class MoveCauseTracker(private val nowMs: () -> Long = { Clock.System.now().toEp
 
 	/** The playing index changed: bind what was noted to it (nothing, for an ordered move) and forget the note. */
 	fun moved(index: Int) {
-		bound = if (orderedActive()) null else noted
+		bound = if (orderedActive()) null else freshNote()
 		boundIndex = index
+		movedAtMs = nowMs()
 		noted = null
 		orderedUntilMs = 0L
 	}
@@ -79,10 +87,30 @@ class MoveCauseTracker(private val nowMs: () -> Long = { Clock.System.now().toEp
 
 	/**
 	 * The player could not play the track at [index]. An arrival that read as "ended" was in fact a
-	 * failure (the error comes after the transition); a user's choice of that very track stays theirs.
+	 * failure (the error comes after the transition), but only when it comes right after it
+	 * ([FAILURE_WINDOW_MS]): a network drop minutes into a track is not why it was reached. A user's choice
+	 * of that very track stays theirs.
 	 */
 	fun playerFailed(index: Int) {
-		if (index == boundIndex && bound == MoveCause.End) bound = MoveCause.Error
+		if (index == boundIndex && bound == MoveCause.End && nowMs() - movedAtMs <= FAILURE_WINDOW_MS) bound = MoveCause.Error
+	}
+
+	/** What a player transition to [index] says: [cause] is the default for a move, or null where the queue was replaced. */
+	fun transition(cause: MoveCause?, index: Int) {
+		if (cause != null) {
+			noteIfNone(cause)
+			moved(index)
+		} else {
+			queueReplaced(index)
+		}
+	}
+
+	/** The hub (or the cast receiver) edited the queue and the player is at [index]. */
+	fun queueChanged(index: Int, sameTrack: Boolean) {
+		// The same track at the same index is no move: the `end` bound to it stays (the desktop's `drop()` too).
+		if (sameTrack && index == boundIndex) return
+		ordered()
+		moved(index)
 	}
 
 	/** The cause for a report at [index], or null when unknown, ordered, or another index. */
@@ -91,6 +119,12 @@ class MoveCauseTracker(private val nowMs: () -> Long = { Clock.System.now().toEp
 	companion object {
 		/** The hub-driven window HubManager already keeps for a directive. */
 		const val ORDERED_WINDOW_MS = 2000L
+
+		/** A note no index change followed within this long is stale (the desktop's `NOTE_TTL_MS`). */
+		const val NOTE_TTL_MS = 3000L
+
+		/** A player error this soon after an automatic arrival means the track never played. */
+		const val FAILURE_WINDOW_MS = 3000L
 	}
 }
 

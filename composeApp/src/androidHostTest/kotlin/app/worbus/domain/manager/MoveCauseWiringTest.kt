@@ -32,14 +32,13 @@ class MoveCauseWiringTest {
 	@Test
 	fun theLocalPlayersTransitionsAndErrorsFeedTheTracker() {
 		for (needle in listOf(
-			"moveCauses.noteIfNone(MoveCause.User)",
-			"moveCauses.noteIfNone(MoveCause.End)",
+			"moveCauses.transition(causeNoteFor(reason), currentMediaItemIndex)",
 			"moveCauses.playerFailed(currentMediaItemIndex)",
 			"moveCauses.note(MoveCause.Error)"
 		)) assertTrue(needle in player, needle)
 		// bound before updatePlaybackState publishes the new index
 		val transition = player.substringAfter("override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {")
-		assertTrue(transition.indexOf("moveCauses.moved(") in 0 until transition.indexOf("updatePlaybackState()"))
+		assertTrue(transition.indexOf("moveCauses.transition(") in 0 until transition.indexOf("updatePlaybackState()"))
 	}
 
 	@Test
@@ -54,7 +53,7 @@ class MoveCauseWiringTest {
 		val ends = mapOf("\"load\" ->" to "\"jump\" ->", "\"jump\" ->" to "\"play\" ->", "\"queueChanged\" ->" to "\"setVolume\" ->")
 		for ((cmd, next) in ends) {
 			val body = bridge.substringAfter(cmd).substringBefore(next)
-			assertTrue("moveCauses.ordered()" in body, cmd)
+			assertTrue("moveCauses.ordered()" in body || "moveCauses.queueChanged(" in body, cmd)
 		}
 	}
 

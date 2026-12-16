@@ -101,6 +101,7 @@ import app.worbus.data.database.dao.SongDao
 import app.worbus.data.database.mappers.toDomainModel
 import app.worbus.di.ResourceProvider
 import app.worbus.domain.manager.MoveCause
+import app.worbus.domain.manager.causeNoteFor
 import app.worbus.domain.manager.AndroidScrobbleManager
 import app.worbus.domain.manager.AudioGainManager
 import app.worbus.domain.manager.ConnectivityManager
@@ -1283,17 +1284,7 @@ class AndroidMediaPlayerViewModel(
 						// a SEEK; a track that ended is AUTO. A cause already noted (an error skip) stays, and a
 						// move the hub ordered is marked by HubManager and is never overwritten (MoveCauseTracker).
 						if (!showsRemote()) {
-							when (reason) {
-								Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> {
-									moveCauses.noteIfNone(MoveCause.User)
-									moveCauses.moved(currentMediaItemIndex)
-								}
-								Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> {
-									moveCauses.noteIfNone(MoveCause.End)
-									moveCauses.moved(currentMediaItemIndex)
-								}
-								else -> moveCauses.queueReplaced(currentMediaItemIndex)
-							}
+							moveCauses.transition(causeNoteFor(reason), currentMediaItemIndex)
 						}
 						updatePlaybackState()
 						// B-148: a transition of the remote session's. Nothing below concerns it:
