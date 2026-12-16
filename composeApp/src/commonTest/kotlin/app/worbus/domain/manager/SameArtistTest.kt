@@ -27,7 +27,12 @@ class SameArtistTest {
 		Triple("Daft Punk feat. Julian Casablancas", "Daft Punk", true),
 		Triple("Daft Punk", "Daft Punk", true),
 		// Containment is not agreement (CLAUDE.md §7).
-		Triple("Pink Floyd", "Pink", false)
+		Triple("Pink Floyd", "Pink", false),
+		// B-398 (C4): a lone "x" is part of a name unless two ordinary words stand beside it.
+		Triple("X Ambassadors", "Ambassadors", false),
+		Triple("Malcolm X", "Malcolm", false),
+		Triple("Malcolm X feat. Foo", "Malcolm X", true),
+		Triple("A x B", "B", true)
 	)
 
 	@Test

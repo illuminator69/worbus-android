@@ -227,8 +227,36 @@ internal fun creditedAct(part: String): CreditedAct? {
 /** A credit's acts ([CREDIT_SEPARATORS]); a credit of separators only is one act, itself; none without a key. */
 internal fun creditedActs(credit: String): List<CreditedAct> {
 	val whole = creditedAct(credit) ?: return emptyList()
-	val parts = credit.split(CREDIT_SEPARATORS).mapNotNull(::creditedAct)
+	val parts = creditParts(credit).mapNotNull(::creditedAct)
 	return parts.ifEmpty { listOf(whole) }
+}
+
+/**
+ * A credit cut into the strings its acts are read from: on [CREDIT_SEPARATORS], then on a lone `x`
+ * (B-398, contract C4 of the 2026-12-16 round, desktop's rule): `x` separates acts only when it is a
+ * whole word whose two neighbouring words, in the same piece, both exist and neither is itself an `x`.
+ * Every other separator has already cut the credit, so an `x` beside one has a missing neighbour
+ * ("Daft Punk feat. X", "A & x B"), as one at either end has ("X Ambassadors", "Malcolm X").
+ */
+internal fun creditParts(credit: String): List<String> =
+	credit.split(CREDIT_SEPARATORS).flatMap(::splitOnLoneX)
+
+private val CREDIT_WORD_GAP = Regex("""[\s\p{Z}\uFEFF]+""")
+
+private fun isX(word: String) = word.equals("x", ignoreCase = true)
+
+private fun splitOnLoneX(piece: String): List<String> {
+	val words = piece.trim().split(CREDIT_WORD_GAP)
+	val cuts = (1 until words.size - 1).filter { i -> isX(words[i]) && !isX(words[i - 1]) && !isX(words[i + 1]) }
+	if (cuts.isEmpty()) return listOf(piece)
+	val out = ArrayList<String>()
+	var from = 0
+	for (cut in cuts) {
+		out += words.subList(from, cut).joinToString(" ")
+		from = cut + 1
+	}
+	out += words.subList(from, words.size).joinToString(" ")
+	return out
 }
 
 /** Exact whole keys; else a bracketed act against a plain one, by what the bracketed one is alone. */
@@ -241,15 +269,16 @@ internal fun sameAct(x: CreditedAct, y: CreditedAct): Boolean {
 
 /**
  * Where a credit string separates acts: a hyphen-minus with whitespace on both sides, a bullet with
- * or without spaces, `&`, `+`, `,`, `;`, feat./featuring, with, vs./vs, x. Never `/` and never an
- * unspaced hyphen (AC/DC, Jay-Z, Run-DMC are one act each). Worbus for desktop's `CREDIT_SEPARATORS`.
+ * or without spaces, `&`, `+`, `,`, `;`, feat./featuring, with, vs./vs. Never `/` and never an
+ * unspaced hyphen (AC/DC, Jay-Z, Run-DMC are one act each). A lone `x` is [creditParts]'s (B-398), not this
+ * pattern's. Worbus for desktop's `CREDIT_SEPARATORS`.
  */
 internal val CREDIT_SEPARATORS = Regex(
 	// B-313: the keywords are whole words in any script, by explicit lookarounds (a letter, mark,
 	// decimal digit or connector beside one keeps it inside a word): `\b` read "Iannis Xénakis" as
 	// "Iannis" + "énakis" wherever it is ASCII (the JVM's host tests; JavaScript). `[\s\p{Z}\uFEFF]` is
 	// JavaScript's `\s` (Unicode spaces and the byte-order mark), which the JVM's ASCII `\s` is not.
-	"""[\s\p{Z}\uFEFF]+-[\s\p{Z}\uFEFF]+|[\s\p{Z}\uFEFF]*(?:&|\+|,|;|•|(?<![\p{L}\p{M}\p{Nd}\p{Pc}])(?:feat\.?|featuring|with|vs\.?|x)(?![\p{L}\p{M}\p{Nd}\p{Pc}]))[\s\p{Z}\uFEFF]*""",
+	"""[\s\p{Z}\uFEFF]+-[\s\p{Z}\uFEFF]+|[\s\p{Z}\uFEFF]*(?:&|\+|,|;|•|(?<![\p{L}\p{M}\p{Nd}\p{Pc}])(?:feat\.?|featuring|with|vs\.?)(?![\p{L}\p{M}\p{Nd}\p{Pc}]))[\s\p{Z}\uFEFF]*""",
 	RegexOption.IGNORE_CASE
 )
 

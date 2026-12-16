@@ -164,4 +164,29 @@ class ArtistNameVectorsTest {
 		}
 		append('"')
 	}
+
+	/**
+	 * B-398 (contract C4 of the 2026-12-16 round): a lone "x" separates acts only when it is a whole word
+	 * whose two neighbouring words are both ordinary words (present, and neither a separator itself).
+	 * Worbus for desktop holds the same table in `artist-name-vectors.ts`.
+	 */
+	private val creditActs = listOf(
+		"X Ambassadors" to listOf("X Ambassadors"),
+		"Malcolm X" to listOf("Malcolm X"),
+		"Malcolm X feat. Foo" to listOf("Malcolm X", "Foo"),
+		"Daft Punk feat. X" to listOf("Daft Punk", "X"),
+		"A x B" to listOf("A", "B"),
+		"Run x DMC" to listOf("Run", "DMC"),
+		"X Ambassadors x Jamie N Commons" to listOf("X Ambassadors", "Jamie N Commons"),
+		"A & x B" to listOf("A", "x B"),
+		"X x X" to listOf("X x X"),
+		"X" to listOf("X")
+	)
+
+	@Test
+	fun aLoneXSeparatesOnlyBetweenTwoOrdinaryWords() {
+		val wrong = creditActs.filter { (credit, acts) -> creditParts(credit).map { it.trim() } != acts }
+			.map { (credit, acts) -> "$credit -> ${creditParts(credit)} (wanted $acts)" }
+		assertEquals(emptyList(), wrong)
+	}
 }
