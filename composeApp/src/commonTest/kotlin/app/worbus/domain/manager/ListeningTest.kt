@@ -847,6 +847,21 @@ class ListeningTest {
 	}
 
 	@Test
+	fun theHeatMapCaptionsStackWhenTheyDoNotFit() {
+		// At the normal text size the three share a line.
+		assertEquals(listOf(listOf(0, 1, 2)), heatmapCaptionLines(360, listOf(70, 150, 70)))
+		assertEquals(listOf(listOf(0, 1, 2)), heatmapCaptionLines(300, listOf(70, 150, 80)))
+		// At font scale 2.0 they do not: the two dates keep a line, the scale takes the next (B-464).
+		assertEquals(listOf(listOf(0, 2), listOf(1)), heatmapCaptionLines(360, listOf(140, 300, 140)))
+		// No scale caption (no plays): two dates, one line when they fit.
+		assertEquals(listOf(listOf(0, 1)), heatmapCaptionLines(360, listOf(140, 140)))
+		// Dates too wide for one line each get their own, the scale last.
+		assertEquals(listOf(listOf(0), listOf(2), listOf(1)), heatmapCaptionLines(300, listOf(180, 200, 180)))
+		assertEquals(listOf(listOf(0), listOf(1)), heatmapCaptionLines(300, listOf(180, 180)))
+		assertEquals(emptyList(), heatmapCaptionLines(300, emptyList()))
+	}
+
+	@Test
 	fun aHeatMapSquareHasALargestSize() {
 		// Sixteen weeks across a phone: the width decides.
 		assertEquals((360f - 2f * 15) / 16, heatmapCellSize(360f, columns = 16, gap = 2f, cap = 24f))

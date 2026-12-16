@@ -847,6 +847,22 @@ internal fun dayAxisLabels(series: List<LbDayCount>, most: Int = 5): List<Pair<I
 internal fun heatmapCellSize(available: Float, columns: Int, gap: Float, cap: Float): Float =
 	if (columns <= 0) 0f else ((available - gap * (columns - 1)) / columns).coerceIn(0f, cap)
 
+/**
+ * Which captions under the heat map share a line (B-464): the child indices of each line, in order.
+ * [widths] are the captions' natural widths, first date, the scale ("Darkest: N plays in a day",
+ * absent when no day has plays) and last date. All on one line when they fit in [available];
+ * otherwise the two dates keep a line to themselves and the scale takes the next; and when even the
+ * two dates do not fit side by side, each takes its own line.
+ */
+internal fun heatmapCaptionLines(available: Int, widths: List<Int>): List<List<Int>> {
+	if (widths.isEmpty()) return emptyList()
+	if (widths.sum() <= available) return listOf(widths.indices.toList())
+	val dates = listOf(0, widths.lastIndex).distinct()
+	val scale = widths.indices.filter { it !in dates }
+	val datesLines = if (dates.sumOf { widths[it] } <= available) listOf(dates) else dates.map { listOf(it) }
+	return datesLines + scale.map { listOf(it) }
+}
+
 /** What a History row answers to. */
 enum class HistoryRowGesture { NONE, TAP, TAP_AND_MENU, MENU_ONLY }
 

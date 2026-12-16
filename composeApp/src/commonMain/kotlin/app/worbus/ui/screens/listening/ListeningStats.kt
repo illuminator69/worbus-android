@@ -19,7 +19,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalLocale
@@ -182,6 +184,7 @@ import app.worbus.domain.manager.HistoryRowGesture
 import app.worbus.domain.manager.LbDayCount
 import app.worbus.domain.manager.dayAxisLabels
 import app.worbus.domain.manager.daySeries
+import app.worbus.domain.manager.heatmapCaptionLines
 import app.worbus.domain.manager.heatmapCellSize
 import app.worbus.domain.manager.historyRowGesture
 import app.worbus.domain.manager.LISTENING_DAILY_MAX_DAYS
@@ -1124,13 +1127,48 @@ private fun Heatmap(grid: ListeningHeatmap) {
 		}
 	}
 	val days = grid.weeks.flatten().filterNotNull()
-	Row(
-		Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp),
-		horizontalArrangement = Arrangement.SpaceBetween
-	) {
-		Caption(days.firstOrNull()?.date.orEmpty())
-		if (grid.max > 0) Caption(stringResource(Res.string.listening_heatmap_scale, grid.max))
-		Caption(days.lastOrNull()?.date.orEmpty())
+	HeatmapCaptions(
+		first = days.firstOrNull()?.date.orEmpty(),
+		scale = if (grid.max > 0) stringResource(Res.string.listening_heatmap_scale, grid.max) else null,
+		last = days.lastOrNull()?.date.orEmpty()
+	)
+}
+
+/**
+ * The line under the heat map: first date, scale, last date. At a large font scale they no longer
+ * fit one line (B-464: the last date wrapped one character per line and the first ran into the
+ * scale), so [heatmapCaptionLines] stacks them: the dates on one line, the scale on the next.
+ * Each caption keeps the width of its own text; the lines are only laid out again.
+ */
+@Composable
+private fun HeatmapCaptions(first: String, scale: String?, last: String) {
+	Layout(
+		content = {
+			Caption(first)
+			if (scale != null) Caption(scale)
+			Caption(last)
+		},
+		modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp)
+	) { measurables, constraints ->
+		val width = constraints.maxWidth
+		val loose = Constraints(maxWidth = width)
+		val placeables = measurables.map { it.measure(loose) }
+		val lines = heatmapCaptionLines(width, placeables.map { it.width })
+		val lineHeights = lines.map { line -> line.maxOf { placeables[it].height } }
+		layout(width, lineHeights.sum()) {
+			var y = 0
+			lines.forEachIndexed { row, line ->
+				val slack = (width - line.sumOf { placeables[it].width }).coerceAtLeast(0)
+				// SpaceBetween: the gaps share what is left; one caption sits at the start.
+				val gap = if (line.size > 1) slack / (line.size - 1) else 0
+				var x = 0
+				line.forEach { i ->
+					placeables[i].placeRelative(x, y + (lineHeights[row] - placeables[i].height) / 2)
+					x += placeables[i].width + gap
+				}
+				y += lineHeights[row]
+			}
+		}
 	}
 }
 
