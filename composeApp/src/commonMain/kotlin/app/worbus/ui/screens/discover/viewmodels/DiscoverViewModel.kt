@@ -572,7 +572,7 @@ class DiscoverViewModel(
 				// stops half a merged row being bare placeholders.
 				coverArtId = coverById[r.artistId]?.let { held ->
 					// B-586: an owned artist Navidrome holds no picture of takes the source's own.
-					artistPictureFor(true, held.coverArtId, pictureHintOf(held.artistImageUrl), r.imageUrl, null)
+					artistPictureFor(true, held.coverArtId, pictureHintOf(held.artistImageUrl, held.coverArtId), r.imageUrl, null)
 				} ?: r.imageUrl.ifBlank { null }
 			)
 		}

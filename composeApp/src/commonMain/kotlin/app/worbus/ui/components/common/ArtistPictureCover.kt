@@ -20,7 +20,7 @@ import org.koin.compose.koinInject
 @Composable
 fun rememberArtistCover(artist: DomainArtist): String? {
 	val manager = koinInject<ArtistPictureManager>()
-	val hint = pictureHintOf(artist.artistImageUrl)
+	val hint = pictureHintOf(artist.artistImageUrl, artist.coverArtId)
 	val wants = artistNeedsDeezer(owned = true, hint = hint, lbImageUrl = null) && artist.name.isNotBlank()
 	DisposableEffect(wants, artist.name) {
 		if (wants) manager.want(artist.name)

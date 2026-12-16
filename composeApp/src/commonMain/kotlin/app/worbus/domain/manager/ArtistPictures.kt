@@ -1,5 +1,6 @@
 package app.worbus.domain.manager
 
+import app.worbus.util.CoverPlaceholder
 import kotlinx.serialization.Serializable
 
 /**
@@ -13,11 +14,14 @@ import kotlinx.serialization.Serializable
 enum class PictureHint { None, Real, Unknown }
 
 /**
- * Navidrome's answer for an artist with no picture is an EMPTY image url (its star placeholder is
- * drawn for it); a non-empty one is a picture. `null` is "the server did not say" (an older cache, a
- * server that sends no such field): trust the server, never replace.
+ * Navidrome hands EVERY artist a cover id and an image url, picture or not (it serves a grey avatar for the
+ * ones it holds none of), so the url alone says little: a blank url is "none", and so is a cover id that
+ * [CoverPlaceholder] has learned to be that avatar (the library's most-shared image hash). `null` for the
+ * url is "the server did not say" (an older cache): trust the server, never replace, unless the cover id is
+ * the avatar all the same.
  */
-fun pictureHintOf(artistImageUrl: String?): PictureHint = when {
+fun pictureHintOf(artistImageUrl: String?, coverArtId: String? = null): PictureHint = when {
+	CoverPlaceholder.isPlaceholder(coverArtId) -> PictureHint.None
 	artistImageUrl == null -> PictureHint.Unknown
 	artistImageUrl.isBlank() -> PictureHint.None
 	else -> PictureHint.Real
@@ -49,6 +53,11 @@ fun artistPictureFor(
 /** Whether this artist's picture could come from Deezer at all, so the lookup should ask for it. */
 fun artistNeedsDeezer(owned: Boolean, hint: PictureHint, lbImageUrl: String?): Boolean =
 	if (owned) hint == PictureHint.None else lbImageUrl.isNullOrBlank()
+
+/** [found] added to [current], newest last; past [max] names the oldest go (the queue's cache holds the same 5,000). */
+fun mergePictures(current: Map<String, String>, found: Map<String, String>, max: Int = PictureQueue.CACHE_MAX): Map<String, String> =
+	(LinkedHashMap(current).also { merged -> for ((k, v) in found) { merged.remove(k); merged[k] = v } })
+		.let { merged -> if (merged.size <= max) merged else merged.entries.toList().takeLast(max).associate { it.key to it.value } }
 
 /** `GET /lb/artist/pictures`: a url per exact name, `""` for "looked, none"; `partial` leaves names out. */
 @Serializable
