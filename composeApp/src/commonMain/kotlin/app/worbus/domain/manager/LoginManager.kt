@@ -80,7 +80,9 @@ class LoginManager(
     // Worbus P7 (I-064): that look is the Worbus Server step's, shown before Home ([page]).
     private val hubFinder: HubFinder,
     private val hubAuth: HubAuth,
-    private val preferenceManager: PreferenceManager
+    private val preferenceManager: PreferenceManager,
+    // B-414: a logout stops the player and forgets its saved state.
+    private val mediaPlayer: app.worbus.shared.MediaPlayerViewModel
 ) {
 	val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -258,6 +260,8 @@ class LoginManager(
 		passwordState.clearText()
 		// Worbus P2: sign out of the Worbus Server, stop the socket, drop the saved-queue cache.
 		hubManager.leaveForLogout()
+		// B-414: nothing of this account keeps playing, and nothing of it is restored for the next one.
+		scope.launch { mediaPlayer.forgetForLogout() }
 		sessionManager.logout()
 		// Stage 2 review M6: the next login's library is read from its own lastScan, not this one's.
 		preferenceManager.lastScanSeen = ""

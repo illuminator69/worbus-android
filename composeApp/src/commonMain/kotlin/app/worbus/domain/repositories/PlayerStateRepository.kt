@@ -57,6 +57,17 @@ class PlayerStateRepository(
 		}
 	}
 
+	/** B-414: a logout forgets the saved player state; the next account must not be handed this one's queue. */
+	suspend fun clear() {
+		try {
+			preferences.edit { it.remove(KEY_STATE) }
+		} catch (ex: CancellationException) {
+			throw ex
+		} catch (ex: Exception) {
+			Logger.e("PlayerStateRepository", "failed to clear state", ex)
+		}
+	}
+
 	private companion object {
 		val KEY_STATE = stringPreferencesKey("player_state")
 	}

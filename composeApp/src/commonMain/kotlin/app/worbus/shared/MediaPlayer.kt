@@ -782,6 +782,17 @@ abstract class MediaPlayerViewModel(
 	/** [clearQueue], and the player stopped as well: an emptied queue is not "playing". */
 	open suspend fun awaitRemoteClear() = clearQueue()
 
+	/**
+	 * B-414: a logout ends this account's playback. Whatever the player holds (its queue, a remote
+	 * session's mirror) stops and goes, and so does the persisted state a launch would restore, so the
+	 * next sign-in (another server, or another user of the same one) starts with an empty player.
+	 */
+	suspend fun forgetForLogout() {
+		setRemoteState(null)
+		awaitRemoteClear()
+		stateRepository.clear()
+	}
+
 	/** [reconcileRemoteQueue], including the reload it falls back to. */
 	open suspend fun awaitRemoteQueueReconcile(
 		songs: List<DomainSong>,
