@@ -23,6 +23,31 @@ fun wishlistStateOf(raw: String): WishlistState = when (raw) {
 data class LbWishlistAsker(val user: String = "", val askedAt: Double = 0.0)
 
 /**
+ * How many people other than [me] asked for a row, from the askers an admin's answer names (B-507): distinct names,
+ * compared without case, the signed-in account out. Zero for an answer that names nobody.
+ */
+fun othersAsking(askers: List<LbWishlistAsker>, me: String): Int {
+	val mine = me.trim().lowercase()
+	return askers.map { it.user.trim().lowercase() }
+		.filter { it.isNotEmpty() && (mine.isEmpty() || it != mine) }
+		.toSet().size
+}
+
+/** A pending confirm of an admin's Remove that takes other people's asks along (B-507). */
+data class RemoveAsk(val rgid: String, val title: String, val others: Int)
+
+/**
+ * The confirm an admin's Remove of [item] needs, or null when it goes at once: a non-admin's withdraw of their own
+ * row, the admin's own ask, a row nobody else asked for, or one lb-bot names nobody on. [title] is what the dialog
+ * calls the album.
+ */
+fun removeAskFor(item: LbWishlistItem?, reader: WishlistReader, withdraw: Boolean, title: String): RemoveAsk? {
+	if (item == null || withdraw || !reader.admin) return null
+	val others = othersAsking(item.askers, reader.account)
+	return if (others > 0) RemoveAsk(item.rgid, title, others) else null
+}
+
+/**
  * The answer of `POST /lb/wishlist`, `/lb/wishlist/remove` and `/lb/wishlist/decide`. An add echoes the
  * whole envelope; remove and decide echo `wishlist` only, so every envelope key is nullable: absent is
  * "keep what was read" ([wishlistAfterWrite]), never "false".

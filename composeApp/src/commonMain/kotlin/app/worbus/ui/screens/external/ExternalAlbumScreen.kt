@@ -235,6 +235,15 @@ fun ExternalAlbumScreen(
 	val downloadsAccess by lbBot.downloadsAccess.collectAsState()
 	val roles by lbBot.roles.collectAsState()
 	val wishlistReader by lbBot.wishlistReader.collectAsState()
+	// B-507: an admin's Remove of an album other people asked for waits here for a yes.
+	val removeAsk by viewModel.removeAsk.collectAsStateWithLifecycle()
+	removeAsk?.let { ask ->
+		app.worbus.ui.screens.downloads.RemoveAskDialog(
+			ask,
+			onConfirm = viewModel::confirmWishlistRemove,
+			onDismissRequest = viewModel::dismissWishlistRemove
+		)
+	}
 	// Non-admin asks: the wishlist control, once the page knows where the album stands and who is asking
 	// (before the welcome says, nothing: an admin is never shown "Ask for this album").
 	val wishlistUi = state.request.wishlist?.takeIf { roles.known }?.let { held ->

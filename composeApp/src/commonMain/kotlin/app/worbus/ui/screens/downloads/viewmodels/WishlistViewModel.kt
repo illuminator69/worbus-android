@@ -17,12 +17,14 @@ import app.worbus.domain.manager.LbBotManager
 import app.worbus.domain.manager.LbWishlist
 import app.worbus.domain.manager.LbWishlistItem
 import app.worbus.domain.manager.LbWishlistWriteAnswer
+import app.worbus.domain.manager.RemoveAsk
 import app.worbus.domain.manager.WishlistDecision
 import app.worbus.domain.manager.WishlistGone
 import app.worbus.domain.manager.WishlistPlacement
 import app.worbus.domain.manager.WishlistReader
 import app.worbus.domain.manager.WishlistWrite
 import app.worbus.domain.manager.placeWishlistRows
+import app.worbus.domain.manager.removeAskFor
 import app.worbus.domain.manager.wishlistAfterWrite
 import app.worbus.domain.manager.wishlistSections
 
@@ -57,7 +59,9 @@ data class WishlistUi(
 	/** The rows, newest first: sorted once, when [read] is adopted ([adoptWishlistRead]). */
 	val items: List<LbWishlistItem> = emptyList(),
 	/** The last read got no answer: with nothing placed yet the page says so, with a Retry (review finding 5). */
-	val readFailed: Boolean = false
+	val readFailed: Boolean = false,
+	/** B-507: an admin's Remove waiting for a yes, because other people asked for the album. */
+	val confirmRemove: RemoveAsk? = null
 ) {
 	val asksNeedApproval: Boolean get() = read?.asksNeedApproval == true
 }
@@ -170,6 +174,30 @@ class WishlistViewModel(
 				held.copy(gone = held.gone + (rgid to if (withdraw) WishlistGone.WITHDRAWN else WishlistGone.REMOVED))
 			} else held
 		}
+	}
+
+	/**
+	 * A row's Remove or Withdraw as the page offers it (the swipe, the sheet, the album's own button): an admin's
+	 * Remove of an album other people asked for waits for a yes ([confirmRemove] shows the question, B-507); any other
+	 * goes at once.
+	 */
+	fun requestRemove(item: LbWishlistItem, withdraw: Boolean = false) {
+		val state = _state.value
+		val reader = state.reader ?: return remove(item.rgid, withdraw)
+		val ask = removeAskFor(item, reader, withdraw, item.title.ifBlank { item.rgid })
+		if (ask == null) remove(item.rgid, withdraw) else _state.update { it.copy(confirmRemove = ask) }
+	}
+
+	/** The yes: the Remove the question interrupted. */
+	fun confirmRemove() {
+		val ask = _state.value.confirmRemove ?: return
+		_state.update { it.copy(confirmRemove = null) }
+		remove(ask.rgid)
+	}
+
+	/** Cancel (or Back, or a tap outside): nothing changes. */
+	fun dismissRemove() {
+		_state.update { it.copy(confirmRemove = null) }
 	}
 
 	/** An admin approves or declines an ask ([note]: a decline's, optional). */

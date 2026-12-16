@@ -40,6 +40,7 @@ import app.worbus.ui.components.layouts.PullToRefreshBox
 import app.worbus.ui.components.layouts.RootBottomBar
 import app.worbus.ui.navigation.Screen
 import app.worbus.ui.screens.downloads.viewmodels.WishlistViewModel
+import app.worbus.ui.screens.downloads.RemoveAskDialog
 import app.worbus.ui.screens.downloads.wishlistSection
 import app.worbus.ui.screens.sourcehistory.SourceHistoryScreen
 import app.worbus.ui.util.withoutTop
@@ -63,6 +64,10 @@ fun WishlistScreen() {
 	val platformContext = LocalPlatformContext.current
 	val scope = rememberCoroutineScope()
 	var refreshing by remember { mutableStateOf(false) }
+
+	state.confirmRemove?.let { ask ->
+		RemoveAskDialog(ask, onConfirm = viewModel::confirmRemove, onDismissRequest = viewModel::dismissRemove)
+	}
 
 	Scaffold(
 		topBar = { NestedTopBar(title = { Text(stringResource(Res.string.title_wishlist)) }) },
@@ -97,7 +102,7 @@ fun WishlistScreen() {
 					onOpen = { item ->
 						backStack.add(Screen.ExternalAlbum(rgid = item.rgid, artistName = item.artist, title = item.title))
 					},
-					onRemove = { item, withdraw -> viewModel.remove(item.rgid, withdraw) },
+					onRemove = { item, withdraw -> viewModel.requestRemove(item, withdraw) },
 					downloadsOn = downloads.isOn,
 					serverDownloadsOn = downloadsAccess != DownloadsAccess.SERVER_OFF,
 					canDecide = lbBot.supportsAsks,

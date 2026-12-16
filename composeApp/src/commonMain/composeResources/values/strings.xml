@@ -1579,6 +1579,11 @@
 	<string name="wishlist_declined_by">Declined by %1$s, %2$s</string>
 	<string name="wishlist_declined_by_no_time">Declined by %1$s</string>
 	<string name="wishlist_ago_just_now">just now</string>
+	<plurals name="wishlist_remove_ask_confirm">
+		<item quantity="one">Remove %1$s? This also removes %2$d other person's ask.</item>
+		<item quantity="other">Remove %1$s? This also removes %2$d other people's asks.</item>
+	</plurals>
+	<string name="wishlist_remove_ask_button">Remove</string>
 	<string name="wishlist_decline_title">Decline %1$s?</string>
 	<string name="wishlist_decline_body">Whoever asked sees that it was declined, and your note if you write one.</string>
 	<string name="wishlist_decline_note_label">A note for whoever asked (optional)</string>

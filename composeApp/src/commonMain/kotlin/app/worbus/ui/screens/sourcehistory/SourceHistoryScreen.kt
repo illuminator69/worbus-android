@@ -92,6 +92,7 @@ import app.worbus.ui.components.layouts.NestedTopBar
 import app.worbus.ui.components.layouts.PullToRefreshBox
 import app.worbus.ui.components.layouts.RootBottomBar
 import app.worbus.ui.navigation.Screen
+import app.worbus.ui.screens.downloads.RemoveAskDialog
 import app.worbus.ui.screens.downloads.viewmodels.DownloadCenterViewModel
 import app.worbus.ui.screens.downloads.viewmodels.WishlistViewModel
 import app.worbus.ui.screens.downloads.wishlistSection
@@ -185,6 +186,10 @@ fun SourceHistoryScreen(initial: SourceHistorySection = SourceHistorySection.Req
 			}
 			null -> Unit
 		}
+	}
+
+	wishlist.confirmRemove?.let { ask ->
+		RemoveAskDialog(ask, onConfirm = wishlistViewModel::confirmRemove, onDismissRequest = wishlistViewModel::dismissRemove)
 	}
 
 	Scaffold(
@@ -301,7 +306,7 @@ fun SourceHistoryScreen(initial: SourceHistorySection = SourceHistorySection.Req
 							onOpen = { item ->
 								backStack.add(Screen.ExternalAlbum(rgid = item.rgid, artistName = item.artist, title = item.title))
 							},
-							onRemove = { item, withdraw -> wishlistViewModel.remove(item.rgid, withdraw) },
+							onRemove = { item, withdraw -> wishlistViewModel.requestRemove(item, withdraw) },
 							canDecide = lbBot.supportsAsks,
 							onDecide = wishlistViewModel::decide,
 							onFindSources = { item ->

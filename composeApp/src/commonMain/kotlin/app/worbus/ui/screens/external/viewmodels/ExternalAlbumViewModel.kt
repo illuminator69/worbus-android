@@ -43,6 +43,8 @@ import app.worbus.domain.manager.LbOk
 import app.worbus.domain.manager.LbResolvedEdition
 import app.worbus.ui.screens.external.AlbumWishlist
 import app.worbus.ui.screens.external.WishlistAction
+import app.worbus.domain.manager.RemoveAsk
+import app.worbus.domain.manager.removeAskFor
 import app.worbus.ui.screens.external.albumWishlistAfter
 import app.worbus.domain.manager.allFilesNote
 import app.worbus.domain.manager.LbIndexSync
@@ -876,6 +878,7 @@ class ExternalAlbumViewModel(
 		viewModelScope.launch {
 			lbBotManager.wishlistReader.drop(1).distinctUntilChanged().collect {
 				updateRequest { it.copy(wishlist = null) }
+				_removeAsk.value = null
 				if (wishlistAsked) loadWishlisted()
 			}
 		}
@@ -890,6 +893,36 @@ class ExternalAlbumViewModel(
 	 * control never shows "asked" for an ask that was refused.
 	 */
 	fun wishlistAct(action: WishlistAction) {
+		// B-507: an admin's Remove of an album other people asked for waits for a yes ([removeAsk]).
+		if (action == WishlistAction.REMOVE) {
+			val held = _state.value.request.wishlist ?: return
+			val ask = removeAskFor(held.entry(rgid), lbBotManager.wishlistReader.value, withdraw = false, title = releaseTitle())
+			if (ask != null) {
+				_removeAsk.value = ask
+				return
+			}
+		}
+		runWishlistAct(action)
+	}
+
+	private val _removeAsk = MutableStateFlow<RemoveAsk?>(null)
+
+	/** B-507: the Remove waiting for a yes, or null. */
+	val removeAsk: StateFlow<RemoveAsk?> = _removeAsk.asStateFlow()
+
+	/** The yes: the Remove the question interrupted. */
+	fun confirmWishlistRemove() {
+		if (_removeAsk.value == null) return
+		_removeAsk.value = null
+		runWishlistAct(WishlistAction.REMOVE)
+	}
+
+	/** Cancel, Back or a tap outside: nothing changes. */
+	fun dismissWishlistRemove() {
+		_removeAsk.value = null
+	}
+
+	private fun runWishlistAct(action: WishlistAction) {
 		val held = _state.value.request.wishlist ?: return
 		if (wishlistBusy) return
 		wishlistBusy = true

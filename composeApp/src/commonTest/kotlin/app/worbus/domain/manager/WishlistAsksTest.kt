@@ -269,5 +269,33 @@ class WishlistAsksTest {
 		assertFalse(hubPassesWishlistKind(connected = false, features = setOf(HUB_FEATURE_WISHLIST_KIND)))
 		assertTrue(hubPassesWishlistKind(connected = true, features = setOf("station", HUB_FEATURE_WISHLIST_KIND)))
 	}
-}
 
+	// B-507: an admin's Remove of an album other people asked for says whose asks go too.
+
+	private fun askers(vararg names: String) = names.map { LbWishlistAsker(user = it, askedAt = 1.0) }
+	private val admin = WishlistReader(admin = true, known = true, account = "Ilya")
+
+	@Test
+	fun othersAskingCountsDistinctAskersButTheAdminCaseInsensitively() {
+		assertEquals(2, othersAsking(askers("bob", "Bob", "alice", "ilya"), "Ilya"))
+		assertEquals(1, othersAsking(askers("  Bob ", "bob"), "ilya"))
+		assertEquals(0, othersAsking(askers("ilya", "ILYA"), "Ilya"))
+		assertEquals(0, othersAsking(emptyList(), "Ilya"))
+		// lb-bot names an asker with no name: nobody to count.
+		assertEquals(0, othersAsking(askers("", "  "), "Ilya"))
+		// No account known: every named asker is somebody else.
+		assertEquals(2, othersAsking(askers("bob", "alice"), ""))
+	}
+
+	@Test
+	fun anAdminsRemoveOfOthersAsksNeedsAConfirmThatSaysHowMany() {
+		val row = LbWishlistItem(rgid = "rg1", title = "OK Computer", askers = askers("bob", "alice", "ilya"))
+		assertEquals(RemoveAsk("rg1", "OK Computer", 2), removeAskFor(row, admin, withdraw = false, title = "OK Computer"))
+		// The admin's own ask, nobody named, a row someone else asked for read by a non-admin, a withdraw: no confirm.
+		assertNull(removeAskFor(row.copy(askers = askers("ilya")), admin, withdraw = false, title = "x"))
+		assertNull(removeAskFor(row.copy(askers = emptyList()), admin, withdraw = false, title = "x"))
+		assertNull(removeAskFor(row, admin.copy(admin = false), withdraw = false, title = "x"))
+		assertNull(removeAskFor(row, admin, withdraw = true, title = "x"))
+		assertNull(removeAskFor(null, admin, withdraw = false, title = "x"))
+	}
+}
