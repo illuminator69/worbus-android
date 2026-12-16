@@ -66,32 +66,44 @@ val appVersionName: String = providers.fileContents(rootProject.layout.projectDi
 	.let { Regex("""\bversionName\s*=\s*"([^"]+)"""").find(it)?.groupValues?.get(1) }
 	?: error("androidApp/build.gradle.kts sets no versionName")
 
-val generateBuildInfo = tasks.register("generateBuildInfo", Sync::class) {
+// B-466: this was a Sync of `resources.text.fromString(...)`. That text lives in a temp file made while the
+// build is configured; when the configuration cache was reused after `build/` was deleted, the file was gone,
+// the task ran as NO-SOURCE, BuildInfo.kt was never written and the compile failed. A task that writes the
+// file itself in its action has nothing to lose with the cache.
+val buildInfoDir = layout.buildDirectory.dir("generated/buildInfo/commonMain/kotlin")
+val buildInfoFdroid: Boolean = System.getenv("FDROID") == "true" || providers.gradleProperty("fdroid")
+	.map { it.toBoolean() }
+	.getOrElse(false)
+
+val generateBuildInfo = tasks.register("generateBuildInfo") {
 	description = "generate BuildInfo.kt"
 
-	val fdroid = System.getenv("FDROID") == "true" || providers.gradleProperty("fdroid")
-		.map { it.toBoolean() }
-		.getOrElse(false)
+	val fdroid = buildInfoFdroid
+	val commit = gitCommit
+	val versionName = appVersionName
+	val outDir = buildInfoDir
 
-	from(
-		resources.text.fromString(
+	inputs.property("fdroid", fdroid)
+	inputs.property("commit", commit)
+	inputs.property("versionName", versionName)
+	outputs.dir(outDir)
+
+	doLast {
+		val file = outDir.get().asFile.resolve("app/worbus/generated/BuildInfo.kt")
+		file.parentFile.mkdirs()
+		file.writeText(
 			"""
 			|package app.worbus.generated
 			|
 			|object BuildInfo {
 			|	const val FDROID = $fdroid
-			|	const val GIT_COMMIT = "$gitCommit"
-			|	const val VERSION_NAME = "$appVersionName"
+			|	const val GIT_COMMIT = "$commit"
+			|	const val VERSION_NAME = "$versionName"
 			|}
 			|
 			""".trimMargin()
 		)
-	) {
-		rename { "BuildInfo.kt" }
-		into("app/worbus/generated")
 	}
-
-	into(layout.buildDirectory.dir("generated/buildInfo/commonMain/kotlin"))
 }
 
 tasks.withType<KotlinCompilationTask<*>>().configureEach {
@@ -105,7 +117,7 @@ tasks.withType<KspAATask>().configureEach {
 }
 
 kotlin.sourceSets.commonMain {
-	kotlin.srcDir(generateBuildInfo.map { it.destinationDir })
+	kotlin.srcDir(generateBuildInfo.map { buildInfoDir.get().asFile })
 }
 
 kotlin {
