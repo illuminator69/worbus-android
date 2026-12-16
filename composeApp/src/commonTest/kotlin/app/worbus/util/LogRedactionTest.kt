@@ -210,4 +210,32 @@ class LogRedactionTest {
 		}
 		assertEquals(redact(line.text), shown)
 	}
+
+	// B-438 review 6: the fail-closed guard also holds where the regex engine signals another way (ICU on a device).
+	@Test
+	fun a_rule_that_throws_anything_ordinary_leaves_the_marker_not_the_line() {
+		val secret = "password=hunter2"
+		assertEquals(LOG_LINE_UNREADABLE, redactWith(secret) { throw IllegalStateException("engine") })
+		assertEquals(LOG_LINE_UNREADABLE, redactWith(secret) { throw IndexOutOfBoundsException("icu") })
+		assertEquals(LOG_LINE_UNREADABLE, redactWith(secret) { throw StackOverflowError() })
+		assertEquals("ok", redactWith("x") { "ok" })
+	}
+
+	@Test
+	fun a_cancellation_is_never_swallowed_and_other_errors_pass_through() {
+		var cancelled = false
+		try {
+			redactWith("x") { throw kotlin.coroutines.cancellation.CancellationException("stop") }
+		} catch (_: kotlin.coroutines.cancellation.CancellationException) {
+			cancelled = true
+		}
+		assertTrue(cancelled)
+		var passed = false
+		try {
+			redactWith("x") { throw OutOfMemoryError() }
+		} catch (_: OutOfMemoryError) {
+			passed = true
+		}
+		assertTrue(passed)
+	}
 }

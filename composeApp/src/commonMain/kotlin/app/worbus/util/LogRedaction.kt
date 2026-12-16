@@ -1,5 +1,7 @@
 package app.worbus.util
 
+import kotlin.coroutines.cancellation.CancellationException
+
 /**
  * Worbus P4 N3 (design §6.8): the ONE redaction rule for everything a tester sends — the Logs
  * screen's Share logs file and its copy, and the crash screen's report. Applied per line; each
@@ -34,11 +36,20 @@ package app.worbus.util
  * a value; a credential split across two lines is not caught by a per-line rule.
  *
  * A line that runs the regex engine out of stack (an escape-heavy value, many thousands of `\x`
- * pairs) is not passed on: it comes back as [LOG_LINE_UNREADABLE].
+ * pairs), or that makes the engine throw a runtime exception, is not passed on: it comes back as
+ * [LOG_LINE_UNREADABLE]. A cancellation is rethrown.
  */
-fun redact(line: String): String = try {
-	redactRules(line)
+fun redact(line: String): String = redactWith(line, ::redactRules)
+
+/** [redact] with the rules as a parameter, so a test can make them fail. */
+internal fun redactWith(line: String, rules: (String) -> String): String = try {
+	rules(line)
+} catch (e: CancellationException) {
+	throw e
 } catch (_: StackOverflowError) {
+	LOG_LINE_UNREADABLE
+} catch (_: RuntimeException) {
+	// Another engine (ICU on a device) may signal a bad line in another way: still not passed on.
 	LOG_LINE_UNREADABLE
 }
 
