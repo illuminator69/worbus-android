@@ -28,9 +28,14 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.koin.compose.koinInject
 import app.worbus.domain.manager.PreferenceManager
+import app.worbus.domain.manager.shouldAskLocalNetwork
 import app.worbus.domain.models.settings.ThemeMode
 import app.worbus.util.deviceModelName
 import kotlinx.coroutines.launch
+
+/** Whether this process has put the local-network question to the user (B-526); a rotation keeps the process. */
+@Volatile
+private var localNetworkAsked = false
 
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
 @Composable
@@ -68,12 +73,13 @@ actual fun rememberPlatformContext(): PlatformContext {
 			}
 
 			override fun checkLocalNetworkPermission() {
-				if (Build.VERSION.SDK_INT < 37) return
-
-				val hasPermission = context.checkSelfPermission(
+				val hasPermission = Build.VERSION.SDK_INT >= 37 && context.checkSelfPermission(
 					Manifest.permission.ACCESS_LOCAL_NETWORK
 				) == PackageManager.PERMISSION_GRANTED
-				if (hasPermission) return
+				// B-526: once per process. A rotation makes the activity and App again, and this ran again
+				// with it: after "Don't allow" the question came back over whatever page was open.
+				if (!shouldAskLocalNetwork(Build.VERSION.SDK_INT, hasPermission, localNetworkAsked)) return
+				localNetworkAsked = true
 
 				// The hosting Activity, not `view.context`: in Compose that context is usually a
 				// ContextThemeWrapper, and casting it blind used to risk an NPE — now that this

@@ -209,6 +209,15 @@ private fun isPrivateIpv4(o: List<Int>): Boolean = when {
 fun localNetworkBlocked(sdk: Int, granted: Boolean, host: String?): Boolean =
 	sdk >= LOCAL_NETWORK_PERMISSION_SDK && !granted && host != null && isPrivateHost(host)
 
+/**
+ * Should the app's first screen ask for `ACCESS_LOCAL_NETWORK` now? (B-526) Only where the system has the
+ * permission, it is not granted, and this process has not asked yet: a rotation recreates the activity and
+ * the first screen with it, and the question came back over whatever page was open after a "Don't allow".
+ * The login's own request (a server on this network typed there) does not go through this.
+ */
+fun shouldAskLocalNetwork(sdk: Int, granted: Boolean, askedThisProcess: Boolean): Boolean =
+	sdk >= LOCAL_NETWORK_PERMISSION_SDK && !granted && !askedThisProcess
+
 /** The API level from which Android asks for `ACCESS_LOCAL_NETWORK`. */
 const val LOCAL_NETWORK_PERMISSION_SDK = 37
 
