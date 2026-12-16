@@ -12,6 +12,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /*
@@ -57,5 +58,12 @@ class ImageLoaderIdentityTest {
 	fun theWashLoaderSendsTheWorbusUserAgent() {
 		val ua = userAgentOf(getStaticImageLoader(RuntimeEnvironment.getApplication()))
 		assertTrue(ua != null && ua.startsWith("Worbus-Android/"), "wash requests carry the app's user agent, not $ua")
+	}
+
+	/** B-386: Coil's factory and Koin both end in this function; one process has one main loader (one memory cache, one disk cache). */
+	@Test
+	fun theMainLoaderIsBuiltOncePerProcess() {
+		val context = RuntimeEnvironment.getApplication()
+		assertSame(initializeSingletonImageLoader(context), initializeSingletonImageLoader(context))
 	}
 }
