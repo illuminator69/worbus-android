@@ -5912,7 +5912,8 @@ data class LbFillStatus(
 	 * what Allow MP3 is for, and telling them apart used to mean reading [reason].
 	 *
 	 * `no_source` | `format_rejected` | `transfer_failed` | `placement_failed` |
-	 * `mb_unavailable`, and empty on anything that has not failed. An lb-bot
+	 * `mb_unavailable` | `filed_elsewhere` (B-574: filed as another album; [reason] says
+	 * which, an app that does not know a kind falls back to the generic line), and empty on anything that has not failed. An lb-bot
 	 * predating the field sends nothing, which is the same empty.
 	 */
 	val failureKind: String = "",

@@ -2,6 +2,7 @@ package app.worbus.ui.components.common
 
 import androidx.compose.runtime.Composable
 import worbus.composeapp.generated.resources.Res
+import worbus.composeapp.generated.resources.lbbot_fail_filed_elsewhere
 import worbus.composeapp.generated.resources.lbbot_fail_format
 import worbus.composeapp.generated.resources.lbbot_fail_musicbrainz
 import worbus.composeapp.generated.resources.lbbot_fail_no_source
@@ -110,6 +111,8 @@ fun failureHeadline(kind: String): StringResource = when (kind) {
 	"transfer_failed" -> Res.string.lbbot_fail_transfer
 	"placement_failed" -> Res.string.lbbot_fail_placement
 	"mb_unavailable" -> Res.string.lbbot_fail_musicbrainz
+	// B-574 (C2): the folder was filed as another album; `reason` is lb-bot's sentence, shown below.
+	"filed_elsewhere" -> Res.string.lbbot_fail_filed_elsewhere
 	else -> Res.string.lbbot_fill_failed
 }
 
@@ -187,6 +190,8 @@ fun describeFill(
 		val headline = runningHeadline(entry.state, entry.done, entry.total)
 		when (entry.state) {
 			"downloading" -> {
+				// B-397: a switch note ("@peer's folder holds only other versions … — queued from @x instead").
+				if (entry.reason.isNotBlank()) sublines += FillText.Raw(entry.reason)
 				val parts = mutableListOf<String>()
 				if (entry.bytesTotal > 0L) parts += "${formatBytes(entry.bytesDone)} / ${formatBytes(entry.bytesTotal)}"
 				if (entry.speedBps > 0L) parts += "${(entry.speedBps / (1024.0 * 1024.0) * 10).toLong() / 10.0} MB/s"
@@ -197,6 +202,7 @@ fun describeFill(
 				percent = entry.percent
 			}
 			"queued" -> {
+				if (entry.reason.isNotBlank()) sublines += FillText.Raw(entry.reason) // B-397
 				if (entry.lastSource.isNotBlank()) sublines += FillText.Raw("@${entry.lastSource}")
 				progress = FillProgressKind.INDETERMINATE
 			}

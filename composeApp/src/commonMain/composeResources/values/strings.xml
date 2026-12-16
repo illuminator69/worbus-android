@@ -567,6 +567,7 @@
 	<string name="lbbot_fail_transfer">The download itself failed</string>
 	<string name="lbbot_fail_placement">Downloaded, but couldn't be filed into the library</string>
 	<string name="lbbot_fail_musicbrainz">Downloaded — MusicBrainz wouldn't answer, so it couldn't be tagged</string>
+	<string name="lbbot_fail_filed_elsewhere">Filed as a different album</string>
 	<string name="lbbot_fill_attempts">Tried %1$d times</string>
 	<string name="lbbot_fill_no_retry">Asking again would hit the same problem — this one needs fixing in lb-bot.</string>
 	<string name="lbbot_fill_needs_match">Downloaded, but needs sorting out in lb-bot</string>
