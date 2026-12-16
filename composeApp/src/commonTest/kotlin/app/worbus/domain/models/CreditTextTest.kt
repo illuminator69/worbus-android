@@ -37,6 +37,13 @@ class CreditTextTest {
 	}
 
 	@Test
+	fun aCreditWithNoSeparatorIsReturnedAsWritten() {
+		for (credit in listOf("Radiohead", "AC/DC", "Jay-Z", "\u5742\u672C\u9F8D\u4E00", "With")) {
+			assertEquals(credit, song(credit).creditText, credit)
+		}
+	}
+
+	@Test
 	fun theFallbacksAreKept() {
 		assertEquals("[unknown artist]", song(null).creditText)
 		assertEquals("[unknown artist]", song("  ").creditText)

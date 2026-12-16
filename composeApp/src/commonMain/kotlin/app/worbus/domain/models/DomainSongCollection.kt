@@ -44,6 +44,9 @@ val DomainSong.creditText: String
  * credit that is cut and rejoined reads "A, B".
  */
 internal fun creditWithoutRepeats(credit: String): String {
+	// B-141 review M-3: this runs on every read of a row, the mini player and the queue. A credit with no space
+	// and none of `& + , ; •` has nothing to cut, so it skips the split.
+	if (credit.none { it.isWhitespace() || it == '\uFEFF' || it in "&+,;\u2022" }) return credit
 	val parts = creditParts(credit).map { it.trim() }.filter { it.isNotEmpty() }
 	val seen = HashSet<String>()
 	// A part with no letter or digit has no key to repeat (all punctuation, emoji): it is kept.
