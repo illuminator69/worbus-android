@@ -208,3 +208,10 @@ internal data class LbWishlistAddRequest(
 
 internal fun wishlistAddRequest(rgid: String, artist: String, title: String, kind: String = WISHLIST_KIND_ALBUM): LbWishlistAddRequest =
 	LbWishlistAddRequest(rgid, artist, title, kind)
+
+/**
+ * Whether a swipe-dismiss callback may send a remove (B-602). The callback can arrive again while the row is
+ * still dismissed (the answer kept the row and the box is sliding back): one remove per gesture, and none while
+ * the row's own request is out.
+ */
+fun swipeMayFireRemove(busy: Boolean, firedThisGesture: Boolean): Boolean = !busy && !firedThisGesture

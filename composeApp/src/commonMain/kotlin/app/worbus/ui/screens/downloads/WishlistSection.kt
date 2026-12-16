@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -130,6 +131,7 @@ import app.worbus.ui.components.common.SegmentedListItem
 import app.worbus.ui.components.common.WishlistFollowLine
 import app.worbus.ui.components.common.SegmentedListItemDefaults.segmentedShapes
 import app.worbus.ui.components.common.SongRowDefaults
+import app.worbus.domain.manager.swipeMayFireRemove
 import app.worbus.ui.components.common.SwipeToDismissBox
 import app.worbus.ui.components.dialogs.FormDialog
 import app.worbus.ui.components.sheets.ModalBottomSheet
@@ -461,6 +463,11 @@ private fun WishlistRow(
 	val preferenceManager = koinInject<PreferenceManager>()
 	val dismissState = rememberSwipeToDismissBoxState()
 	val coroutines = rememberCoroutineScope()
+	// B-602: one remove per gesture. The flag clears once the box has settled back.
+	var firedThisGesture by remember { mutableStateOf(false) }
+	LaunchedEffect(dismissState.currentValue) {
+		if (dismissState.currentValue == SwipeToDismissBoxValue.Settled) firedThisGesture = false
+	}
 	// Review finding 6: a rotation recreates the activity; the sheet and the Decline dialog (its note too) stay.
 	var sheetOpen by rememberSaveable { mutableStateOf(false) }
 	var declining by rememberSaveable { mutableStateOf(false) }
@@ -483,7 +490,10 @@ private fun WishlistRow(
 		// The swipe takes the row off only where it may be taken off (lb-bot answers anyone else `not_yours`).
 		gesturesEnabled = takeOff != null && !busy,
 		onDismiss = {
-			takeOff?.let { scope.onRemove(item, it == WishlistRowAction.WITHDRAW) }
+			if (swipeMayFireRemove(busy, firedThisGesture)) {
+				firedThisGesture = true
+				takeOff?.let { scope.onRemove(item, it == WishlistRowAction.WITHDRAW) }
+			}
 			// The row goes when lb-bot's answer drops it from the list. A remove that did not
 			// take leaves the list as it was, and the row slides back rather than vanishing
 			// until the next refresh brings it back.

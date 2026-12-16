@@ -318,4 +318,11 @@ class WishlistAsksTest {
 		assertNull(removeAskFor(row, admin, withdraw = true, title = "x"))
 		assertNull(removeAskFor(null, admin, withdraw = false, title = "x"))
 	}
+
+	@Test
+	fun aSwipeFiresOneRemovePerGestureAndNeverWhileTheRowIsBusy() {
+		assertTrue(swipeMayFireRemove(busy = false, firedThisGesture = false))
+		assertFalse(swipeMayFireRemove(busy = true, firedThisGesture = false))
+		assertFalse(swipeMayFireRemove(busy = false, firedThisGesture = true))
+	}
 }
