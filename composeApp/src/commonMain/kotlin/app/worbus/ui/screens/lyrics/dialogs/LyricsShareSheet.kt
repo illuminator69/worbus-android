@@ -78,6 +78,7 @@ import app.worbus.di.LocalSnackBarState
 import app.worbus.domain.manager.SessionManager
 import app.worbus.domain.manager.ShareManager
 import app.worbus.domain.models.DomainSong
+import app.worbus.domain.models.creditText
 import app.worbus.icons.Icons
 import app.worbus.icons.brand.Worbus
 import app.worbus.icons.outlined.Check
@@ -207,7 +208,7 @@ fun LyricsShareSheet(
 							)
 
 							Text(
-								text = song.artistName ?: "[unknown artist]",
+								text = song.creditText,
 								style = MaterialTheme.typography.bodyMedium
 							)
 						}

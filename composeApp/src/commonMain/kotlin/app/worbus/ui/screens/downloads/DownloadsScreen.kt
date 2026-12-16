@@ -76,6 +76,7 @@ import app.worbus.di.LocalPlatformContext
 import app.worbus.di.isLandscape
 import app.worbus.domain.manager.PreferenceManager
 import app.worbus.domain.models.settings.BottomBarVisibilityMode
+import app.worbus.domain.models.creditText
 import app.worbus.icons.Icons
 import app.worbus.icons.outlined.Close
 import app.worbus.icons.outlined.Delete
@@ -423,7 +424,7 @@ private fun DownloadRow(
 		},
 		supportingContent = {
 			Column {
-				val subtitle = supporting ?: item.song?.artistName
+				val subtitle = supporting ?: item.song?.creditText
 				if (subtitle != null) {
 					Text(
 						text = subtitle,

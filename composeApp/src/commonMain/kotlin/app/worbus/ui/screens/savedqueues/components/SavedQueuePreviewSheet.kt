@@ -43,6 +43,7 @@ import worbus.composeapp.generated.resources.queue_resumes_here
 import org.jetbrains.compose.resources.stringResource
 import app.worbus.data.database.entities.SavedQueueEntity
 import app.worbus.domain.models.DomainSong
+import app.worbus.domain.models.creditText
 import app.worbus.domain.repositories.SavedQueueRepository
 import app.worbus.ui.components.common.CoverArt
 import app.worbus.ui.components.sheets.ModalBottomSheet
@@ -190,7 +191,7 @@ private fun PreviewTrackRow(song: DomainSong, shapes: ListItemShapes, isResumePo
 				// "Resumes here" first: last, it was the part a one-line row cut off.
 				listOfNotNull(
 					stringResource(Res.string.queue_resumes_here).takeIf { isResumePoint },
-					song.artistName?.takeIf { it.isNotBlank() },
+					song.creditText.takeIf { song.artistName?.isNotBlank() == true || song.artists.isNotEmpty() },
 					song.albumTitle?.takeIf { it.isNotBlank() }
 				).joinToString(" · "),
 				maxLines = 1,

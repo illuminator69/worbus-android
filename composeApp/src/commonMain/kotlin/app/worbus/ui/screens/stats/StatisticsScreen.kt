@@ -57,6 +57,7 @@ import app.worbus.domain.manager.ListeningTab
 import app.worbus.domain.manager.PreferenceManager
 import app.worbus.domain.manager.listeningOnStats
 import app.worbus.domain.models.DomainSongListType
+import app.worbus.domain.models.creditText
 import app.worbus.domain.models.settings.BottomBarVisibilityMode
 import app.worbus.icons.Icons
 import app.worbus.icons.filled.Headphones
@@ -293,7 +294,7 @@ fun StatisticsScreen(
 						ArtCarouselItem(
 							coverArtId = song.song.coverArtId,
 							title = song.song.title,
-							subtitle = song.song.artistName,
+							subtitle = song.song.creditText,
 							playCount = song.playCount,
 							duration = song.listeningTime,
 							contentDescription = null,

@@ -54,6 +54,7 @@ import app.worbus.domain.models.DomainAlbum
 import app.worbus.domain.models.DomainArtist
 import app.worbus.domain.models.DomainPlaylist
 import app.worbus.domain.models.DomainSong
+import app.worbus.domain.models.creditText
 import app.worbus.icons.Icons
 import app.worbus.icons.outlined.Error
 import app.worbus.icons.outlined.Lock
@@ -193,7 +194,7 @@ fun SearchSongRow(
 		},
 		supportingContent = {
 			Text(
-				supporting(stringResource(Res.string.search_kind_song), song.artistName),
+				supporting(stringResource(Res.string.search_kind_song), song.creditText),
 				maxLines = 1,
 				overflow = TextOverflow.Ellipsis
 			)
