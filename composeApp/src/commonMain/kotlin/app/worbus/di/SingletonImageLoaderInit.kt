@@ -22,7 +22,18 @@ private fun getDiskCache(): DiskCache = sharedDiskCache
 /** The static loader's memory cache: the washes' 256 px decodes only, so a small share. */
 internal const val STATIC_MEMORY_CACHE_PERCENT = 0.05
 
-private var sharedMainImageLoader: ImageLoader? = null
+/** A value built at most once, whichever threads ask first (B-386: Coil's factory and Koin both ask at start). */
+internal class SharedOnce<T : Any> {
+	@Volatile
+	private var value: T? = null
+	private val lock = Any()
+
+	fun get(build: () -> T): T = value ?: synchronized(lock) {
+		value ?: build().also { value = it }
+	}
+}
+
+private val sharedMainImageLoader = SharedOnce<ImageLoader>()
 
 /**
  * The app's main loader: ONE for the process (B-386). Coil's singleton factory (`Application`) and Koin's
@@ -31,7 +42,7 @@ private var sharedMainImageLoader: ImageLoader? = null
  * cache, the shared disk cache.
  */
 fun initializeSingletonImageLoader(context: CoilPlatformContext): ImageLoader =
-	sharedMainImageLoader ?: buildMainImageLoader(context).also { sharedMainImageLoader = it }
+	sharedMainImageLoader.get { buildMainImageLoader(context) }
 
 private fun buildMainImageLoader(context: CoilPlatformContext): ImageLoader {
 	// Built here, not left to Coil, so the interceptor can read it without suspending (row 9).
