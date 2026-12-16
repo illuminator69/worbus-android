@@ -33,6 +33,16 @@ class FillKindsTest {
 	}
 
 	@Test
+	fun anOldFailuresReasonIsNotShownUnderARequeuedRow() {
+		for (state in listOf("queued", "downloading")) {
+			val old = view(entry(state, "", false, kind = "no_source", reason = "x"))
+			assertTrue(FillText.Raw("x") !in old.sublines, "$state: ${old.sublines}")
+			val note = view(entry(state, "", false, reason = "Trying another source"))
+			assertTrue(FillText.Raw("Trying another source") in note.sublines, "$state: ${note.sublines}")
+		}
+	}
+
+	@Test
 	fun aKindThisBuildDoesNotKnowKeepsTheGenericFailureLine() {
 		val v = view(entry("failed", "failed", true, kind = "from_the_future", reason = "Because."))
 		assertEquals(FillText.Res(Res.string.lbbot_fill_failed), v.headline)

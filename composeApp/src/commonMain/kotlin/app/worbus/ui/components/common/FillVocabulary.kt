@@ -191,7 +191,8 @@ fun describeFill(
 		when (entry.state) {
 			"downloading" -> {
 				// B-397: a switch note ("@peer's folder holds only other versions … — queued from @x instead").
-				if (entry.reason.isNotBlank()) sublines += FillText.Raw(entry.reason)
+				// A re-queued row still holds its last failure's reason: that is not a note (desktop: `!row.failureKind`).
+				if (entry.reason.isNotBlank() && entry.failureKind.isBlank()) sublines += FillText.Raw(entry.reason)
 				val parts = mutableListOf<String>()
 				if (entry.bytesTotal > 0L) parts += "${formatBytes(entry.bytesDone)} / ${formatBytes(entry.bytesTotal)}"
 				if (entry.speedBps > 0L) parts += "${(entry.speedBps / (1024.0 * 1024.0) * 10).toLong() / 10.0} MB/s"
@@ -202,7 +203,7 @@ fun describeFill(
 				percent = entry.percent
 			}
 			"queued" -> {
-				if (entry.reason.isNotBlank()) sublines += FillText.Raw(entry.reason) // B-397
+				if (entry.reason.isNotBlank() && entry.failureKind.isBlank()) sublines += FillText.Raw(entry.reason) // B-397
 				if (entry.lastSource.isNotBlank()) sublines += FillText.Raw("@${entry.lastSource}")
 				progress = FillProgressKind.INDETERMINATE
 			}
