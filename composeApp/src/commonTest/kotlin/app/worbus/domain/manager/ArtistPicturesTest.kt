@@ -1,5 +1,6 @@
 package app.worbus.domain.manager
 
+import app.worbus.util.CoverPlaceholder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -16,6 +17,23 @@ class ArtistPicturesTest {
 		assertEquals(PictureHint.None, pictureHintOf("   "))
 		assertEquals(PictureHint.Real, pictureHintOf("https://nd/rest/getCoverArt?id=ar-1"))
 		assertEquals(PictureHint.Unknown, pictureHintOf(null))
+	}
+
+	@Test
+	fun aRealUrlWhoseCoverIsTheServersPlaceholderIsNoPicture() {
+		// The server hands every artist a url; the artists without art share one image hash (review 1).
+		CoverPlaceholder.learn("abc123", topCount = 26, runnerUpCount = 3)
+		try {
+			val url = "https://nd/rest/getCoverArt?id=ar-1"
+			assertEquals(PictureHint.None, pictureHintOf(url, "ar-1_abc123"))
+			assertEquals(PictureHint.Real, pictureHintOf(url, "ar-2_other"))
+			assertEquals(PictureHint.Real, pictureHintOf(url, null))
+			assertEquals(PictureHint.None, pictureHintOf("", "ar-2_other"))
+			assertEquals(PictureHint.None, pictureHintOf(null, "ar-1_abc123"))
+			assertEquals(PictureHint.Unknown, pictureHintOf(null, "ar-2_other"))
+		} finally {
+			CoverPlaceholder.learn(null, 0, 0)
+		}
 	}
 
 	@Test
@@ -112,6 +130,17 @@ class ArtistPicturesTest {
 		q.want("A", 0L)
 		q.unwant("A")
 		assertNull(q.takeBatch(0L))
+	}
+	@Test
+	fun theShownPicturesAreCappedAndTheOldestGoFirst() {
+		var shown = emptyMap<String, String>()
+		for (n in 1..10) shown = mergePictures(shown, mapOf("a$n" to "u$n"), max = 4)
+		assertEquals(listOf("a7", "a8", "a9", "a10"), shown.keys.toList())
+		// asking again for a name makes it the newest
+		shown = mergePictures(shown, mapOf("a7" to "new"), max = 4)
+		assertEquals(listOf("a8", "a9", "a10", "a7"), shown.keys.toList())
+		assertEquals("new", shown["a7"])
+		assertEquals(5000, PictureQueue.CACHE_MAX)
 	}
 }
 

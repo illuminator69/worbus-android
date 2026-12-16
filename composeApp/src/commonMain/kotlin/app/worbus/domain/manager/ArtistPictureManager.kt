@@ -21,8 +21,21 @@ import kotlin.time.Clock
  * from then on and nothing is asked in a loop). The rules are [PictureQueue]'s; this class only drives it.
  * Nothing is asked while no Worbus Server is set up, or when the hub does not serve the route.
  */
-class ArtistPictureManager(private val lbBotManager: LbBotManager) {
-	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+class ArtistPictureManager internal constructor(
+	private val isServed: () -> Boolean,
+	private val fetch: suspend (List<String>) -> PictureAnswer,
+	private val scope: CoroutineScope,
+	private val clockMs: () -> Long,
+	private val settleMs: Long
+) {
+	constructor(lbBotManager: LbBotManager) : this(
+		isServed = { lbBotManager.isConfigured && lbBotManager.advertisesRoute(ROUTE) },
+		fetch = { names -> lbBotManager.artistPictures(names) },
+		scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+		clockMs = { Clock.System.now().toEpochMilliseconds() },
+		settleMs = SETTLE_MS
+	)
+
 	private val lock = Mutex()
 	private val queue = PictureQueue()
 	private var pumpScheduled = false
@@ -32,17 +45,18 @@ class ArtistPictureManager(private val lbBotManager: LbBotManager) {
 	/** The urls found so far, by artist name; `""` is "looked, none". */
 	val pictures: StateFlow<Map<String, String>> = _pictures.asStateFlow()
 
-	private fun nowMs() = Clock.System.now().toEpochMilliseconds()
+	private fun nowMs() = clockMs()
 
 	/** Only while lb-bot is there and the hub serves the route: an older hub is never asked. */
 	val served: Boolean
-		get() = lbBotManager.isConfigured && lbBotManager.advertisesRoute(ROUTE)
+		get() = isServed()
 
 	fun want(name: String) {
 		if (!served) return
 		scope.launch {
 			lock.withLock { queue.want(name, nowMs()) }
-			pump()
+			// A screenful of rows composes within a few frames: wait a moment so they go as one batch.
+			schedulePump(settleMs)
 		}
 	}
 
@@ -62,7 +76,7 @@ class ArtistPictureManager(private val lbBotManager: LbBotManager) {
 			}
 			scope.launch {
 				val answer = try {
-					lbBotManager.artistPictures(batch)
+					fetch(batch)
 				} catch (e: kotlinx.coroutines.CancellationException) {
 					throw e
 				} catch (e: Exception) {
@@ -74,23 +88,26 @@ class ArtistPictureManager(private val lbBotManager: LbBotManager) {
 					queue.answered(batch, answer, now)
 					batch.mapNotNull { n -> queue.cached(n, now)?.let { n to it } }.toMap()
 				}
-				if (found.isNotEmpty()) _pictures.update { it + found }
+				if (found.isNotEmpty()) _pictures.update { mergePictures(it, found) }
 				pump()
 			}
 		}
 	}
 
-	private fun scheduleRetry(waitMs: Long) {
-		if (pumpScheduled) return
-		pumpScheduled = true
+	/** One delayed pump at a time: a settle and a retry wait both end in the same [pump]. */
+	private fun schedulePump(waitMs: Long) {
 		scope.launch {
+			if (!lock.withLock { if (pumpScheduled) false else { pumpScheduled = true; true } }) return@launch
 			delay(waitMs)
-			pumpScheduled = false
+			lock.withLock { pumpScheduled = false }
 			pump()
 		}
 	}
 
-	private companion object {
+	private fun scheduleRetry(waitMs: Long) = schedulePump(waitMs)
+
+	internal companion object {
+		const val SETTLE_MS = 150L
 		const val ROUTE = "GET /lb/artist/pictures"
 	}
 }
