@@ -559,28 +559,6 @@ class RadioManager(
 		}
 	}
 
-	/**
-	 * Your mix: the seedless station, from the hub user's most played songs, on the current
-	 * character. Without the engine, the Sonic Fingerprint list as before. Returns whether
-	 * something plays.
-	 */
-	suspend fun playYourMix(name: String): Boolean = try {
-		radioStarted()
-		when (playStation(StationSeed.YourMix, emptyList(), _character.value, name)) {
-			StationPlay.Played -> true
-			StationPlay.Empty -> false
-			StationPlay.Unavailable -> {
-				val songs = resolveIds(audioMuseManager.fetchSonicFingerprintIds(RADIO_FALLBACK_COUNT))
-				// The Sonic Fingerprint: AudioMuse's list.
-				if (songs.isNotEmpty()) playMix(songs, SavedQueueSource.RADIO, GeneratedQueue(name, audioMuse = true))
-				songs.isNotEmpty()
-			}
-		}
-	} catch (e: Exception) {
-		Logger.e("RadioManager", "failed to start Your mix", e)
-		false
-	}
-
 	private enum class StationPlay { Played, Empty, Unavailable }
 
 	/** A started station's first songs, not yet loaded: what [playStation] plays, and a mix's page shows. */
@@ -709,46 +687,6 @@ class RadioManager(
 	}
 
 	// ---- "Mixed for You": regenerating a stored recipe ------------------------------------ //
-
-	/**
-	 * Regenerate [mix] and play it.
-	 *
-	 * With the engine, `station`, `similar`, `fingerprint`, `adaptive` and `artist` play as
-	 * stations ([stationRecipe]): `similar` a track radio on Balanced, `fingerprint` and
-	 * `adaptive` Your mix (`adaptive` keeping its character), `artist` the artist page's radio
-	 * on the recipe's character. Otherwise the recipe runs through [generate], the engines it
-	 * always had (an `artist` recipe: the artist radio's similar songs). Returns false when
-	 * nothing could be built.
-	 */
-	suspend fun regenerate(mix: Mix): Boolean {
-		radioStarted()
-		if (stationBacked(mix)) {
-			val recipe = stationRecipe(mix)
-			if (recipe != null) {
-				val name = mix.name.ifBlank { defaultMixName(SavedQueueSource.RADIO).orEmpty() }
-				when (playStation(recipe.seed, recipe.seedSongs, recipe.character, name, mix.count.coerceIn(5, 50), mix.variety, mix.moodFilter)) {
-					StationPlay.Played -> {
-						hubManager.actTouchMix(mix.id)
-						return true
-					}
-					StationPlay.Empty -> return false
-					StationPlay.Unavailable -> {}
-				}
-			}
-		}
-		// Audit L4a-01: a filtered radio has no unfiltered fallback.
-		if (!stationFallbackAllowed(mix.moodFilter)) return false
-		val queue = generate(mix)
-		if (queue.isEmpty()) return false
-
-		// Saved to history as a RADIO-kind queue under the mix's own name, so the
-		// Continue Listening card says which mix it was, and the queue's line says the same
-		// name. The recipe stays the durable thing; this snapshot is just where playback
-		// resumes from.
-		playMix(queue, SavedQueueSource.RADIO, GeneratedQueue.ofMix(mix))
-		hubManager.actTouchMix(mix.id)
-		return true
-	}
 
 	/**
 	 * Whether [mix] plays as a station right now. Such a mix is built as it plays, so the mix
