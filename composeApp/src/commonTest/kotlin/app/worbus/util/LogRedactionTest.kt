@@ -7,6 +7,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * Worbus P4 N3: the redaction rule every "send logs" path applies. The vectors are the controller's
@@ -16,7 +18,7 @@ import kotlin.test.assertTrue
 class LogRedactionTest {
 	private data class Vector(val name: String, val input: String, val output: String)
 
-	// redaction-vectors.json (contract v2, ruling R14), verbatim (27 cases).
+	// redaction-vectors-v3.json (contract C1): the 27 cases of v2, then the 21 of v3, verbatim (48 cases).
 	private val vectors = listOf(
 		Vector("subsonic_params", """GET https://nd.example.org/rest/stream?u=bob&t=abc123&s=def456&v=1.16.1&c=navic&id=tr-1""", """GET https://nd.example.org/rest/stream?u=[removed]&t=[removed]&s=[removed]&v=1.16.1&c=navic&id=tr-1"""),
 		Vector("subsonic_p_enc", """cover https://nd.example.org/rest/getCoverArt?id=al-9&p=enc:7365637265743132&u=alice&size=300""", """cover https://nd.example.org/rest/getCoverArt?id=al-9&p=[removed]&u=[removed]&size=300"""),
@@ -45,6 +47,28 @@ class LogRedactionTest {
 		Vector("plain_words", """Pressed the key 5 times; token refresh scheduled""", """Pressed the key 5 times; token refresh scheduled"""),
 		Vector("plain_json", """{"t":"progress","positionMs":1200,"index":3}""", """{"t":"progress","positionMs":1200,"index":3}"""),
 		Vector("plain_url", """https://hub.example.org:4790/hub/info?format=json""", """https://hub.example.org:4790/hub/info?format=json"""),
+		// the 21 cases v3 adds (contract C1, redaction-vectors-v3.json, bug-fix round 2026-12-16), verbatim.
+		Vector("sq_field_eq", "login password='hunter2' ok", "login password='[removed]' ok"),
+		Vector("sq_repr_dict", "settings {'user': 'bob', 'password': 'hunter two', 'port': 4533}", "settings {'user': 'bob', 'password': '[removed]', 'port': 4533}"),
+		Vector("sq_repr_dq_value", "cfg {'api_key': \"it's-a-key\", 'x': 1}", "cfg {'api_key': \"[removed]\", 'x': 1}"),
+		Vector("sq_escaped_quote", "token='a\\'b c' next=1", "token='[removed]' next=1"),
+		Vector("dq_name_sq_value", "{\"token\": 'abc def'}", "{\"token\": '[removed]'}"),
+		Vector("sq_empty_value", "password='' user=bob", "password='[removed]' user=bob"),
+		Vector("sq_open_value_untouched", "note: the key 'abc is not closed", "note: the key 'abc is not closed"),
+		Vector("sq_none_untouched", "{'password': None, 'user': 'bob'}", "{'password': None, 'user': 'bob'}"),
+		Vector("sq_prose_untouched", "the key 'abc' is fine, don't worry", "the key 'abc' is fine, don't worry"),
+		Vector("sq_argv_list", "run ['--password=hunter2', '--user=bob']", "run ['--password=[removed]', '--user=bob']"),
+		Vector("sq_command_repr", "Command '['mount','-o','password=s3cret']' failed", "Command '['mount','-o','password=[removed]']' failed"),
+		Vector("unquoted_value_ends_at_space", "password: hunter two", "password: [removed] two"),
+		Vector("unquoted_nbsp_is_not_a_space", "password: hunter2\u00a0two next", "password: [removed] next"),
+		Vector("name_is_ascii_only", "pas\u017fword='abc' stays", "pas\u017fword='abc' stays"),
+		Vector("userinfo_space", "GET https://bob:pa ss@host.example/rest/ping", "GET https://[removed]@host.example/rest/ping"),
+		Vector("userinfo_digits_password", "GET https://bob:12345@host.example/rest/ping", "GET https://[removed]@host.example/rest/ping"),
+		Vector("userinfo_port_then_email_untouched", "connect http://nd.example.org:4533 for bob@example.org", "connect http://nd.example.org:4533 for bob@example.org"),
+		Vector("userinfo_port_dot_then_email_untouched", "Retrying http://nd:4533. Contact bob@example.org", "Retrying http://nd:4533. Contact bob@example.org"),
+		Vector("userinfo_port_comma_then_email_untouched", "listening on http://0.0.0.0:8899, owner admin@example.org", "listening on http://0.0.0.0:8899, owner admin@example.org"),
+		Vector("userinfo_ipv6_then_email_untouched", "listening on http://[::1]:8899 owner admin@example.org", "listening on http://[::1]:8899 owner admin@example.org"),
+		Vector("userinfo_scheme_after_non_ascii", "nota:\u00e9https://bob:pw@h.example/x", "nota:\u00e9https://[removed]@h.example/x"),
 	)
 
 	private fun check(vararg names: String) {
@@ -94,9 +118,37 @@ class LogRedactionTest {
 
 	@Test
 	fun every_shared_vector_matches() {
-		assertEquals(27, vectors.size)
+		assertEquals(48, vectors.size)
 		val wrong = vectors.filter { redact(it.input) != it.output }.map { it.name }
 		assertEquals(emptyList(), wrong)
+	}
+
+	@Test
+	fun redaction_is_idempotent_on_every_vector() {
+		for (v in vectors) assertEquals(v.output, redact(v.output), v.name)
+	}
+
+	/** B-438 (C1): the rule is linear in the line's length. Three lines of 200,000 characters, each under a second. */
+	@Test
+	fun long_lines_are_redacted_in_linear_time() {
+		val lines = mapOf(
+			"key repeated" to "key".repeat(66_667).substring(0, 200_000),
+			"dots before ://u:p" to "a.".repeat(100_000) + "://u:p",
+			"password=' never closed" to "password='" + "x".repeat(199_990)
+		)
+		for ((name, line) in lines) {
+			val start = TimeSource.Monotonic.markNow()
+			redact(line)
+			val took = start.elapsedNow()
+			assertTrue(took < 1.seconds, "$name took $took")
+		}
+	}
+
+	/** A value made of 100,000 escapes: the engine may close it or give up, but it answers and the value does not stay. */
+	@Test
+	fun escape_heavy_line_does_not_throw() {
+		val out = redact("password='" + "\\a".repeat(100_000) + "' next")
+		assertFalse("\\a\\a" in out, "the value was left in the line")
 	}
 
 	@Test

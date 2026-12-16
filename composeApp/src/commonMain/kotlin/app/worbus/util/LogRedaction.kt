@@ -5,70 +5,141 @@ package app.worbus.util
  * screen's Share logs file and its copy, and the crash screen's report. Applied per line; each
  * secret's value becomes [LOG_REDACTION_MARK], its name stays so the line still says what it was.
  *
- * The rule and its vectors are shared with Worbus for desktop (the controller's `RULE.md` and
- * `redaction-vectors.json`, ruling R2, v2 by ruling R14; `LogRedactionTest` holds them verbatim).
+ * Rule v3 (bug-fix round 2026-12-16, contract C1, B-438). The rule and its vectors are shared with
+ * the launcher, lb-bot and Worbus for desktop (`redaction-vectors-v3.json`; `LogRedactionTest` holds
+ * them verbatim, and a Python reference `redact_v3_reference.py` is the rule written once).
+ * Character classes are ASCII in every copy: whitespace is exactly space, tab, CR, LF, FF, VT; a word
+ * character is `[A-Za-z0-9_]`; names match ASCII case-insensitively (the inline `(?i)` flag, because
+ * Kotlin's [RegexOption.IGNORE_CASE] also turns on Unicode case folding, which would read `ſ` as `s`);
+ * "any character" never crosses CR or LF. No `\s`, `\w` or `\b` below.
  * In order:
  *  a'. the same field inside escaped JSON (a JSON document carried as a string, its quotes written
  *     `\"`): `\"name\": \"value\"`, the value ending at the next `\"`;
- *  a. a quoted JSON field whose name contains password, secret, token, apikey, key or
- *     authorization (any case): its string value (which may hold `\"`);
+ *  a. a quoted field whose name contains password, secret, token, apikey, key or authorization (any
+ *     ASCII case): the name and the string value are each in double or single quotes
+ *     (`{'password': 'two words'}`); the value may hold escaped quotes;
  *  b. the same names unquoted, `name=value` or `name: value`, not preceded by a name character or
- *     `"`: a quoted value, or an optional `Bearer `/`Basic ` plus one run up to space, `&`, `,`, `;`
- *     or a quote;
+ *     `"`: a double- or single-quoted value, or an optional `Bearer `/`Basic ` plus one run up to
+ *     whitespace, `&`, `,`, `;` or a quote. A redacted value keeps the quotes it had;
  *  c. a bare `bearer <credential>`, any case;
  *  d. the Subsonic login query parameters `u`, `t`, `s` and `p` (lower case) after `?` or `&`;
- *  e. the userinfo of a URL, `scheme://user:pass@`.
+ *  e. the userinfo of a URL, `scheme://user:pass@`; the password has no whitespace, or (second form)
+ *     holds spaces or tabs: 1 to 64 characters, none of `/`, `@`, `"`, CR, LF, with an IPv6 host or a
+ *     password that starts like a port followed by words (`http://host:4533 for bob@example.org`)
+ *     left alone.
  *
- * Known limit: a credential split across two lines (`Authorization:` at the end of one, the token
- * on the next) is not caught by a per-line rule.
+ * Linear in the line's length: a name is a possessive run, rule e finds the tail after `://` and
+ * walks back over the scheme once, a quoted value is read in possessive chunks. Known limits, pinned
+ * by vectors: a bare value ends at whitespace; an unclosed single quote is left alone; `None` is not
+ * a value; a credential split across two lines is not caught by a per-line rule.
+ *
+ * A line that runs the regex engine out of stack (an escape-heavy value, many thousands of `\x`
+ * pairs) is not passed on: it comes back as [LOG_LINE_UNREADABLE].
  */
-fun redact(line: String): String {
+fun redact(line: String): String = try {
+	redactRules(line)
+} catch (_: StackOverflowError) {
+	LOG_LINE_UNREADABLE
+}
+
+private fun redactRules(line: String): String {
 	var s = ESCAPED_QUOTED_FIELD.replace(line) { m ->
 		"\\\"${m.groupValues[1]}\\\"${m.groupValues[2]}\\\"$LOG_REDACTION_MARK\\\""
 	}
 	s = QUOTED_FIELD.replace(s) { m ->
-		"\"${m.groupValues[1]}\"${m.groupValues[2]}\"$LOG_REDACTION_MARK\""
+		val q = m.groupValues[1]
+		val valueQuote = m.groupValues[4].ifEmpty { m.groupValues[5] }
+		"$q${m.groupValues[2]}$q${m.groupValues[3]}$valueQuote$LOG_REDACTION_MARK$valueQuote"
 	}
 	s = UNQUOTED_FIELD.replace(s) { m ->
-		val name = m.groupValues[1]
-		val sep = m.groupValues[2]
-		val quoted = m.value.substring(name.length + sep.length).startsWith("\"")
-		name + sep + if (quoted) "\"$LOG_REDACTION_MARK\"" else LOG_REDACTION_MARK
+		val valueQuote = m.groupValues[3].ifEmpty { m.groupValues[4] }
+		m.groupValues[1] + m.groupValues[2] + valueQuote + LOG_REDACTION_MARK + valueQuote
 	}
 	s = BARE_BEARER.replace(s) { m -> m.groupValues[1] + " " + LOG_REDACTION_MARK }
 	s = SUBSONIC_PARAM.replace(s) { m -> m.groupValues[1] + m.groupValues[2] + "=" + LOG_REDACTION_MARK }
-	s = URL_USERINFO.replace(s) { m -> m.groupValues[1] + LOG_REDACTION_MARK + "@" }
-	return s
+	return redactUserinfo(s)
 }
 
 /** The mark a removed value is replaced with, in every app of the stack. */
 const val LOG_REDACTION_MARK = "[removed]"
 
+/** What a line becomes when the rule could not be applied to it safely (see [redact]). */
+const val LOG_LINE_UNREADABLE = "[line removed: too long to redact]"
+
+private const val WS = "[ \\t\\r\\n\\f\\u000B]"
+private const val NAME_CHAR = "[A-Za-z0-9_.\\-]"
 private const val SENSITIVE = "(?:password|secret|token|apikey|key|authorization)"
-private const val FIELD_NAME = "[A-Za-z0-9_.\\-]*$SENSITIVE[A-Za-z0-9_.\\-]*"
+
+/** A name that holds a sensitive word: the word is looked for once, then the run is taken possessively. */
+private const val FIELD_NAME = "(?=$NAME_CHAR*?$SENSITIVE)$NAME_CHAR++"
+
+/** A double-quoted string body and its closing quote, read in possessive chunks; `\x` is one escape. */
+private const val DQ_BODY = "(?:[^\"\\\\\\r\\n]++|\\\\[^\\r\\n])*+\""
+private const val SQ_BODY = "(?:[^'\\\\\\r\\n]++|\\\\[^\\r\\n])*+'"
 
 /** Rule a': `\"name\"<ws>:<ws>\"value\"`, the value running to the next `\"`. */
 private val ESCAPED_QUOTED_FIELD = Regex(
-	"""\\"($FIELD_NAME)\\"(\s*:\s*)\\"(?:(?!\\").)*\\"""",
-	RegexOption.IGNORE_CASE
+	"(?i)\\\\\"($FIELD_NAME)\\\\\"($WS*:$WS*)\\\\\"(?:[^\\\\\\r\\n]++|\\\\(?!\"))*+\\\\\""
 )
 
+/** Rule a: groups 1 quote of the name, 2 name, 3 separator, 4 or 5 the value's quote. */
 private val QUOTED_FIELD = Regex(
-	"\"($FIELD_NAME)\"(\\s*:\\s*)\"(?:[^\"\\\\]|\\\\.)*\"",
-	RegexOption.IGNORE_CASE
+	"(?i)([\"'])($FIELD_NAME)\\1($WS*:$WS*)(?:(\")$DQ_BODY|(')$SQ_BODY)"
 )
 
+/** Rule b: groups 1 name, 2 separator, 3 or 4 the value's quote when it has one. */
 private val UNQUOTED_FIELD = Regex(
-	"(?<![A-Za-z0-9_.\\-\"])($FIELD_NAME)(\\s*[:=]\\s*)" +
-		"(?:\"(?:[^\"\\\\]|\\\\.)*\"|(?:(?:bearer|basic)\\s+)?[^\\s&,;\"']+)",
-	RegexOption.IGNORE_CASE
+	"(?i)(?<![A-Za-z0-9_.\\-\"])($FIELD_NAME)($WS*[:=]$WS*)" +
+		"(?:(\")$DQ_BODY|(')$SQ_BODY|(?:(?:bearer|basic)$WS+)?[^ \\t\\r\\n\\f\\u000B&,;\"']+)"
 )
 
-private val BARE_BEARER = Regex("\\b(bearer)\\s+[A-Za-z0-9._~+/=\\-]+", RegexOption.IGNORE_CASE)
+private val BARE_BEARER = Regex("(?i)(?<![A-Za-z0-9_])(bearer)$WS+[A-Za-z0-9._~+/=\\-]+")
 
-private val SUBSONIC_PARAM = Regex("([?&])([utsp])=([^&\\s\"'\\\\#<>]+)")
+private val SUBSONIC_PARAM = Regex("([?&])([utsp])=([^& \\t\\r\\n\\f\\u000B\"'\\\\#<>]+)")
 
-private val URL_USERINFO = Regex("(\\b[A-Za-z][A-Za-z0-9+.\\-]*://)[^/\\s:@\"]+:[^/\\s@\"]+@")
+/**
+ * Rule e's tail: `://` and a userinfo. The first form's password has no whitespace; the second may
+ * hold spaces and tabs (1 to 64 characters), unless the user starts an IPv6 host or the password
+ * starts with 1 to 5 digits and a non-word character (a port followed by words).
+ */
+private val USERINFO_TAIL = Regex(
+	"://(?:[^/ \\t\\r\\n\\f\\u000B:@\"]++:[^/ \\t\\r\\n\\f\\u000B@\"]++@" +
+		"|(?!\\[)[^/ \\t\\r\\n\\f\\u000B:@\"]++:(?![0-9]{1,5}[^A-Za-z0-9_])[^/@\"\\r\\n]{1,64}?@)"
+)
+
+private fun isSchemeChar(c: Char) = c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '+' || c == '.' || c == '-'
+private fun isLetter(c: Char) = c in 'A'..'Z' || c in 'a'..'z'
+private fun isWordChar(c: Char) = isLetter(c) || c in '0'..'9' || c == '_'
+
+/**
+ * Rule e. The scheme is the run of scheme characters before `://` that holds an ASCII letter standing
+ * at a word boundary (the start of the line, or after a non-word character); the tail is searched
+ * first and the scheme read backwards from it once, so a long line stays linear.
+ */
+private fun redactUserinfo(s: String): String {
+	val out = StringBuilder()
+	var last = 0
+	var pos = 0
+	while (pos <= s.length) {
+		val m = USERINFO_TAIL.find(s, pos) ?: break
+		val i = m.range.first
+		var j = i
+		while (j > last && isSchemeChar(s[j - 1])) j--
+		var hasScheme = false
+		for (k in j until i) {
+			if (isLetter(s[k]) && (k == 0 || !isWordChar(s[k - 1]))) { hasScheme = true; break }
+		}
+		if (hasScheme) {
+			out.append(s, last, i).append("://").append(LOG_REDACTION_MARK).append('@')
+			last = m.range.last + 1
+			pos = last
+		} else {
+			pos = i + 1
+		}
+	}
+	out.append(s, last, s.length)
+	return out.toString()
+}
 
 /** What heads a logs file: this app's version line, the phone, and the server's version when known. */
 data class LogsHeader(
