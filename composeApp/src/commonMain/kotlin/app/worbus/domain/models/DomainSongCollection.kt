@@ -1,5 +1,8 @@
 package app.worbus.domain.models
 
+import app.worbus.domain.manager.creditKey
+import app.worbus.domain.manager.creditParts
+
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 import kotlin.time.Duration
@@ -28,6 +31,22 @@ val DomainSongCollection.displayName: String
 
 /** The song's credit line, falling back to its `artists` list and then to a placeholder. */
 val DomainSong.creditText: String
-	get() = artistName?.takeIf { it.isNotBlank() }
-		?: artists.joinToString { it.name }.takeIf { it.isNotBlank() }
+	get() = (artistName?.takeIf { it.isNotBlank() }
+		?: artists.joinToString { it.name }.takeIf { it.isNotBlank() })
+		?.let(::creditWithoutRepeats)
 		?: "[unknown artist]"
+
+/**
+ * [credit] with an act named twice shown once (B-141): a library tag can be one string of several
+ * ("Phoebe Bridgers • Phoebe Bridgers, Conor Oberst"), which a row showed with the artist twice. Only a
+ * repeat of the same act (the same [app.worbus.domain.manager.creditKey]) is dropped; a credit with no
+ * repeat is returned as it was written, with its own separators ("feat.", "&", AC/DC), and the
+ * credit that is cut and rejoined reads "A, B".
+ */
+internal fun creditWithoutRepeats(credit: String): String {
+	val parts = creditParts(credit).map { it.trim() }.filter { it.isNotEmpty() }
+	val seen = HashSet<String>()
+	// A part with no letter or digit has no key to repeat (all punctuation, emoji): it is kept.
+	val unique = parts.filter { part -> creditKey(part).let { it.isEmpty() || seen.add(it) } }
+	return if (unique.size == parts.size || unique.isEmpty()) credit else unique.joinToString(", ")
+}
