@@ -105,7 +105,7 @@ interface ArtistDao {
 	 * Library artists whose Navidrome MusicBrainz tag is one of [mbids]: how Search tells which
 	 * MusicBrainz hit the library already holds (P3). By id, never by name: two artists share names.
 	 */
-	@Query("SELECT artistId, musicBrainzId FROM ArtistEntity WHERE musicBrainzId IN (:mbids)")
+	@Query("SELECT artistId, musicBrainzId, name FROM ArtistEntity WHERE musicBrainzId IN (:mbids)")
 	suspend fun idsByMusicBrainzId(mbids: List<String>): List<ArtistMbidRow>
 
 	/**
@@ -164,7 +164,9 @@ data class ArtistArt(
 /** One row of [ArtistDao.idsByMusicBrainzId]. */
 data class ArtistMbidRow(
 	val artistId: String,
-	val musicBrainzId: String?
+	val musicBrainzId: String?,
+	/** The artist's name: what [ownedArtistsByMbid] chooses among artists that share one MBID by (B-587). */
+	val name: String = ""
 )
 
 /** A name to search, with the artist it is credited to where it has one: [ArtistDao.searchNames] and its twins. */

@@ -29,9 +29,16 @@ internal fun ownedArtistsByMbid(
 		val mbid = override.mbid
 		if (mbid in wanted && ndId.isNotBlank() && ndId in held && mbid !in out) out[mbid] = ndId
 	}
+	// B-587: one MBID can sit on `A` and on `A & B` (a credit the tagger gave the lead's MBID). Among the
+	// artists sharing it the first whose name has no collaboration separator owns it, else the shortest
+	// name, the first on a tie: lb-bot's `_pick_artist_id`, so the two never name different artists.
+	val byMbid = LinkedHashMap<String, MutableList<ArtistMbidRow>>()
 	for (row in tagged) {
 		val mbid = row.musicBrainzId ?: continue
-		if (mbid in wanted && mbid !in out && !overriddenAway(row.artistId, mbid)) out[mbid] = row.artistId
+		if (mbid in wanted && mbid !in out && !overriddenAway(row.artistId, mbid)) byMbid.getOrPut(mbid) { mutableListOf() } += row
+	}
+	for ((mbid, rows) in byMbid) {
+		out[mbid] = (rows.firstOrNull { !COLLAB_SEPARATOR.containsMatchIn(it.name) } ?: rows.minBy { it.name.length }).artistId
 	}
 	for ((mbid, ndId) in mirrored) {
 		if (mbid in wanted && mbid !in out && ndId.isNotBlank() && ndId in held && !overriddenAway(ndId, mbid)) {
@@ -40,3 +47,6 @@ internal fun ownedArtistsByMbid(
 	}
 	return out
 }
+
+/** lb-bot's `_COLLAB_SEPARATOR_RE`: a name that carries one is a credit, not the lead artist. */
+private val COLLAB_SEPARATOR = Regex("""&|,|\+| feat\.| featuring | with | x |\svs\b""", RegexOption.IGNORE_CASE)

@@ -48,4 +48,29 @@ class ArtistOwnershipTest {
 			ownedArtistsByMbid(listOf("mb-a"), emptyMap(), emptyList(), mapOf("mb-a" to ""), setOf(""))
 		)
 	}
+
+	/** B-587: Navidrome lists `A` and `A & B` under one MBID; the map names `A`, whichever comes first. */
+	@Test
+	fun aCollaborationCreditSharingAnMbidNeverOwnsIt() {
+		val solo = ArtistMbidRow("nd-a", "mb-a", "Boygenius")
+		val credit = ArtistMbidRow("nd-ab", "mb-a", "Boygenius & Friend")
+		for (rows in listOf(listOf(solo, credit), listOf(credit, solo))) {
+			assertEquals(
+				mapOf("mb-a" to "nd-a"),
+				ownedArtistsByMbid(listOf("mb-a"), emptyMap(), rows, emptyMap(), setOf("nd-a", "nd-ab"))
+			)
+		}
+	}
+
+	@Test
+	fun withNoSoloNameTheShortestWins() {
+		val rows = listOf(
+			ArtistMbidRow("nd-2", "mb-a", "Lead feat. Guest Two"),
+			ArtistMbidRow("nd-1", "mb-a", "Lead & Guest")
+		)
+		assertEquals(
+			mapOf("mb-a" to "nd-1"),
+			ownedArtistsByMbid(listOf("mb-a"), emptyMap(), rows, emptyMap(), setOf("nd-1", "nd-2"))
+		)
+	}
 }
