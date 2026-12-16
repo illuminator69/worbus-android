@@ -787,11 +787,14 @@ abstract class MediaPlayerViewModel(
 	 * session's mirror) stops and goes, and so does the persisted state a launch would restore, so the
 	 * next sign-in (another server, or another user of the same one) starts with an empty player.
 	 */
-	suspend fun forgetForLogout() {
+	suspend fun forgetForLogout() = saveGate.forget {
 		setRemoteState(null)
 		awaitRemoteClear()
 		stateRepository.clear()
 	}
+
+	/** B-414: the 1 Hz saver and [forgetForLogout] take turns, and a save never writes a queue the player no longer holds. */
+	private val saveGate = PlayerStateSaveGate()
 
 	/** [reconcileRemoteQueue], including the reload it falls back to. */
 	open suspend fun awaitRemoteQueueReconcile(
@@ -951,7 +954,7 @@ abstract class MediaPlayerViewModel(
 					try {
 						// upstream's PlayerStateRepository now takes the state object and
 						// serialises it itself; saveState(json)/loadState() are gone.
-						stateRepository.setState(state)
+						saveGate.save(state, { _uiState.value }) { stateRepository.setState(it) }
 					} catch (e: Exception) {
 						Logger.e("MediaPlayerViewModel", "Failed to save state!", e)
 					}
