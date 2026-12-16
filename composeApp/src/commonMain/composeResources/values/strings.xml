@@ -1239,7 +1239,7 @@
 	<string name="source_history_placed">Placed</string>
 	<string name="source_history_cancelled">Cancelled</string>
 	<string name="source_history_gave_up">Gave up</string>
-	<string name="source_history_notice_older">This lb-bot or hub is older, so only the requests made on this device are listed.</string>
+	<string name="source_history_notice_older">This lb-bot or hub is older, so this list holds only the requests made on this device and what lb-bot says needs attention.</string>
 	<string name="source_history_notice_unreachable">Couldn't reach lb-bot, so only the requests made on this device are listed.</string>
 	<string name="source_history_transfer_line">%1$s · @%2$s</string>
 	<string name="title_listening">Listening</string>

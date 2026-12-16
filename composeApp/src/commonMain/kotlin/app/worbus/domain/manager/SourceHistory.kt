@@ -219,7 +219,7 @@ sealed interface HistoryEmpty {
 	/** No answer yet and nothing to list: placeholder rows, not "No requests yet". */
 	data object Skeleton : HistoryEmpty
 	data object NoRequests : HistoryEmpty
-	/** An older hub or lb-bot: only this phone's requests are listed. */
+	/** An older hub or lb-bot: this phone's requests and lb-bot's attention rows are listed, not its activity. */
 	data object Older : HistoryEmpty
 	/** lb-bot did not answer: what is listed was read at [asOf] (epoch ms), or never when null. */
 	data class Unreachable(val asOf: Long?) : HistoryEmpty
