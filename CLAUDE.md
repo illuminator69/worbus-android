@@ -26,7 +26,7 @@ front end.
 | App ID | **`app.worbus.android`**; debug `app.worbus.android.debug` ("Worbus (Dev)"). Permanent: a new ID is a new app |
 | Packages | `app.worbus` (composeApp), `app.worbus.androidApp` (the app module), `app.worbus.icons` (Valkyrie), `app.worbus.generated` (BuildInfo); resources `worbus.composeapp.generated.resources` (`rootProject.name = "Worbus"`) |
 | Version | `0.9.0`, versionCode 65 (`androidApp/build.gradle.kts`; BuildInfo reads the name from there) |
-| Release key | lives only on the workstation; its certificate's SHA-256 is `androidApp/release-cert.sha256` (§3) |
+| Release key | lives on the workstation and (since 2026-12-15) HA4PCPRO — never the VM or CI; its certificate's SHA-256 is `androidApp/release-cert.sha256` (§3) |
 | Upstream base | ssalggnikool/Navic **`v1.0.0-alpha59`** |
 | Divergence | 1,300 files, +157k / −24k against `v1.0.0-alpha59` (2026-11-14, `git diff --shortstat -M`; the package move to `app.worbus` counts in it) |
 | Modules | `:androidApp` (the application), `:composeApp` (the shared KMP library, Android its only target) |
