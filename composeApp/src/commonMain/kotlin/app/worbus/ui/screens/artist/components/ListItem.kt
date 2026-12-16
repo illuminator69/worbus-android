@@ -1,5 +1,6 @@
 package app.worbus.ui.screens.artist.components
 
+import app.worbus.ui.components.common.rememberArtistCover
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -57,7 +58,7 @@ fun ArtistListScreenListItem(
 			title = artist.name,
 			line = pluralStringResource(Res.plurals.count_albums, artist.albumCount, artist.albumCount),
 			shapes = segmentedShapes(index, count),
-			art = { LibraryRowCover(artist.coverArtId, artist.name, artist = true) },
+			art = { LibraryRowCover(rememberArtistCover(artist), artist.name, artist = true) },
 			onClick = dropUnlessResumed {
 				scope.launch {
 					backStack.add(Screen.ArtistDetail(artist.id, coverArtId = artist.coverArtId))

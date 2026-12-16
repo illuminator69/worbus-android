@@ -1,5 +1,6 @@
 package app.worbus.ui.screens.artist
 
+import app.worbus.ui.components.common.rememberArtistCover
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -213,7 +214,7 @@ fun ArtistListScreenGridItem(
 				backStack.add(Screen.ArtistDetail(artist.id, coverArtId = artist.coverArtId))
 			},
 			onLongClick = onSelect,
-			coverArtId = artist.coverArtId,
+			coverArtId = rememberArtistCover(artist),
 			title = artist.name,
 			isArtist = true,
 			subtitle = pluralStringResource(

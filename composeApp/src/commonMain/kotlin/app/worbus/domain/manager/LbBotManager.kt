@@ -2029,12 +2029,26 @@ class LbBotManager(
 				if (!artistMbid.isNullOrBlank()) add("mbid" to artistMbid)
 				if (!artistName.isNullOrBlank()) add("name" to artistName)
 				add("limit" to limit.toString())
+				// B-586: ask lb-bot to add Deezer's `imageUrl` to each row (search-browse H1); a hub that
+				// does not know the param drops it, and the rows come back as they always did.
+				add("images" to "1")
 			},
 			CACHE_SIMILAR_MS,
 			staleOnLibrary = true,        // `owned` / `artistId` / `indexed` per row
 			policy = policy
 		) { it.artists.isNotEmpty() }
 	}
+
+	/**
+	 * B-586: Deezer's picture for artists by exact name (`names`, newline-joined, at most 20), for owned
+	 * artists Navidrome has none of. Read it through [ArtistPictureManager]; the answer's `""` is
+	 * "looked, none". A 404 means a hub or lb-bot without the route.
+	 */
+	suspend fun artistPictures(names: List<String>): PictureAnswer =
+		when (val result = getJson<LbArtistPictures>("/lb/artist/pictures", listOf("names" to names.joinToString("\n")))) {
+			is LbResult.Ok -> PictureAnswer.Got(result.value.pictures, result.value.partial)
+			is LbResult.Failed -> PictureAnswer.Failed(pictureFailureStatus(result.error))
+		}
 
 	/**
 	 * Deezer's own similarity, as a **third** source beside ListenBrainz's.

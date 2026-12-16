@@ -25,6 +25,7 @@ import app.worbus.domain.manager.LocalSubnet
 import app.worbus.domain.manager.HubLocalDevice
 import app.worbus.domain.manager.HubManager
 import app.worbus.domain.manager.FillActions
+import app.worbus.domain.manager.ArtistPictureManager
 import app.worbus.domain.manager.LbBotManager
 import app.worbus.domain.manager.LbIndexSync
 import app.worbus.domain.manager.LoginManager
@@ -139,6 +140,8 @@ val managerModule = module {
 	single(createdAtStart = true) {
 		LbBotManager(get(), get(), get(), get()).apply { resumeWatches() }
 	}
+	// B-586: Deezer photos for artists Navidrome holds none of, batched by name; asks nothing until a row wants one.
+	single { ArtistPictureManager(get()) }
 	// The lb-bot index mirror's sync worker. Constructed by HubManager and SyncManager (both
 	// createdAtStart), which own its three triggers: welcome, the `index` frame, the 15-min cycle.
 	singleOf(::LbIndexSync)

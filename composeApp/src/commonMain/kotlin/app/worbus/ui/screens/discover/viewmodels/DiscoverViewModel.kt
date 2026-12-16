@@ -39,6 +39,8 @@ import app.worbus.domain.manager.followedMbids
 import app.worbus.domain.manager.followsPendingOf
 import app.worbus.domain.manager.PreferenceManager
 import app.worbus.domain.manager.LbSimilarArtist
+import app.worbus.domain.manager.artistPictureFor
+import app.worbus.domain.manager.pictureHintOf
 import app.worbus.domain.manager.RediscoveryPlaylists
 import app.worbus.domain.models.Mix
 import app.worbus.ui.screens.discover.LISTENBRAINZ_PLAYLIST_PREFIX
@@ -553,7 +555,7 @@ class DiscoverViewModel(
 	private suspend fun withArtwork(rows: List<LbSimilarArtist>): List<DiscoverArtist> {
 		val ownedIds = rows.mapNotNull { it.artistId.ifBlank { null } }
 		val coverById = if (ownedIds.isEmpty()) emptyMap() else runCatching {
-			artistDao.getArtistsByIds(ownedIds).associate { it.artistId to it.coverArtId }
+			artistDao.getArtistsByIds(ownedIds).associate { it.artistId to it }
 		}.getOrDefault(emptyMap())
 		return rows.map { r ->
 			DiscoverArtist(
@@ -568,7 +570,10 @@ class DiscoverViewModel(
 				// id (see `SessionManager.getCoverArtUrl`), so both go in the same
 				// field and the tile needs no special case. The fallback is what
 				// stops half a merged row being bare placeholders.
-				coverArtId = coverById[r.artistId] ?: r.imageUrl.ifBlank { null }
+				coverArtId = coverById[r.artistId]?.let { held ->
+					// B-586: an owned artist Navidrome holds no picture of takes the source's own.
+					artistPictureFor(true, held.coverArtId, pictureHintOf(held.artistImageUrl), r.imageUrl, null)
+				} ?: r.imageUrl.ifBlank { null }
 			)
 		}
 	}
