@@ -1,0 +1,3 @@
+Play short clips of songs you don't have yet, from an album's page and its missing tracks.
+Follow an artist to see their new albums, ask for an album you want, and look back on a year of listening in Stats.
+Discover adds the ListenBrainz chart and your weekly playlists' albums, playback holds through a network change, and many fixes.

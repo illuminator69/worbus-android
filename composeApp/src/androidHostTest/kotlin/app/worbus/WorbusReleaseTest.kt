@@ -85,21 +85,21 @@ class WorbusReleaseTest {
 	}
 
 	/**
-	 * 0.8.0: F-Droid-style changelog for versionCode 64, three lines: the shared session, new albums and
-	 * covers without a full sync, and the motion and fixes; no word the launch keeps off its pages (the
-	 * plan's banned-words regex).
+	 * 0.9.0: F-Droid-style changelog for versionCode 65, three lines: clips, follows and asks with the
+	 * listening year, and Discover with the fixes; no word the launch keeps off its pages (the plan's
+	 * banned-words regex).
 	 */
 	@Test
 	fun changelogForThisVersion() {
-		val changelog = sourceFile("../fastlane/metadata/android/en-US/changelogs/64.txt").readText()
+		val changelog = sourceFile("../fastlane/metadata/android/en-US/changelogs/65.txt").readText()
 		val lines = changelog.lines().filter { it.isNotBlank() }
-		assertEquals(3, lines.size, "64.txt is three lines: the session, new albums and covers, motion and fixes")
-		assertTrue("session" in lines[0].lowercase(), "64.txt's first line is the shared session: ${lines[0]}")
-		assertTrue("cover" in lines[1].lowercase(), "64.txt's second line is new albums and covers: ${lines[1]}")
-		assertTrue("fixes" in lines[2].lowercase(), "64.txt's last line is the motion and fixes: ${lines[2]}")
-		assertTrue(changelog.length <= 500, "64.txt fits F-Droid's 500 characters")
+		assertEquals(3, lines.size, "65.txt is three lines: clips, follows and asks, Discover and fixes")
+		assertTrue("clip" in lines[0].lowercase(), "65.txt's first line is the clips: ${lines[0]}")
+		assertTrue("follow" in lines[1].lowercase(), "65.txt's second line is follows and asks: ${lines[1]}")
+		assertTrue("fixes" in lines[2].lowercase(), "65.txt's last line is Discover and the fixes: ${lines[2]}")
+		assertTrue(changelog.length <= 500, "65.txt fits F-Droid's 500 characters")
 		val banned = Regex("""soulseek|slskd|torrent|acquir|\bfills?\b|download(s|ed|ing)? (the |an? )?(album|music|song|track)""", RegexOption.IGNORE_CASE)
-		assertEquals(null, banned.find(changelog)?.value, "64.txt says a word the launch keeps off its pages")
+		assertEquals(null, banned.find(changelog)?.value, "65.txt says a word the launch keeps off its pages")
 	}
 
 	/** P7 N3: the pull request template sends a patch to the one tracker, in the plan's words. */
