@@ -22,6 +22,7 @@ import worbus.composeapp.generated.resources.acquire_started
 import worbus.composeapp.generated.resources.acquire_unavailable
 import worbus.composeapp.generated.resources.acquire_uncertain
 import worbus.composeapp.generated.resources.acquire_wrong_format
+import worbus.composeapp.generated.resources.lbbot_fail_other_versions
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import app.worbus.domain.manager.AcquireOutcome
@@ -113,5 +114,7 @@ private fun reasonRes(reason: AcquireReason) = when (reason) {
 	AcquireReason.UNCERTAIN_MATCH -> Res.string.acquire_uncertain
 	AcquireReason.INCOMPLETE -> Res.string.acquire_incomplete
 	AcquireReason.WRONG_FORMAT -> Res.string.acquire_wrong_format
+	// B-650: the failure card's own headline; the picker that opens shows the row's flag and its action.
+	AcquireReason.OTHER_VERSIONS -> Res.string.lbbot_fail_other_versions
 	AcquireReason.UNAVAILABLE -> Res.string.acquire_unavailable
 }

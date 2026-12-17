@@ -13,7 +13,8 @@ package app.worbus.domain.manager
  * - `extraFiles` on a source row of `GET /lb/album/sources` → the row's line and second action;
  * - the `allFiles` echo on the answer of `POST /lb/album/download` → what is said afterwards;
  * - `leftOut` on the fill view → the status line (`leftOutPart` in `FillVocabulary.kt`), kept
- *   across the views that do not say it ([fillKeepingLeftOut]).
+ *   across the views that do not say it ([fillKeepingLeftOut]); B-650's `refusal`, `forceable`
+ *   and `overruleNames` are kept by the same rule, each on its own.
  *
  * Pure, so `AlbumDownloadAllTest` runs it against the contract's own bodies. Worbus for desktop's
  * `album-download.ts` is the hand-mirrored twin.
@@ -75,7 +76,8 @@ fun allFilesNote(
 
 /**
  * [view], with what the last view said of `leftOut` (and `allFiles`) kept when this one does
- * not say.
+ * not say — and of B-650's `refusal`, `forceable` and `overruleNames`, each kept on its own, with
+ * the same two resets (contract C-9).
  *
  * The fill view is fed two ways into one writer (`LbBotManager.applyAlbumStatus`): the
  * `/lb/fills` poll, whose albums say `leftOut` every time, and the hub's `fill` frame, which
@@ -92,10 +94,19 @@ fun allFilesNote(
  * A view that names no peer is not a switch.
  */
 fun fillKeepingLeftOut(view: LbFillStatus, previous: LbFillStatus?): LbFillStatus {
-	if (view.leftOut != null || previous == null) return view
-	val said = previous.leftOut ?: return view
+	if (previous == null) return view
 	val anotherSource = view.source.isNotBlank() && previous.source.isNotBlank() &&
 		view.source != previous.source
 	if (view.state == "searching" || anotherSource) return view
-	return view.copy(leftOut = said, allFiles = view.allFiles ?: previous.allFiles)
+	// `allFiles` rides with `leftOut`, as it always has: kept only where `leftOut` is.
+	val keepsLeftOut = view.leftOut == null && previous.leftOut != null
+	return view.copy(
+		leftOut = view.leftOut ?: previous.leftOut,
+		allFiles = if (keepsLeftOut) view.allFiles ?: previous.allFiles else view.allFiles,
+		// B-650 (contract C-9): each of the three on its own — a frame may carry `leftOut` and
+		// none of them, or the reverse. A value present ("" and false included) is the truth.
+		refusal = view.refusal ?: previous.refusal,
+		forceable = view.forceable ?: previous.forceable,
+		overruleNames = view.overruleNames ?: previous.overruleNames
+	)
 }

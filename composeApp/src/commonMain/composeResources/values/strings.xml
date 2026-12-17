@@ -920,6 +920,15 @@
 		<item quantity="other">Asked @%1$s for all %2$d files in the folder</item>
 	</plurals>
 	<string name="info_tracks_only">lb-bot is downloading the album's tracks only — it did not take “all files” (the hub may be older)</string>
+	<!-- B-650 / S-161: "Download it anyway" (contract C-8; the same words in all three clients, naming neither lb-bot nor Worbus). -->
+	<string name="lbbot_fail_other_versions">This source's files are named as other versions</string>
+	<string name="action_download_anyway">Download it anyway…</string>
+	<string name="download_anyway_title">Download it anyway?</string>
+	<string name="download_anyway_body">These files' names say they are other versions of the album's tracks. They will be filed in this album under their own titles, and the album's own tracks will still count as missing.</string>
+	<string name="download_anyway_confirm">Download anyway</string>
+	<string name="lbbot_fill_own_titles">Filed under their own titles.</string>
+	<string name="info_anyway_already_running">This album is already downloading. That download was not changed.</string>
+	<string name="info_anyway_not_taken">This server did not take the request to download it anyway.</string>
 	<string name="info_source_files_unexpanded">Peer offline — showing search results, not the real folder.</string>
 	<string name="action_auto_pick">Pick the best source for me</string>
 	<string name="info_gap_failed">%1$d track(s) failed</string>

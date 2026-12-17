@@ -3556,6 +3556,46 @@ class LbBotManager(
 	}
 
 	/**
+	 * "Download it anyway" from the album picker (B-650, contract C-1's first shape): [source] is the
+	 * flagged row, peer AND folder, and the request carries `overruleNames: true`. Only ever after the
+	 * one confirmation; never from a retry, a switch, the one-tap or anything nobody is watching (C-3).
+	 * A source with a peer and no folder is refused here, unsent ([albumDownloadAnywayRequest]). What
+	 * lb-bot took is its echo, [LbDownloadResult.overruleNames]; a 409 `force_stale` is its own sentence.
+	 */
+	suspend fun downloadAnyway(
+		rgid: String,
+		quality: String,
+		source: LbGapSource?,
+		edition: LbResolvedEdition? = null
+	): LbResult<LbDownloadResult> {
+		val body = albumDownloadAnywayRequest(rgid, quality, source, edition)
+			?: return LbResult.Failed(LbError.Rejected(400, ""))
+		return when (val res = postJson<_, LbDownloadResponse>("/lb/album/download", body)) {
+			is LbResult.Failed -> res
+			is LbResult.Ok -> LbResult.Ok(albumDownloadResult(res.value))
+		}
+	}
+
+	/**
+	 * "Download it anyway" from a fill's failure card (C-1's second shape): no source at all. lb-bot reads
+	 * the folder off its own ledger row for the release, so the request names THIS row's release (its
+	 * edition snapshot, as [retry] resends it); a row that is gone or no longer forceable comes back
+	 * 409 `force_stale` and nothing starts. A fill that started re-opens the same ledger row.
+	 */
+	suspend fun downloadAnywayAgain(key: String): LbResult<LbDownloadResult> {
+		val watch = loadWatches()[key] ?: return LbResult.Failed(LbError.Rejected(404, ""))
+		if (watch.kind == KIND_GAP) return LbResult.Failed(LbError.Rejected(400, ""))
+		val edition = watch.releaseMbid.takeIf { it.isNotBlank() }?.let {
+			LbResolvedEdition(releaseMbid = it, artist = watch.artist, title = watch.album, totalTracks = watch.editionTotalTracks)
+		}
+		val res = downloadAnyway(watch.key, watch.quality, source = null, edition = edition)
+		if (res is LbResult.Ok && res.value.ok && res.value.releaseMbid.isNotBlank()) {
+			reopen(watch.key, res.value.releaseMbid, allowMp3 = watch.allowMp3)
+		}
+		return res
+	}
+
+	/**
 	 * One gesture to acquire a release the library doesn't have — reviewed, not blind.
 	 *
 	 * The blind version existed once and was removed: it fetched the wrong record for a
@@ -3595,18 +3635,11 @@ class LbBotManager(
 		val top = sources.firstOrNull()
 			?: return AcquireOutcome.NeedsReview(AcquireReason.NO_SOURCES)
 		// Sending `top` as the source is the user's consent to that folder, which bypasses
-		// lb-bot's own refusal to fetch an artist-unverified one unattended (ruling R4).
-		if (!top.albumMatchOk || !top.artistVerified) {
-			return AcquireOutcome.NeedsReview(AcquireReason.UNCERTAIN_MATCH)
-		}
-		if (!top.coverageFull || top.coverageDetail.totalTracks <= 0) {
-			return AcquireOutcome.NeedsReview(AcquireReason.INCOMPLETE)
-		}
+		// lb-bot's own refusal to fetch an artist-unverified one unattended (ruling R4). B-650: nor
+		// is a folder named as other versions ever taken here, nor a first row lb-bot did not read
+		// as complete ([acquireRefusal]).
 		val quality = preferredQuality
-		val wantsLossless = quality == "flac-any" || quality == "flac-16-44"
-		if (wantsLossless && !LOSSLESS_FORMATS.matches(top.format.trim())) {
-			return AcquireOutcome.NeedsReview(AcquireReason.WRONG_FORMAT)
-		}
+		acquireRefusal(top, quality)?.let { return AcquireOutcome.NeedsReview(it) }
 		return when (val res = download(rgid, quality, top)) {
 			is LbResult.Failed -> AcquireOutcome.NeedsReview(AcquireReason.UNAVAILABLE)
 			is LbResult.Ok -> {
@@ -4414,6 +4447,10 @@ class LbBotManager(
 			}
 
 			val fingerprint = "${status.state}|${status.done}/${status.total}|${status.failed}|${status.bytesDone}"
+			// B-650: a view that does not say keeps the row's own (after a restart [_fills] is empty), with
+			// [fillKeepingLeftOut]'s two resets: a new search, another source.
+			val freshAttempt = status.state == "searching" || (status.source.isNotBlank() &&
+				next.lastSource.isNotBlank() && status.source != next.lastSource)
 			val moved = fingerprint != next.fingerprint
 			val quiet = if (moved) 0 else next.quietTicks + 1
 			next = next.copy(
@@ -4449,6 +4486,9 @@ class LbBotManager(
 				// The current source's, as lb-bot last said it ([fillKeepingLeftOut]); not
 				// said at all — a new search, a switch not yet read in full — is nothing.
 				leftOut = status.leftOut ?: 0,
+				refusal = status.refusal ?: if (freshAttempt) "" else next.refusal,
+				forceable = status.forceable ?: (!freshAttempt && next.forceable),
+				overruleNames = status.overruleNames ?: (!freshAttempt && next.overruleNames),
 				lastProgressAt = if (moved || next.lastProgressAt == 0L) now else next.lastProgressAt
 			)
 			saveWatches(watches + (key to next))
@@ -5065,7 +5105,15 @@ internal data class LbDownloadRequest(
 	/** "Download all M files" (B-084): ask the picked folder for every audio file in it,
 	 *  not only the release's tracks. Sent `true` or not at all, and only beside a
 	 *  `sourceUsername` — lb-bot answers 400 for it without one ([albumDownloadRequest]). */
-	val allFiles: Boolean? = null
+	val allFiles: Boolean? = null,
+	/**
+	 * "Download it anyway" (B-650 / S-161, contract C-1): file a folder whose names say it holds
+	 * other versions of the album's tracks, under their own titles. Sent `true` or not at all, in
+	 * two shapes only: beside `sourceUsername` AND `sourceFolder` (the picker's row), or with
+	 * neither (the failure card: lb-bot takes the folder from its own ledger row). Never beside a
+	 * peer without a folder ([albumDownloadAnywayRequest]).
+	 */
+	val overruleNames: Boolean? = null
 )
 
 @Serializable
@@ -5084,7 +5132,9 @@ internal data class LbDownloadResponse(
 	val existing: Boolean = false,
 	val resolved: LbResolved? = null,
 	/** lb-bot's echo of the request's `allFiles`; see [LbDownloadResult.allFiles]. */
-	val allFiles: Boolean? = null
+	val allFiles: Boolean? = null,
+	/** lb-bot's echo of the request's `overruleNames`; see [LbDownloadResult.overruleNames]. */
+	val overruleNames: Boolean? = null
 )
 
 @Serializable
@@ -5101,7 +5151,13 @@ data class LbDownloadResult(
 	 * the request without a word, so lb-bot then echoes false. Either way the echo, never
 	 * the request, decides what is said ([allFilesNote]).
 	 */
-	val allFiles: Boolean? = null
+	val allFiles: Boolean? = null,
+	/**
+	 * lb-bot's echo of "Download it anyway" (C-1): on a new fill what it took, on `existing` what the
+	 * RUNNING fill was started with. Null when the answer carries none (an older lb-bot, or a hub that
+	 * dropped the key): then the app claims nothing about how the files are filed ([anywayNote]).
+	 */
+	val overruleNames: Boolean? = null
 )
 
 /**
@@ -5144,7 +5200,8 @@ internal fun albumDownloadResult(response: LbDownloadResponse): LbDownloadResult
 	ok = response.ok,
 	existing = response.existing,
 	releaseMbid = response.resolved?.releaseMbid.orEmpty(),
-	allFiles = response.allFiles
+	allFiles = response.allFiles,
+	overruleNames = response.overruleNames
 )
 
 @Serializable
@@ -5382,12 +5439,15 @@ enum class AcquireReason {
 	/** This client asks for lossless and the best folder is not. */
 	WRONG_FORMAT,
 
+	/** B-650: the best folder's files are named as other versions of the album's tracks ([LbGapSource.otherVersions]). */
+	OTHER_VERSIONS,
+
 	/** lb-bot would not answer, or refused the request. */
 	UNAVAILABLE
 }
 
 /** Formats a lossless preference is actually satisfied by. */
-private val LOSSLESS_FORMATS = Regex("""^(flac|alac|wav|aiff|ape|wv)$""", RegexOption.IGNORE_CASE)
+internal val LOSSLESS_FORMATS = Regex("""^(flac|alac|wav|aiff|ape|wv)$""", RegexOption.IGNORE_CASE)
 
 @Serializable
 data class LbAlbumLookup(
@@ -5978,7 +6038,20 @@ data class LbFillStatus(
 	 * would blank the count between polls: [fillKeepingLeftOut] carries the last said
 	 * value across such a view instead.
 	 */
-	val leftOut: Int? = null
+	val leftOut: Int? = null,
+	/**
+	 * B-650 (contract C-5): why lb-bot refused the source, when the refusal has a name of its own:
+	 * `other_versions` (the picked folder's files are named as other versions of the album's tracks), ""
+	 * otherwise. **Null is "this view does not say"** — an older hub's `fill` frame, an older lb-bot —
+	 * and keeps the last said value ([fillKeepingLeftOut]); "" is said, and replaces it.
+	 */
+	val refusal: String? = null,
+	/** C-5: this failure can be overruled ("Download it anyway…"). Admins only (lb-bot strips it for
+	 *  others). Null: not said, kept as [refusal] is. */
+	val forceable: Boolean? = null,
+	/** C-5: the fill's CURRENT source is being filed under its own titles at the user's word; false
+	 *  after lb-bot moves to another source. Null: not said, kept as [refusal] is. */
+	val overruleNames: Boolean? = null
 ) {
 	/** An lb-bot from before `cancelled` was a state of its own wrote a cancel as
 	 *  `failed` + `failureKind: "cancelled"`; read both for one cycle. */
@@ -6245,7 +6318,14 @@ data class LbGapSource(
 	 * tracklist, an older lb-bot never sends it, and a gap poll's rows carry none: all three
 	 * are "nothing to say". Read through [sourceExtras], by the album picker only.
 	 */
-	val extraFiles: Int? = null
+	val extraFiles: Int? = null,
+	/**
+	 * B-650 (contract C-7): lb-bot read every audio file of this folder as named for another version
+	 * of the album's tracks (live, demo, …). Its label rides in [flags] as every risk does; this is how
+	 * the row is known, never the label's text. Such a row is never recommended, never preselected and
+	 * never taken by the one-tap; its action is "Download it anyway…". False from an older lb-bot.
+	 */
+	val otherVersions: Boolean = false
 )
 
 /**
@@ -6377,6 +6457,11 @@ internal data class LbWatch(
 	val allowMp3: Boolean = false,
 	/** [LbFillStatus.leftOut] as last reported (B-084); 0 on a row stored before the field. */
 	val leftOut: Int = 0,
+	/** B-650: [LbFillStatus.refusal], [LbFillStatus.forceable] and [LbFillStatus.overruleNames] as last
+	 *  reported; "" / false on a row stored before the fields. */
+	val refusal: String = "",
+	val forceable: Boolean = false,
+	val overruleNames: Boolean = false,
 	/** When a poll last reached lb-bot for this row, and what the last failed poll said. */
 	val lastCheckedAt: Long = 0L,
 	val lastError: String = "",
@@ -6433,6 +6518,10 @@ internal data class LbWatch(
 		allowMp3 = allowMp3,
 		// A new attempt's source is asked afresh, and for the release's tracks.
 		leftOut = 0,
+		// B-650: and nothing of the last attempt's refusal, or of how its files were filed.
+		refusal = "",
+		forceable = false,
+		overruleNames = false,
 		releaseMbid = releaseMbid.ifBlank { this.releaseMbid },
 		excludedPeers = (this.excludedPeers + excludedPeers).distinct(),
 		// A different peer will be picked: the chosen one is what was ruled out.
@@ -6475,6 +6564,9 @@ internal data class LbWatch(
 		lastErrorTicks = lastErrorTicks,
 		verifyGaveUp = verifyGaveUp,
 		leftOut = leftOut,
+		refusal = refusal,
+		forceable = forceable,
+		overruleNames = overruleNames,
 		retryPeer = if (kind == "gap") "" else sourcePeer,
 		taskId = taskId
 	)
@@ -6535,6 +6627,12 @@ data class LbFillEntry(
 	val verifyGaveUp: Boolean = false,
 	/** [LbFillStatus.leftOut] as last reported. Always 0 on a gap fill, which has none. */
 	val leftOut: Int = 0,
+	/** B-650: [LbFillStatus.refusal] as last reported; "" when none (and on a gap fill). */
+	val refusal: String = "",
+	/** B-650: [LbFillStatus.forceable] as last reported: the failure card offers "Download it anyway…". */
+	val forceable: Boolean = false,
+	/** B-650: [LbFillStatus.overruleNames] as last reported: "Filed under their own titles." */
+	val overruleNames: Boolean = false,
 	/** The peer a plain Retry asks again: the one the user picked, until a retry rules it out. */
 	val retryPeer: String = "",
 	/** [LbWatch.taskId]: the auto-pick task this device started for a gap, "" otherwise. */

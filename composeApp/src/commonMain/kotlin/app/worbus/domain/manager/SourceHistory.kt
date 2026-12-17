@@ -26,6 +26,8 @@ data class ActivityRequest(
 	val done: Int = 0,
 	val total: Int = 0,
 	val failureKind: String = "",
+	/** B-650 (contract C-5, review F12): lb-bot's `refusal` for the request ("other_versions"), "" otherwise. */
+	val refusal: String = "",
 	val reason: String = "",
 	val retryable: Boolean = false,
 	val gapFill: Boolean = false,
@@ -373,7 +375,9 @@ fun ActivityRequest.asLedgerRow(): LbFillEntry {
 		settled = settled,
 		startedAt = 0L,
 		finishedAt = (updatedAt * 1000).toLong(),
-		cancellable = false
+		cancellable = false,
+		// B-650 (review F12): the headline; no `forceable` on this route, so no button of this device's.
+		refusal = refusal
 	)
 }
 

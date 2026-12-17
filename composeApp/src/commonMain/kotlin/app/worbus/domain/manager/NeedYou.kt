@@ -63,6 +63,8 @@ data class NeedYouServerEntry(
 	val gap: Boolean,
 	val fromAttention: Boolean,
 	val failureKind: String = "",
+	/** B-650: an activity row's `refusal` ("other_versions"), "" otherwise (an attention album says none). */
+	val refusal: String = "",
 	val reason: String = "",
 	/** Stage 2 M4: the library album lb-bot names (the desktop's `albumId`), or "". */
 	val albumId: String = "",
@@ -108,7 +110,8 @@ internal fun AttentionAlbum.kept(): Boolean =
 
 private fun ActivityRequest.entry() = NeedYouServerEntry(
 	releaseMbid, groupId, rgid, artist, album, state, gap = gapFill, fromAttention = false,
-	failureKind = failureKind, reason = reason, albumId = albumId, retryable = retryable, updatedAt = updatedAt, activity = this
+	failureKind = failureKind, refusal = refusal, reason = reason, albumId = albumId, retryable = retryable, updatedAt = updatedAt,
+	activity = this
 )
 
 private fun AttentionAlbum.entry() = NeedYouServerEntry(
@@ -333,7 +336,8 @@ fun NeedYouServerEntry.asLedgerRow(): LbFillEntry = LbFillEntry(
 	settled = true,
 	startedAt = 0L,
 	finishedAt = updatedAtMs,
-	cancellable = false
+	cancellable = false,
+	refusal = refusal
 )
 
 /** lb-bot's own row of a request, worded from the read it came from: Requests and Need you draw it the same way. */
@@ -347,6 +351,10 @@ fun LbFillEntry.withServerState(e: NeedYouServerEntry): LbFillEntry = copy(
 	attempts = 0,
 	cancellable = false,
 	failureKind = e.failureKind,
+	// B-650: lb-bot's newer failure says its own refusal; this device's "Download it anyway…" stays only
+	// while that is still the refusal it was offered for (lb-bot answers 409 `force_stale` if it is not).
+	refusal = e.refusal,
+	forceable = forceable && refusal == REFUSAL_OTHER_VERSIONS && e.refusal == REFUSAL_OTHER_VERSIONS,
 	mp3WouldHelp = false,
 	outcome = serverNeedOutcome(e.state) ?: outcome,
 	percent = 0,
