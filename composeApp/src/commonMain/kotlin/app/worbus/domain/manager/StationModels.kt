@@ -795,17 +795,6 @@ data class GeneratedQueue(val name: String, val audioMuse: Boolean, val moodId: 
 }
 
 /**
- * Whether the mini player's progress wears AudioMuse's colours: a station's queue, or a generated
- * one whose songs AudioMuse chose. A genre mix, an artist mix or a radio without the engine
- * (Navidrome's similar songs) does not.
- */
-fun wearsAudioMuseColour(generator: QueueGenerator?): Boolean = when (generator) {
-	is QueueGenerator.Station, is QueueGenerator.Exhausted, is QueueGenerator.Stopped -> true
-	is QueueGenerator.Generated -> generator.audioMuse
-	QueueGenerator.AutoDj, null -> false
-}
-
-/**
  * The line for the current queue. [bound] is the station it belongs to ([boundStation]);
  * [autoDjQueueId] the queue Auto DJ last topped up; [generated] what generated the queue here
  * without a station, passed only while the queue on screen is exactly the songs it generated (a

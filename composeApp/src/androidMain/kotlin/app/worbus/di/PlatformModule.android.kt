@@ -48,6 +48,7 @@ import app.worbus.domain.manager.StorageManager
 import app.worbus.domain.manager.androidSecretVault
 import app.worbus.exoplayer.AudioGainProcessor
 import app.worbus.shared.AppPresence
+import app.worbus.shared.HubRouteSession
 import app.worbus.shared.AndroidClipPlayer
 import app.worbus.shared.ClipPlayer
 import app.worbus.shared.AndroidMediaPlayerViewModel
@@ -188,6 +189,9 @@ actual val platformModule = module {
 	// Eager: it counts started activities, so it has to exist before the first one starts.
 	// Read by the playback service to decide who the volume buttons belong to.
 	single(createdAtStart = true) { AppPresence(androidApplication()) }
+
+	// I-014: the routing session the route provider holds, read by the playback service's remote player.
+	single { HubRouteSession() }
 
 	// Eager as well: nothing injects it, and it has to be listening before the first network
 	// change. It kicks the main hub socket only, never the bridges above.

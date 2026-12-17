@@ -17,12 +17,8 @@ import app.worbus.icons.outlined.Devices
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -67,9 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -115,7 +109,6 @@ import app.worbus.ui.components.common.blur.LocalExpressiveBlur
 import app.worbus.ui.components.common.blur.expressiveBlurEffect
 import app.worbus.ui.navigation.Screen
 import app.worbus.ui.navigation.heldWhileCoveredBySheet
-import app.worbus.ui.navigation.rememberCoveredBySheet
 import app.worbus.ui.util.rememberNowPlayingCoverAmbient
 import coil3.compose.LocalPlatformContext as LocalCoilPlatformContext
 import app.worbus.domain.models.creditText
@@ -450,7 +443,6 @@ private fun BoxScope.MiniPlayerProgressBar(
 	val preferenceManager = koinInject<PreferenceManager>()
 	val player = koinInject<MediaPlayerViewModel>()
 	val hubManager = koinInject<HubManager>()
-	val radioManager = koinInject<RadioManager>()
 	val haptics = LocalHapticFeedback.current
 	val liveProgress by player.progress.collectAsState()
 	// Under a full-screen sheet (the player, the queue) nobody sees this bar (SheetCover).
@@ -498,27 +490,10 @@ private fun BoxScope.MiniPlayerProgressBar(
 					.height(3.dp)
 			)
 		}
-		// AudioMuse indicator: while a station plays, or a queue whose songs AudioMuse chose
-		// (`wearsAudioMuseColour`: not a genre mix's random draw, not Navidrome's similar
-		// songs), the progress bar drifts through the AudioMuse logo palette
-		// (periwinkle → pink → orange). Both the colour and the bar's length are read in the DRAW
-		// phase: read in composition, the endless colour animation and the eased progress
-		// recomposed the mini player every frame for the whole of playback (I-041).
-		val isAudioMuseMix by radioManager.isAudioMuseMix.collectAsState()
-		val coveredBySheet = rememberCoveredBySheet()
-		// Not run under a full-screen sheet: an endless colour animation redraws its window every
-		// frame, seen or not (SheetCover). It starts again as the sheet moves off.
-		val shift = if (isAudioMuseMix && !coveredBySheet) {
-			rememberInfiniteTransition(label = "audiomuse").animateFloat(
-				initialValue = 0f,
-				targetValue = 2f,
-				animationSpec = infiniteRepeatable(
-					animation = tween(durationMillis = 6000),
-					repeatMode = RepeatMode.Reverse
-				),
-				label = "audiomuse-color"
-			)
-		} else null
+		// The bar's length is read in the DRAW phase: read in composition, the eased progress recomposed
+		// the mini player every frame for the whole of playback (I-041). It is the theme's colour for
+		// every queue: the AudioMuse palette it drifted through for a station or an AudioMuse mix is gone
+		// (the owner, 2026-12-17).
 		val primary = MaterialTheme.colorScheme.primary
 		Box(
 			Modifier
@@ -527,12 +502,8 @@ private fun BoxScope.MiniPlayerProgressBar(
 				.drawBehind {
 					val fraction = if (hasSong) progress.coerceIn(0f, 1f) else 0f
 					if (fraction <= 0f) return@drawBehind
-					val color = shift?.value?.let { t ->
-						if (t < 1f) lerp(AUDIOMUSE_PERIWINKLE, AUDIOMUSE_PINK, t)
-						else lerp(AUDIOMUSE_PINK, AUDIOMUSE_ORANGE, t - 1f)
-					} ?: primary
 					drawRect(
-						color = color.copy(alpha = alpha),
+						color = primary.copy(alpha = alpha),
 						size = Size(size.width * fraction, size.height)
 					)
 				}
@@ -583,7 +554,3 @@ private fun BoxScope.MiniPlayerProgressBar(
 	}
 }
 
-/** The AudioMuse logo's palette, which the mini player's bar drifts through for a station's queue. */
-private val AUDIOMUSE_PERIWINKLE = Color(0xFF93A2E8)
-private val AUDIOMUSE_PINK = Color(0xFFEE7B90)
-private val AUDIOMUSE_ORANGE = Color(0xFFF5A661)

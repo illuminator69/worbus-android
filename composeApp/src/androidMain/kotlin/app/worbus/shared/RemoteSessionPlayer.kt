@@ -52,7 +52,9 @@ class RemoteSessionPlayer(
 	private val sessionManager: SessionManager,
 	private val scope: CoroutineScope,
 	/** Whether the volume buttons are the playing device's right now (`VolumeKeys.kt`). */
-	private val volumeKeysGoRemote: StateFlow<Boolean>
+	private val volumeKeysGoRemote: StateFlow<Boolean>,
+	/** The routing session `HubRouteProviderService` holds for the playing device, if any (I-014). */
+	private val routingSessionId: StateFlow<String?>
 ) : SimpleBasePlayer(looper) {
 
 	private val availableCommands = Player.Commands.Builder()
@@ -92,6 +94,31 @@ class RemoteSessionPlayer(
 		.setMinVolume(0)
 		.setMaxVolume(100)
 		.build()
+
+	/**
+	 * I-014 (the owner, 2026-12-17): with a routing session behind it the session is remote wherever
+	 * the phone is, as when casting. SystemUI then names the playing device on the shade's chip (it
+	 * matches this id against the routing session's) and draws Android's own cast slider for the
+	 * buttons, with the phone's own slider under it; the missing slider was why B-119 gave the buttons
+	 * back to the phone outside the app. With no routing session (before Android 11, or the provider
+	 * not bound) [volumeKeysGoRemote] decides, as before.
+	 */
+	private var routedDeviceInfo: DeviceInfo? = null
+
+	private fun deviceInfo(): DeviceInfo {
+		val routed = routingSessionId.value
+		if (routed != null) {
+			val cached = routedDeviceInfo
+			if (cached?.routingControllerId == routed) return cached
+			return DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE)
+				.setMinVolume(0)
+				.setMaxVolume(100)
+				.setRoutingControllerId(routed)
+				.build()
+				.also { routedDeviceInfo = it }
+		}
+		return if (volumeKeysGoRemote.value) remoteDeviceInfo else localDeviceInfo
+	}
 
 	/**
 	 * The active receiver's volume.
@@ -222,6 +249,9 @@ class RemoteSessionPlayer(
 			volumeKeysGoRemote.collect { invalidateIfShown() }
 		}
 		scope.launch {
+			routingSessionId.collect { invalidateIfShown() }
+		}
+		scope.launch {
 			while (isActive) {
 				delay(1000)
 				if (hubManager.remoteSession.value.isPlaying) invalidateIfShown()
@@ -300,7 +330,7 @@ class RemoteSessionPlayer(
 
 		return State.Builder()
 			.setAvailableCommands(availableCommands)
-			.setDeviceInfo(if (volumeKeysGoRemote.value) remoteDeviceInfo else localDeviceInfo)
+			.setDeviceInfo(deviceInfo())
 			.setDeviceVolume(effectiveVolume())
 			.setPlaybackState(if (tracks.isEmpty()) Player.STATE_IDLE else Player.STATE_READY)
 			.setPlayWhenReady(

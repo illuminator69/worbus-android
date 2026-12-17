@@ -129,11 +129,11 @@ import app.worbus.ui.components.sheets.rememberLbTooOld
  * | The sheet                                                     | The box                                       |
  * |---------------------------------------------------------------|-----------------------------------------------|
  * | two-step review (search, then pick)                           | `Idle`, then `Choosing`                       |
- * | coverage against the canonical tracklist, the album verdict,  | `SourceCards`                                 |
+ * | coverage against the canonical tracklist, the album verdict,  | `SourceCards`, Request under the chosen card  |
  * |   the artist-unverified line                                  |                                               |
  * | version and edition pickers                                   | the `Idle` and `Choosing` header, only when   |
  * |                                                               |   there is a choice                           |
- * | the sticky quality preference                                 | one quiet line under the cards                |
+ * | the sticky quality preference                                 | one quiet line above the cards                |
  * | "Download all M files" and its note                           | the selected card's second action; a caption  |
  * | the hub-needs-restart line                                    | `NeedsHubRestart`                             |
  * | `readOnly` for a just-landed release                          | `InLibrary`                                   |
@@ -343,29 +343,38 @@ private fun StageContent(
 			EditionHeader(request, detail, onSelectEdition)
 			SheetLabel(stringResource(Res.string.title_sources))
 			SheetCaption(stringResource(Res.string.info_source_failover))
+			// Above the cards: the quality is part of what is asked for, so it is set before the
+			// card's own button, which now sits under the card.
+			QualityLine(request.quality, onQuality)
+			val chosen = request.selected?.let { stage.sources.getOrNull(it) }
 			SourceCards(
 				sources = stage.sources,
 				selected = request.selected,
 				enabled = !request.starting,
 				onSelect = onSelectSource,
-				onRequestAll = { onRequest(it, true) }
-			)
-			QualityLine(request.quality, onQuality)
-			LbErrorLine(request.error)
-			val chosen = request.selected?.let { stage.sources.getOrNull(it) }
-			// Disabled until a card is chosen: an unverified folder is never one tap away, because
-			// a tap is consent and a default is not.
-			if (request.starting) {
-				BusyLine(stringResource(Res.string.request_starting))
-			} else {
-				Button(
-					onClick = { chosen?.let { onRequest(it, false) } },
-					enabled = chosen != null,
-					modifier = Modifier.fillMaxWidth()
-				) {
-					Text(stringResource(Res.string.request_this_album))
+				onRequestAll = { onRequest(it, true) },
+				// The owner, 2026-12-17: Request sits right under the chosen card, as the gaps box has
+				// it. No card is preselected, so there is no button until one is tapped: an unverified
+				// folder is never one tap away, because a tap is consent and a default is not.
+				belowSelected = {
+					Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+						LbErrorLine(request.error)
+						if (request.starting) {
+							BusyLine(stringResource(Res.string.request_starting))
+						} else {
+							Button(
+								onClick = { chosen?.let { onRequest(it, false) } },
+								enabled = chosen != null,
+								modifier = Modifier.fillMaxWidth()
+							) {
+								Text(stringResource(Res.string.request_this_album))
+							}
+						}
+					}
 				}
-			}
+			)
+			// With no card chosen the error has no card to sit under.
+			if (chosen == null) LbErrorLine(request.error)
 		}
 
 		RequestStage.Starting -> BusyLine(stringResource(Res.string.request_starting))

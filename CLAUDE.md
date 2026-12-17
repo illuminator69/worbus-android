@@ -572,6 +572,10 @@ Rules that are easy to violate and produce "it looks right and the wrong thing p
 - **`builder.setMimeType(mimeType)`** in `MediaPlayer.android.kt` is load-bearing for the Cast
   `MediaItemConverter`. (There is **no** `SafeMediaItemConverter` class in this tree, despite older
   docs naming one.)
+- **With a routing session (I-014, below) the session is remote wherever the phone is**, as when
+  casting: the buttons move the playing device from any app with Android's own cast slider and the
+  phone's own under it. The rest of this rule is what happens with NO routing session (before Android
+  11, or the provider not bound), and on screen `MainActivity` still takes the press first.
 - **Who the volume buttons belong to during remote playback is decided, not left to the
   session (`VolumeKeys.kt`).** A session declared remote takes the buttons from every app, and
   whether the system then draws a slider depends on the Android build: the user's phone drew
@@ -584,10 +588,25 @@ Rules that are easy to violate and produce "it looks right and the wrong thing p
   is a window of its own and reaches the session instead. `AppPresence`'s receiver is
   **exported**: "unlocked" (`ACTION_USER_PRESENT`) is sent by the system UI's uid, and a
   not-exported receiver never heard it, which left the phone "locked" after an unlock.
-- **The output-device chip** in the shade reads "This phone" during remote playback and cannot be
-  fixed by media3 alone: `DeviceInfo.routingControllerId` would have to name a real `MediaRouter2`
-  routing session, i.e. a `MediaRoute2ProviderService` publishing the hub's devices. Deliberately
-  not built.
+- **The shade's output switcher lists the hub's devices, and its chip names the one that plays
+  (I-014, the owner, 2026-12-17).** `shared/HubRouteProvider.kt`: `HubRouteProviderService`, a
+  platform `MediaRoute2ProviderService` (API 30+, enabled by `@bool/hub_routes_enabled` from
+  `values-v30`), publishes every device the picker would offer (`hubRoutes` in
+  `domain/manager/HubRoutes.kt`, `HubRoutesTest`) under the one feature `HUB_ROUTE_FEATURE`, which
+  `HubRouteDiscovery` asks for while `PlaybackService` lives (the system binds a provider, and SystemUI
+  lists its routes for this app, only while the app's discovery preference names the feature). While
+  another device plays it holds ONE routing session naming it (`routedDeviceId`; created with
+  `REQUEST_ID_NONE` when the hub moved playback, updated when the hub moves it on, released when it
+  comes back here), shared in-process through the `HubRouteSession` single, and `RemoteSessionPlayer`
+  then declares the media session remote with `setRoutingControllerId(<that id>)`: SystemUI matches
+  the session's volume control id to the routing session's original id from the same package
+  (`MediaRouter2Manager.getRoutingSessionForMediaController`) and the chip says the device's name.
+  Picking a device in the switcher is `onCreateSession` / `onTransferToRoute` → `HubManager.transfer`,
+  held as pending for `PENDING_ROUTE_MS` so the session does not drop before the hub answers; picking
+  the phone or its headphones releases the session (`onReleaseSession`) and is "Play here", with the
+  old device held off for the same time; the switcher's volume slider is `act:volume`. A Chromecast
+  the queue cannot reach (`castRefused`, the picker's preview rule) is refused when picked. Read from
+  AOSP main and media3 1.11's sources, 2026-12-17.
 - **A clip pauses this device's own player, honestly, and never another device's (clips stage B, spike A0's way 1).**
   The album page's clip plays on a second ExoPlayer (`AndroidClipPlayer`) with `handleAudioFocus = false` that asks for
   `AUDIOFOCUS_GAIN_TRANSIENT` itself, with a listener: without it the clip played over another app and the resume took
@@ -879,7 +898,8 @@ Rules, each with a reason:
   "Cinnamon Girl radio", "Search: rain"), with "· via AudioMuse" only where AudioMuse chose the
   songs: a mood search, a journey, the fingerprint and alchemy lists (`GeneratedQueue`,
   `mixBuiltByAudioMuse`). Navidrome's similar songs and a genre's random draw are credited to
-  nobody. The mini player's AudioMuse colour follows the same credit (`wearsAudioMuseColour`).
+  nobody. The mini player's bar is the theme's colour for every queue (the AudioMuse palette it wore
+  for a station or an AudioMuse mix was removed, the owner, 2026-12-17).
   It used to say "AudioMuse mix" over every one of them (`QueueGeneratorLineTest`).
 - **A custom radio is an `artist` mix of several artists (P5).** New › Custom radio (and the Mixes
   page's +) opens `Screen.CustomRadio`: Pick (the library's artists, most played first by their albums'
