@@ -229,7 +229,9 @@ private fun SourceCardBody(
 				color = MaterialTheme.colorScheme.primary
 			)
 		}
-		val extras = sourceExtras(source)
+		// B-650: a folder named as other versions has one action, "Download it anyway…" (the box's button),
+		// which already asks for every file in it; "Download all" would be a second way to the same refusal.
+		val extras = sourceExtras(source).takeUnless { source.otherVersions }
 		if (selected && extras != null) {
 			// lb-bot's count, never one worked out from the listing above.
 			Text(

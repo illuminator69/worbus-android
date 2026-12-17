@@ -31,6 +31,7 @@ import worbus.composeapp.generated.resources.action_add_to_wishlist
 import worbus.composeapp.generated.resources.action_allow_mp3_retry
 import worbus.composeapp.generated.resources.action_cancel
 import worbus.composeapp.generated.resources.action_dismiss
+import worbus.composeapp.generated.resources.action_download_anyway
 import worbus.composeapp.generated.resources.action_open_album
 import worbus.composeapp.generated.resources.action_retry
 import worbus.composeapp.generated.resources.action_try_another_source
@@ -226,7 +227,8 @@ internal fun fillRowButtons(
 	rgid: String
 ): List<FillButton> = when {
 	lbBotOnly -> listOfNotNull(FillButton.OPEN_ALBUM.takeIf { canOpen })
-	downloadsOn -> described
+	// B-650: "Download it anyway…" waits for its one confirmation, which is the album page's box's.
+	downloadsOn -> described - FillButton.DOWNLOAD_ANYWAY
 	else -> buildList {
 		if (canOpen) add(FillButton.OPEN_ALBUM)
 		if (wishlistAvailable && rgid.isNotBlank()) add(FillButton.WISHLIST)
@@ -243,5 +245,6 @@ val FillButton.label: StringResource
 		FillButton.WISHLIST -> Res.string.action_add_to_wishlist
 		FillButton.OPEN_ALBUM -> Res.string.action_open_album
 		FillButton.DISMISS -> Res.string.action_dismiss
+		FillButton.DOWNLOAD_ANYWAY -> Res.string.action_download_anyway
 	}
 

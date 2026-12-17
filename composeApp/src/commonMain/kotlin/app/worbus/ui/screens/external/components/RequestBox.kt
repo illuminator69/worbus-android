@@ -51,12 +51,15 @@ import worbus.composeapp.generated.resources.Res
 import worbus.composeapp.generated.resources.action_add_to_wishlist
 import worbus.composeapp.generated.resources.action_allow_mp3_retry
 import worbus.composeapp.generated.resources.action_dismiss
+import worbus.composeapp.generated.resources.action_download_anyway
 import worbus.composeapp.generated.resources.action_find_sources
 import worbus.composeapp.generated.resources.action_open_album
 import worbus.composeapp.generated.resources.action_retry
 import worbus.composeapp.generated.resources.action_search_again
 import worbus.composeapp.generated.resources.action_try_another_source
 import worbus.composeapp.generated.resources.info_already_downloading
+import worbus.composeapp.generated.resources.info_anyway_already_running
+import worbus.composeapp.generated.resources.info_anyway_not_taken
 import worbus.composeapp.generated.resources.info_asked_all_files
 import worbus.composeapp.generated.resources.info_hub_needs_restart
 import worbus.composeapp.generated.resources.info_no_sources
@@ -83,6 +86,7 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import app.worbus.ui.screens.external.chooseEditionLineShown
 import app.worbus.domain.manager.AllFilesNote
+import app.worbus.domain.manager.AnywayNote
 import app.worbus.domain.manager.LbBotManager
 import app.worbus.domain.manager.LbFillEntry
 import app.worbus.domain.manager.LbGapSource
@@ -113,6 +117,8 @@ import app.worbus.ui.screens.external.SourceSearch
 import app.worbus.ui.screens.external.StepStatus
 import app.worbus.ui.screens.external.Support
 import app.worbus.ui.screens.external.requestActions
+import app.worbus.ui.screens.external.SourceAction
+import app.worbus.ui.screens.external.sourceAction
 import app.worbus.ui.screens.external.requestStage
 import app.worbus.ui.screens.external.viewmodels.RequestUi
 import app.worbus.ui.util.rememberFoldMotion
@@ -164,6 +170,8 @@ fun RequestBox(
 	onAction: (FillButton) -> Unit,
 	onOpenAlbum: (String) -> Unit,
 	modifier: Modifier = Modifier,
+	/** B-650: the chosen card's "Download it anyway…" (a folder named as other versions): opens the one confirmation. */
+	onAnyway: (LbGapSource) -> Unit = {},
 	/** The box moved to another kind of stage (a different height): the page keeps it in view. */
 	onStageKindChanged: () -> Unit = {}
 ) {
@@ -249,7 +257,8 @@ fun RequestBox(
 					onRequest = onRequest,
 					onQuality = onQuality,
 					onAction = onAction,
-					onOpenAlbum = onOpenAlbum
+					onOpenAlbum = onOpenAlbum,
+					onAnyway = onAnyway
 				)
 			}
 		}
@@ -269,7 +278,8 @@ private fun StageContent(
 	onRequest: (LbGapSource, Boolean) -> Unit,
 	onQuality: (String) -> Unit,
 	onAction: (FillButton) -> Unit,
-	onOpenAlbum: (String) -> Unit
+	onOpenAlbum: (String) -> Unit,
+	onAnyway: (LbGapSource) -> Unit
 ) {
 	when (stage) {
 		// Neither is drawn: the box returns before them (a non-admin's box, B-408 and 2026-11-17).
@@ -358,12 +368,25 @@ private fun StageContent(
 			if (request.starting) {
 				BusyLine(stringResource(Res.string.request_starting))
 			} else {
+				// B-650: a card lb-bot flags as other versions (known by `otherVersions`, never by its
+				// label) is not requested from here: its action is "Download it anyway…", which asks first.
+				val action = sourceAction(chosen)
 				Button(
-					onClick = { chosen?.let { onRequest(it, false) } },
-					enabled = chosen != null,
+					onClick = {
+						when (action) {
+							SourceAction.ANYWAY -> chosen?.let(onAnyway)
+							SourceAction.REQUEST -> chosen?.let { onRequest(it, false) }
+							SourceAction.NONE -> Unit
+						}
+					},
+					enabled = action != SourceAction.NONE,
 					modifier = Modifier.fillMaxWidth()
 				) {
-					Text(stringResource(Res.string.request_this_album))
+					Text(
+						stringResource(
+							if (action == SourceAction.ANYWAY) Res.string.action_download_anyway else Res.string.request_this_album
+						)
+					)
 				}
 			}
 		}
@@ -374,9 +397,13 @@ private fun StageContent(
 			ActiveContent(stage.view, stage.steps)
 			// B-396: another device's fill, followed from lb-bot's status; nothing here acts on it.
 			if (stage.startedElsewhere) Caption(stringResource(Res.string.request_started_elsewhere))
-			// Also how a request started from another client surfaces.
-			else if (request.alreadyRunning) Caption(stringResource(Res.string.info_already_downloading))
+			// Also how a request started from another client surfaces. B-650: a forced request that met an
+			// unforced fill says that in its own sentence, once.
+			else if (request.alreadyRunning && request.anywayNote != AnywayNote.AlreadyRunning) {
+				Caption(stringResource(Res.string.info_already_downloading))
+			}
 			AllFilesCaption(request.allFilesNote)
+			AnywayCaption(request.anywayNote)
 			if (FillButton.CANCEL in stage.view.buttons) {
 				TextButton(onClick = { onAction(FillButton.CANCEL) }, enabled = !request.acting) {
 					Text(stringResource(Res.string.request_cancel))
@@ -401,6 +428,7 @@ private fun StageContent(
 			}
 			stage.view.sublines.forEach { Caption(it.resolve()) }
 			AllFilesCaption(request.allFilesNote)
+			AnywayCaption(request.anywayNote)
 			if (ownedAlbumId != null) {
 				Button(onClick = { onOpenAlbum(ownedAlbumId) }, modifier = Modifier.fillMaxWidth()) {
 					Text(stringResource(Res.string.action_open_album))
@@ -608,6 +636,8 @@ private fun RecoveryContent(
 			}
 		}
 	}
+	// B-650: what a forced request from this card was answered, while the card is still shown.
+	AnywayCaption(request.anywayNote)
 	ActionOutcome(request)
 }
 
@@ -631,6 +661,16 @@ private fun AllFilesCaption(note: AllFilesNote) {
 		is AllFilesNote.Asked -> Caption(pluralStringResource(Res.plurals.info_asked_all_files, note.files, note.peer, note.files))
 		AllFilesNote.TracksOnly -> Caption(stringResource(Res.string.info_tracks_only))
 		AllFilesNote.None -> Unit
+	}
+}
+
+/** What lb-bot's echo said of a "Download it anyway" (B-650, contract C-8). */
+@Composable
+private fun AnywayCaption(note: AnywayNote) {
+	when (note) {
+		AnywayNote.AlreadyRunning -> Caption(stringResource(Res.string.info_anyway_already_running))
+		AnywayNote.NotTaken -> Caption(stringResource(Res.string.info_anyway_not_taken))
+		AnywayNote.None -> Unit
 	}
 }
 
@@ -660,4 +700,5 @@ private val FillButton.boxLabel
 		FillButton.CANCEL -> Res.string.request_cancel
 		FillButton.DISMISS -> Res.string.action_dismiss
 		FillButton.OPEN_ALBUM -> Res.string.action_open_album
+		FillButton.DOWNLOAD_ANYWAY -> Res.string.action_download_anyway
 	}

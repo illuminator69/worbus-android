@@ -53,7 +53,7 @@ fun releaseState(entry: DiscographyEntry, fill: LbFillEntry?): Pill {
 		else -> if (fill.state == "needs_match") {
 			Pill(FillText.Res(Res.string.lbbot_fill_needs_match), PillTone.WARN)
 		} else {
-			Pill(FillText.Res(failureHeadline(fill.failureKind)), PillTone.BAD)
+			Pill(FillText.Res(failureHeadline(fill.failureKind, fill.refusal)), PillTone.BAD)
 		}
 	}
 }

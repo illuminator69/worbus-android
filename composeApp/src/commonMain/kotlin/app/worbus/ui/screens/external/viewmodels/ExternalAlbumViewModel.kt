@@ -49,6 +49,8 @@ import app.worbus.domain.manager.liveRemoveAsk
 import app.worbus.domain.manager.removeAskFor
 import app.worbus.ui.screens.external.albumWishlistAfter
 import app.worbus.domain.manager.allFilesNote
+import app.worbus.domain.manager.AnywayNote
+import app.worbus.domain.manager.anywayNote
 import app.worbus.domain.manager.LbIndexSync
 import app.worbus.domain.manager.LbMirroredRelease
 import app.worbus.domain.manager.LbRelease
@@ -103,6 +105,13 @@ data class RequestUi(
 	val alreadyRunning: Boolean = false,
 	/** What lb-bot's answer said of a "Download all" (B-084); nothing until one is asked for. */
 	val allFilesNote: AllFilesNote = AllFilesNote.None,
+	/** B-650: what lb-bot's answer said of a "Download it anyway" (its echo); nothing until one is asked for. */
+	val anywayNote: AnywayNote = AnywayNote.None,
+	/**
+	 * B-650: the one confirmation of "Download it anyway…" is open. [AnywayAsk.source] is the picker's
+	 * flagged row; null is the failure card's (lb-bot takes the folder from its own record).
+	 */
+	val anywayAsk: AnywayAsk? = null,
 	/** Why the last request or fill action failed. */
 	val error: LbBotManager.LbError? = null,
 	/** lb-bot took the action's request but did not act on it, and said nothing. */
@@ -124,6 +133,9 @@ data class RequestUi(
 	/** B-396: a fill of this release-group another device started, as lb-bot reports it ([fillElsewhere]). */
 	val elsewhere: LbFillStatus? = null
 )
+
+/** B-650: what the open "Download it anyway?" confirmation will send when it is confirmed. */
+data class AnywayAsk(val source: LbGapSource?)
 
 /** A tracklist and the release (an edition's MBID) it was read from. */
 data class ShownTracklist(val release: String, val tracklist: LbTracklist)
@@ -752,7 +764,7 @@ class ExternalAlbumViewModel(
 		if (lbBotManager.ledger.value.any { it.key == rgid && !it.settled }) return
 		// B-396: nor one another device started, which the box shows running.
 		if (_state.value.request.elsewhere != null) return
-		updateRequest { it.copy(starting = true, error = null, refused = false, allFilesNote = AllFilesNote.None) }
+		updateRequest { it.copy(starting = true, error = null, refused = false, allFilesNote = AllFilesNote.None, anywayNote = AnywayNote.None) }
 		val quality = _state.value.request.quality
 		val edition = chosenEdition()
 		val artist = _state.value.detail?.artist.orEmpty()
@@ -803,14 +815,106 @@ class ExternalAlbumViewModel(
 	}
 
 	/**
+	 * B-650: open the one confirmation of "Download it anyway…" — for the picker's flagged row
+	 * ([source], its peer and folder) or, with null, for the failed fill's card.
+	 */
+	fun askAnyway(source: LbGapSource?) {
+		if (_state.value.request.starting || _state.value.request.acting) return
+		updateRequest { it.copy(anywayAsk = AnywayAsk(source)) }
+	}
+
+	fun dismissAnyway() {
+		updateRequest { it.copy(anywayAsk = null) }
+	}
+
+	/**
+	 * The confirmation's "Download anyway": the request of contract C-1 in the shape the ask was opened
+	 * for, then the answer said as C-8 says it — the echo, never the tap ([anywayNote]); a 409
+	 * `force_stale` is lb-bot's own sentence, shown as the error.
+	 */
+	fun confirmAnyway() {
+		val ask = _state.value.request.anywayAsk ?: return
+		updateRequest { it.copy(anywayAsk = null) }
+		if (ask.source != null) requestAnyway(ask.source) else fillAnyway()
+	}
+
+	/** The picker's row, forced (C-1's first shape). Taken as [request] takes a tap. */
+	private fun requestAnyway(source: LbGapSource) {
+		if (_state.value.request.starting) return
+		if (lbBotManager.ledger.value.any { it.key == rgid && !it.settled }) return
+		if (_state.value.request.elsewhere != null) return
+		updateRequest {
+			it.copy(starting = true, error = null, refused = false, allFilesNote = AllFilesNote.None, anywayNote = AnywayNote.None)
+		}
+		val quality = _state.value.request.quality
+		val edition = chosenEdition()
+		val artist = _state.value.detail?.artist.orEmpty()
+		val album = releaseTitle()
+		viewModelScope.launch {
+			when (val result = lbBotManager.downloadAnyway(rgid, quality, source, edition)) {
+				is LbBotManager.LbResult.Failed -> updateRequest { it.copy(error = result.error.takeUnless(::isDownloadsOffRefusal)) }
+				is LbBotManager.LbResult.Ok -> {
+					updateRequest {
+						it.copy(
+							alreadyRunning = result.value.existing,
+							anywayNote = anywayNote(result.value.ok, result.value.existing, result.value.overruleNames)
+						)
+					}
+					if (result.value.ok && result.value.releaseMbid.isNotBlank()) {
+						lbBotManager.startAlbumFill(
+							rgid = rgid,
+							releaseMbid = result.value.releaseMbid,
+							quality = quality,
+							artist = artist,
+							album = album,
+							totalTracks = edition?.totalTracks ?: 0,
+							source = source
+						)
+					}
+				}
+			}
+			updateRequest { it.copy(starting = false) }
+		}
+	}
+
+	/** The failed fill's card, forced (C-1's second shape: no source). Run to completion, as [fillAction]. */
+	private fun fillAnyway() {
+		if (lbBotManager.ledger.value.none { it.key == rgid }) return
+		if (_state.value.request.acting) return
+		updateRequest { it.copy(acting = true, error = null, refused = false, anywayNote = AnywayNote.None) }
+		viewModelScope.launch {
+			withContext(NonCancellable) {
+				val result = lbBotManager.downloadAnywayAgain(rgid)
+				updateRequest {
+					when (result) {
+						is LbBotManager.LbResult.Failed ->
+							it.copy(acting = false, error = result.error.takeUnless(::isDownloadsOffRefusal))
+						is LbBotManager.LbResult.Ok -> it.copy(
+							acting = false,
+							alreadyRunning = result.value.existing,
+							anywayNote = anywayNote(result.value.ok, result.value.existing, result.value.overruleNames),
+							refused = !result.value.ok
+						)
+					}
+				}
+			}
+		}
+	}
+
+	/**
 	 * One of the box's recovery rows, through the same [FillActions] the Downloads page uses. Run
 	 * to completion whether or not the page is still there: the request is the user's decision,
 	 * not the page's (the Downloads page learned it with a Cancel tapped just before backing out).
 	 */
 	fun fillAction(button: FillButton) {
+		// B-650: the failure card's "Download it anyway…" asks first; nothing is sent from here.
+		if (button == FillButton.DOWNLOAD_ANYWAY) {
+			askAnyway(null)
+			return
+		}
 		val entry = lbBotManager.ledger.value.firstOrNull { it.key == rgid } ?: return
 		if (_state.value.request.acting) return
-		updateRequest { it.copy(acting = true, error = null, refused = false) }
+		updateRequest { it.copy(acting = true, error = null, refused = false, anywayNote = AnywayNote.None) }
 		viewModelScope.launch {
 			withContext(NonCancellable) {
 				var error: LbBotManager.LbError? = null
@@ -837,6 +941,8 @@ class ExternalAlbumViewModel(
 					}
 					FillButton.DISMISS -> fillActions.dismiss(entry.key)
 					FillButton.OPEN_ALBUM -> Unit
+					// B-650: never from here; the box asks first and calls [downloadAnyway].
+					FillButton.DOWNLOAD_ANYWAY -> Unit
 				}
 				updateRequest { it.copy(acting = false, error = error, refused = refused) }
 			}

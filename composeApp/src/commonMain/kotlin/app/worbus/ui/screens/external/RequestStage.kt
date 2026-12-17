@@ -232,11 +232,29 @@ fun requestSteps(state: String, done: Int, total: Int): List<RequestStep> {
  * and a default is not.
  */
 fun preselectedSource(sources: List<LbGapSource>): Int? =
-	sources.indexOfFirst { it.recommended && it.artistVerified && it.albumMatchOk }.takeIf { it >= 0 }
+	sources.indexOfFirst { it.recommended && it.artistVerified && it.albumMatchOk && !it.otherVersions }.takeIf { it >= 0 }
+
+/** What the box's button under the source cards does for the chosen card (B-650, contract C-7 / C-8). */
+enum class SourceAction {
+	/** No card chosen: the button waits, disabled. */
+	NONE,
+	/** "Request this album". */
+	REQUEST,
+	/** "Download it anyway…": the chosen folder's files are named as other versions; the one confirmation first. */
+	ANYWAY
+}
+
+fun sourceAction(chosen: LbGapSource?): SourceAction = when {
+	chosen == null -> SourceAction.NONE
+	// Known by lb-bot's field, never by its flag's words (C-8).
+	chosen.otherVersions -> SourceAction.ANYWAY
+	else -> SourceAction.REQUEST
+}
 
 private val ACTION_ORDER = listOf(
 	FillButton.RETRY,
 	FillButton.TRY_ANOTHER,
+	FillButton.DOWNLOAD_ANYWAY,
 	FillButton.ALLOW_MP3,
 	FillButton.WISHLIST,
 	FillButton.CANCEL,
@@ -305,5 +323,7 @@ internal fun elsewhereEntry(status: LbFillStatus): LbFillEntry = LbFillEntry(
 	speedBps = status.speedBps,
 	lastSource = status.source,
 	verifyGaveUp = status.verifyGaveUp,
-	leftOut = status.leftOut ?: 0
+	leftOut = status.leftOut ?: 0,
+	refusal = status.refusal.orEmpty(),
+	overruleNames = status.overruleNames == true
 )

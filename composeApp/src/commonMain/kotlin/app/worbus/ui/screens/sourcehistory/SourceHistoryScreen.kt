@@ -381,6 +381,8 @@ private fun LazyListScope.historyGroup(
 					FillButton.WISHLIST -> actions.addToWishlist(entry)
 					FillButton.DISMISS -> actions.dismissFill(entry.key)
 					FillButton.OPEN_ALBUM -> onOpenAlbum(row)
+					// B-650: not offered on this list ([fillRowButtons]); the album page's box asks first.
+					FillButton.DOWNLOAD_ANYWAY -> Unit
 				}
 			},
 			modifier = animatedItem()

@@ -237,6 +237,13 @@ fun ExternalAlbumScreen(
 	val wishlistReader by lbBot.wishlistReader.collectAsState()
 	// B-507: an admin's Remove of an album other people asked for waits here for a yes.
 	val removeAsk by viewModel.removeAsk.collectAsStateWithLifecycle()
+	// B-650: "Download it anyway…" (the picker's flagged card, or the failure card) waits here for a yes.
+	if (state.request.anywayAsk != null) {
+		app.worbus.ui.screens.external.components.DownloadAnywayDialog(
+			onConfirm = viewModel::confirmAnyway,
+			onDismissRequest = viewModel::dismissAnyway
+		)
+	}
 	removeAsk?.let { ask ->
 		app.worbus.ui.screens.downloads.RemoveAskDialog(
 			ask,
@@ -418,6 +425,7 @@ fun ExternalAlbumScreen(
 					onQuality = viewModel::setQuality,
 					onAction = viewModel::fillAction,
 					onOpenAlbum = { albumId -> openAlbum(albumId, "artist", false) },
+					onAnyway = viewModel::askAnyway,
 					// A stage of another height (a tall source list giving way to a short request)
 					// left the box above the view with the page on the tracklist (seen on the AVD).
 					// When the box's top is scrolled off, it is brought back as it changes.

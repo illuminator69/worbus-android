@@ -6,6 +6,7 @@ import worbus.composeapp.generated.resources.lbbot_fail_filed_elsewhere
 import worbus.composeapp.generated.resources.lbbot_fail_format
 import worbus.composeapp.generated.resources.lbbot_fail_musicbrainz
 import worbus.composeapp.generated.resources.lbbot_fail_no_source
+import worbus.composeapp.generated.resources.lbbot_fail_other_versions
 import worbus.composeapp.generated.resources.lbbot_fail_placement
 import worbus.composeapp.generated.resources.lbbot_fail_transfer
 import worbus.composeapp.generated.resources.lbbot_fill_attempts
@@ -21,6 +22,7 @@ import worbus.composeapp.generated.resources.lbbot_fill_needs_match
 import worbus.composeapp.generated.resources.lbbot_fill_needs_pick
 import worbus.composeapp.generated.resources.lbbot_fill_needs_pick_hint
 import worbus.composeapp.generated.resources.lbbot_fill_no_retry
+import worbus.composeapp.generated.resources.lbbot_fill_own_titles
 import worbus.composeapp.generated.resources.lbbot_fill_placed
 import worbus.composeapp.generated.resources.lbbot_fill_placed_unindexed
 import worbus.composeapp.generated.resources.lbbot_fill_placing
@@ -45,6 +47,7 @@ import org.jetbrains.compose.resources.stringResource
 import app.worbus.domain.manager.LbFillEntry
 import app.worbus.domain.manager.LbFillStatus
 import app.worbus.domain.manager.LbGapTrack
+import app.worbus.domain.manager.REFUSAL_OTHER_VERSIONS
 import app.worbus.ui.components.sheets.lbUnavailableRes
 
 /**
@@ -77,7 +80,8 @@ fun FillText.resolve(): String = when (this) {
 	is FillText.Joined -> parts.map { it.resolve() }.joinToString(" · ")
 }
 
-enum class FillButton { CANCEL, ALLOW_MP3, RETRY, TRY_ANOTHER, WISHLIST, OPEN_ALBUM, DISMISS }
+/** [DOWNLOAD_ANYWAY] (B-650): "Download it anyway…", which opens the one confirmation before anything is sent. */
+enum class FillButton { CANCEL, ALLOW_MP3, RETRY, TRY_ANOTHER, WISHLIST, OPEN_ALBUM, DISMISS, DOWNLOAD_ANYWAY }
 
 enum class FillProgressKind { NONE, INDETERMINATE, DETERMINATE }
 
@@ -103,9 +107,13 @@ fun formatBytes(bytes: Long): String {
 
 private fun seconds(ms: Long): Long = (ms.coerceAtLeast(0L) + 500) / 1000
 
-/** The failure in a few words, from lb-bot's `failureKind`. Its own sentence stays
- *  below, verbatim — it carries the evidence. */
-fun failureHeadline(kind: String): StringResource = when (kind) {
+/** The failure in a few words, from lb-bot's `failureKind` — or its `refusal`, where the refusal has a
+ *  name of its own (B-650: `other_versions`, said whatever the kind). Its own sentence stays below,
+ *  verbatim — it carries the evidence. */
+fun failureHeadline(kind: String, refusal: String = ""): StringResource =
+	if (refusal == REFUSAL_OTHER_VERSIONS) Res.string.lbbot_fail_other_versions else failureHeadlineOfKind(kind)
+
+private fun failureHeadlineOfKind(kind: String): StringResource = when (kind) {
 	"no_source" -> Res.string.lbbot_fail_no_source
 	"format_rejected" -> Res.string.lbbot_fail_format
 	"transfer_failed" -> Res.string.lbbot_fail_transfer
@@ -142,6 +150,20 @@ fun runningHeadline(state: String, done: Int, total: Int, verifyGaveUp: Boolean 
 fun leftOutPart(leftOut: Int): FillText? =
 	if (leftOut > 0) FillText.Counted(Res.plurals.lbbot_fill_left_out, leftOut) else null
 
+/**
+ * What was asked of the folder, said where [leftOutPart] is said (B-650, contract C-8): what it left
+ * out, and "Filed under their own titles." for a fill lb-bot says it is filing at the user's word
+ * (`overruleNames`). With neither, null; with [leftOut] alone, exactly [leftOutPart].
+ */
+fun askedPart(leftOut: Int, overruleNames: Boolean): FillText? {
+	val parts = listOfNotNull(leftOutPart(leftOut), FillText.Res(Res.string.lbbot_fill_own_titles).takeIf { overruleNames })
+	return when (parts.size) {
+		0 -> null
+		1 -> parts[0]
+		else -> FillText.Joined(parts)
+	}
+}
+
 /** A line's own parts, then [extra]: one [FillText], or null when there is nothing to say. With
  *  no [extra] it is the plain joined string it always was. */
 private fun lineOf(parts: List<String>, extra: FillText?): FillText? {
@@ -166,10 +188,10 @@ fun fillDetailLine(status: LbFillStatus): FillText? = when {
 			parts += "${formatBytes(status.bytesDone)} / ${formatBytes(status.bytesTotal)}"
 			if (status.speedBps > 0L) parts += "${(status.speedBps / (1024.0 * 1024.0) * 10).toLong() / 10.0} MB/s"
 		}
-		lineOf(parts, leftOutPart(status.leftOut ?: 0))
+		lineOf(parts, askedPart(status.leftOut ?: 0, status.overruleNames == true))
 	}
 	status.state == "verified" || (status.state == "placed" && status.verifyGaveUp) ->
-		leftOutPart(status.leftOut ?: 0)
+		askedPart(status.leftOut ?: 0, status.overruleNames == true)
 	else -> null
 }
 
@@ -197,7 +219,7 @@ fun describeFill(
 				if (entry.bytesTotal > 0L) parts += "${formatBytes(entry.bytesDone)} / ${formatBytes(entry.bytesTotal)}"
 				if (entry.speedBps > 0L) parts += "${(entry.speedBps / (1024.0 * 1024.0) * 10).toLong() / 10.0} MB/s"
 				if (entry.lastSource.isNotBlank()) parts += "@${entry.lastSource}"
-				lineOf(parts, leftOutPart(entry.leftOut))?.let { sublines += it }
+				lineOf(parts, askedPart(entry.leftOut, entry.overruleNames))?.let { sublines += it }
 				if (entry.failedFiles > 0) sublines += FillText.Res(Res.string.lbbot_fill_failed_files, listOf(entry.failedFiles))
 				progress = if (entry.bytesTotal > 0L || entry.total > 0) FillProgressKind.DETERMINATE else FillProgressKind.INDETERMINATE
 				percent = entry.percent
@@ -228,7 +250,7 @@ fun describeFill(
 			FillText.Res(Res.string.lbbot_fill_cancelled)
 		}
 		"done" -> {
-			leftOutPart(entry.leftOut)?.let { sublines += it }
+			askedPart(entry.leftOut, entry.overruleNames)?.let { sublines += it }
 			if (entry.rgid.isNotBlank()) buttons += FillButton.OPEN_ALBUM
 			FillText.Res(if (entry.verifyGaveUp) Res.string.lbbot_fill_placed_unindexed else Res.string.lbbot_fill_verified)
 		}
@@ -252,17 +274,24 @@ fun describeFill(
 					sublines += FillText.Res(Res.string.lbbot_fill_retry_in, listOf(seconds(entry.retryAt - now)))
 					if (entry.canCancel) buttons += FillButton.CANCEL
 				}
-				val wishlistable = wishlistAvailable && entry.failureKind == "no_source" && entry.rgid.isNotBlank()
+				// B-650: a folder refused for its names is not "nobody is sharing this one": no wishlist line, and
+				// "Download it anyway…" where lb-bot says it can be overruled (an admin's, a folder it still holds).
+				val otherVersions = entry.refusal == REFUSAL_OTHER_VERSIONS
+				val wishlistable = wishlistAvailable && entry.failureKind == "no_source" && entry.rgid.isNotBlank() &&
+					!otherVersions
 				if (entry.mp3WouldHelp) buttons += FillButton.ALLOW_MP3
 				if (entry.canRetry) buttons += FillButton.RETRY
 				if (entry.canTryAnotherSource) buttons += FillButton.TRY_ANOTHER
+				if (otherVersions && entry.forceable && !entry.isGap && entry.rgid.isNotBlank()) {
+					buttons += FillButton.DOWNLOAD_ANYWAY
+				}
 				if (wishlistable) {
 					buttons += FillButton.WISHLIST
 					explain = FillText.Res(Res.string.lbbot_fill_wishlist_hint)
-				} else if (!entry.canRetry && !entry.mp3WouldHelp) {
+				} else if (!entry.canRetry && !entry.mp3WouldHelp && FillButton.DOWNLOAD_ANYWAY !in buttons) {
 					explain = FillText.Res(Res.string.lbbot_fill_no_retry)
 				}
-				FillText.Res(failureHeadline(entry.failureKind))
+				FillText.Res(failureHeadline(entry.failureKind, entry.refusal))
 			}
 		}
 	}
