@@ -1591,6 +1591,26 @@ Rules, each with a reason:
   a new search or a view naming another peer, where nothing is shown until a full view says.
   Only the album picker reads `extraFiles`: the gaps box's cards have no "Download all". Worbus for desktop's
   `album-download.ts` is the hand-mirrored twin.
+- **"Download it anyway" is the admin's explicit word, said in two places only (B-650 / S-161; the
+  contract is `navi-connect/PLAN-lbbot-download-anyway-2026-12-17.md` C-1 to C-9).** A source row lb-bot
+  reads as files named for other versions of the album's tracks carries `otherVersions: true` (its label
+  rides in `flags`, drawn as every flag is); the row is known by the field, never by the label. It is
+  never preselected (`preselectedSource`) and never taken by the one-tap (`acquireRefusal`:
+  `OTHER_VERSIONS` first, then a first row with `coverageFull` false, which is also how lb-bot marks a row
+  its budget did not read), it has no "Download all", and the box's button for it reads "Download it
+  anyway…" (`sourceAction`). A failed fill with `refusal: "other_versions"` has its own headline (also on a
+  row drawn from `/lb/activity`, `failureHeadline(kind, refusal)`), no wishlist, and "Download it anyway…"
+  only when lb-bot says `forceable` (stripped for a non-admin). Both open ONE confirmation
+  (`DownloadAnywayDialog`, composed by `ExternalAlbumScreen` from `RequestUi.anywayAsk`) and only then send
+  `overruleNames: true`, in exactly two shapes (`albumDownloadAnywayRequest`): with the picked peer AND
+  folder, or, from the card, with no source at all (`downloadAnywayAgain`, the row's edition; lb-bot reads
+  the folder off its own record or answers 409 `force_stale`, shown as its sentence). A peer without its
+  folder is refused unsent; the key is never sent false. The echo decides what is said (`anywayNote`).
+  The Downloads list does not offer the button (`fillRowButtons`): its confirmation is the box's. The
+  view's `refusal` / `forceable` / `overruleNames` are nullable and kept like `leftOut`, each on its own
+  (`fillKeepingLeftOut`), and ride the persisted watch (reset by `reopened`); a fill with `overruleNames`
+  says "Filed under their own titles." where `leftOut`'s line is said (`askedPart`). Tests:
+  `DownloadAnywayTest`, `FillOtherVersionsTest`, `DownloadAnywayStageTest`.
 - **A cancel is `cancelled`, not a retryable failure.** `canRetry` is false on a cancelled row —
   a cancel is restarted from the album page — and Cancel is offered from the server's own
   `cancellable` field, never on `placing`/`placed`. `cancelFill` answers "too late" when lb-bot
