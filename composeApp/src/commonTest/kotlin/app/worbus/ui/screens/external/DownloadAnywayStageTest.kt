@@ -3,12 +3,17 @@ package app.worbus.ui.screens.external
 import app.worbus.domain.manager.DownloadsAccess
 import app.worbus.domain.manager.LbFillEntry
 import app.worbus.domain.manager.LbGapSource
+import app.worbus.domain.manager.LbResolvedEdition
+import app.worbus.domain.manager.LbWatch
+import app.worbus.domain.manager.albumDownloadAnywayRequest
+import app.worbus.domain.manager.failureCardAnywayRequest
 import app.worbus.ui.components.common.FillButton
 import app.worbus.ui.components.common.fillRowButtons
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -74,6 +79,48 @@ class DownloadAnywayStageTest {
 		assertEquals(Support.ADMIN_ONLY, requestSupport(true, DownloadsAccess.ADMIN_ONLY, sourcePicker = true))
 		assertEquals(RequestStage.AdminOnly, requestStage(input(Support.ADMIN_ONLY, failed(forceable = true))))
 		assertEquals(RequestStage.Absent, requestStage(input(requestSupport(true, DownloadsAccess.ROLE_UNKNOWN, true), failed(forceable = true))))
+	}
+
+	// --- review N-4: the view model's two paths, as the pure steps it takes ---------------------
+
+	@Test
+	fun theFailureCardsButtonOnlyOpensTheConfirmation() {
+		// `fillAction(DOWNLOAD_ANYWAY)` asks; it never reaches FillActions or the network.
+		assertEquals(AnywayAsk(source = null), anywayAskFor(FillButton.DOWNLOAD_ANYWAY))
+		for (other in FillButton.entries - FillButton.DOWNLOAD_ANYWAY) assertNull(anywayAskFor(other), other.name)
+	}
+
+	@Test
+	fun nothingIsSentWithoutAnOpenConfirmation() {
+		// Cancel, Back and a tap outside close the ask; a "Download anyway" with none open sends nothing.
+		assertNull(anywaySendOnConfirm(null))
+	}
+
+	@Test
+	fun thePickersRowLeadsToTheRequestWithBothSourceFields() {
+		val flagged = source(otherVersions = true)
+		val send = anywaySendOnConfirm(AnywayAsk(flagged))
+		assertEquals(AnywaySend.Picked(flagged), send)
+		val body = assertNotNull(
+			albumDownloadAnywayRequest("rg-1", "flac", (send as AnywaySend.Picked).source, LbResolvedEdition("rel-1", "A", "After", 5))
+		)
+		assertEquals("bob", body.sourceUsername)
+		assertEquals("Music\\bob", body.sourceFolder)
+		assertEquals(true, body.overruleNames)
+	}
+
+	@Test
+	fun theFailureCardLeadsToTheRequestWithNoSourceFields() {
+		val send = anywaySendOnConfirm(assertNotNull(anywayAskFor(FillButton.DOWNLOAD_ANYWAY)))
+		assertEquals(AnywaySend.Card, send)
+		val row = LbWatch(
+			kind = "album", key = "rg-1", releaseMbid = "rel-1", sourcePeer = "bob", sourceFolder = "Music\\bob",
+			settled = true, outcome = "failed", refusal = "other_versions", forceable = true
+		)
+		val body = assertNotNull(failureCardAnywayRequest(row))
+		assertNull(body.sourceUsername)
+		assertNull(body.sourceFolder)
+		assertEquals(true, body.overruleNames)
 	}
 
 	@Test

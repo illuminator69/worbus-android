@@ -51,6 +51,10 @@ import app.worbus.ui.screens.external.albumWishlistAfter
 import app.worbus.domain.manager.allFilesNote
 import app.worbus.domain.manager.AnywayNote
 import app.worbus.domain.manager.anywayNote
+import app.worbus.ui.screens.external.AnywayAsk
+import app.worbus.ui.screens.external.AnywaySend
+import app.worbus.ui.screens.external.anywayAskFor
+import app.worbus.ui.screens.external.anywaySendOnConfirm
 import app.worbus.domain.manager.LbIndexSync
 import app.worbus.domain.manager.LbMirroredRelease
 import app.worbus.domain.manager.LbRelease
@@ -133,9 +137,6 @@ data class RequestUi(
 	/** B-396: a fill of this release-group another device started, as lb-bot reports it ([fillElsewhere]). */
 	val elsewhere: LbFillStatus? = null
 )
-
-/** B-650: what the open "Download it anyway?" confirmation will send when it is confirmed. */
-data class AnywayAsk(val source: LbGapSource?)
 
 /** A tracklist and the release (an edition's MBID) it was read from. */
 data class ShownTracklist(val release: String, val tracklist: LbTracklist)
@@ -833,9 +834,12 @@ class ExternalAlbumViewModel(
 	 * `force_stale` is lb-bot's own sentence, shown as the error.
 	 */
 	fun confirmAnyway() {
-		val ask = _state.value.request.anywayAsk ?: return
+		val send = anywaySendOnConfirm(_state.value.request.anywayAsk) ?: return
 		updateRequest { it.copy(anywayAsk = null) }
-		if (ask.source != null) requestAnyway(ask.source) else fillAnyway()
+		when (send) {
+			is AnywaySend.Picked -> requestAnyway(send.source)
+			AnywaySend.Card -> fillAnyway()
+		}
 	}
 
 	/** The picker's row, forced (C-1's first shape). Taken as [request] takes a tap. */
@@ -908,8 +912,8 @@ class ExternalAlbumViewModel(
 	 */
 	fun fillAction(button: FillButton) {
 		// B-650: the failure card's "Download it anyway…" asks first; nothing is sent from here.
-		if (button == FillButton.DOWNLOAD_ANYWAY) {
-			askAnyway(null)
+		anywayAskFor(button)?.let { ask ->
+			askAnyway(ask.source)
 			return
 		}
 		val entry = lbBotManager.ledger.value.firstOrNull { it.key == rgid } ?: return

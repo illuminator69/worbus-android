@@ -1601,16 +1601,19 @@ Rules, each with a reason:
   anyway…" (`sourceAction`). A failed fill with `refusal: "other_versions"` has its own headline (also on a
   row drawn from `/lb/activity`, `failureHeadline(kind, refusal)`), no wishlist, and "Download it anyway…"
   only when lb-bot says `forceable` (stripped for a non-admin). Both open ONE confirmation
-  (`DownloadAnywayDialog`, composed by `ExternalAlbumScreen` from `RequestUi.anywayAsk`) and only then send
+  (`DownloadAnywayDialog`, composed by `ExternalAlbumScreen` from `RequestUi.anywayAsk`; the steps are pure,
+  `anywayAskFor` and `anywaySendOnConfirm` in `DownloadAnywayFlow.kt`) and only then send
   `overruleNames: true`, in exactly two shapes (`albumDownloadAnywayRequest`): with the picked peer AND
-  folder, or, from the card, with no source at all (`downloadAnywayAgain`, the row's edition; lb-bot reads
+  folder, or, from the card, with no source at all (`failureCardAnywayRequest`: the row's edition and its
+  MP3 opt-in, as a retry resends them; lb-bot reads
   the folder off its own record or answers 409 `force_stale`, shown as its sentence). A peer without its
   folder is refused unsent; the key is never sent false. The echo decides what is said (`anywayNote`).
   The Downloads list does not offer the button (`fillRowButtons`): its confirmation is the box's. The
   view's `refusal` / `forceable` / `overruleNames` are nullable and kept like `leftOut`, each on its own
   (`fillKeepingLeftOut`), and ride the persisted watch (reset by `reopened`); a fill with `overruleNames`
   says "Filed under their own titles." where `leftOut`'s line is said (`askedPart`). Tests:
-  `DownloadAnywayTest`, `FillOtherVersionsTest`, `DownloadAnywayStageTest`.
+  `DownloadAnywayTest`, `FillOtherVersionsTest`, `DownloadAnywayStageTest`, and `DownloadAnywayCopyTest`
+  (C-8's eight strings, word for word).
 - **A cancel is `cancelled`, not a retryable failure.** `canRetry` is false on a cancelled row —
   a cancel is restarted from the album page — and Cancel is offered from the server's own
   `cancellable` field, never on `placing`/`placed`. `cancelFill` answers "too late" when lb-bot
