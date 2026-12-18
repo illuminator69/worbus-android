@@ -924,7 +924,7 @@
 	<string name="lbbot_fail_other_versions">This source's files are named as other versions</string>
 	<string name="action_download_anyway">Download it anyway…</string>
 	<string name="download_anyway_title">Download it anyway?</string>
-	<string name="download_anyway_body">These files' names say they are other versions of the album's tracks. They will be filed in this album under their own titles, and the album's own tracks will still count as missing.</string>
+	<string name="download_anyway_body">These files' names say they are other versions of the album's tracks. They will be filed in this album under their own titles, and the album's own tracks may still count as missing.</string>
 	<string name="download_anyway_confirm">Download anyway</string>
 	<string name="lbbot_fill_own_titles">Filed under their own titles.</string>
 	<string name="info_anyway_already_running">This album is already downloading. That download was not changed.</string>

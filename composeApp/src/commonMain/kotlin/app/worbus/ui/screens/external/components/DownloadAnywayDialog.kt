@@ -20,7 +20,7 @@ import worbus.composeapp.generated.resources.download_anyway_title
 /**
  * B-650 / S-161: the one confirmation before "Download it anyway" (contract C-8; the same words in all
  * three clients). It says what lb-bot will do (B1): the files are filed in this album under their own
- * titles, and the album's own tracks still count as missing. Download anyway sends the request; Cancel,
+ * titles, and the album's own tracks may still count as missing. Download anyway sends the request; Cancel,
  * Back and a tap outside send nothing. Built from the app's own dialog, as B-507's Remove ask is.
  */
 @Composable
