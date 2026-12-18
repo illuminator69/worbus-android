@@ -3568,8 +3568,12 @@ class LbBotManager(
 		source: LbGapSource?,
 		edition: LbResolvedEdition? = null
 	): LbResult<LbDownloadResult> {
-		val body = albumDownloadAnywayRequest(rgid, quality, source, edition)
-			?: return LbResult.Failed(LbError.Rejected(400, ""))
+		return postAnyway(albumDownloadAnywayRequest(rgid, quality, source, edition))
+	}
+
+	/** One forced request, or a 400 unsent when its body could not be built as the contract allows. */
+	private suspend fun postAnyway(body: LbDownloadRequest?): LbResult<LbDownloadResult> {
+		if (body == null) return LbResult.Failed(LbError.Rejected(400, ""))
 		return when (val res = postJson<_, LbDownloadResponse>("/lb/album/download", body)) {
 			is LbResult.Failed -> res
 			is LbResult.Ok -> LbResult.Ok(albumDownloadResult(res.value))
@@ -3584,11 +3588,7 @@ class LbBotManager(
 	 */
 	suspend fun downloadAnywayAgain(key: String): LbResult<LbDownloadResult> {
 		val watch = loadWatches()[key] ?: return LbResult.Failed(LbError.Rejected(404, ""))
-		if (watch.kind == KIND_GAP) return LbResult.Failed(LbError.Rejected(400, ""))
-		val edition = watch.releaseMbid.takeIf { it.isNotBlank() }?.let {
-			LbResolvedEdition(releaseMbid = it, artist = watch.artist, title = watch.album, totalTracks = watch.editionTotalTracks)
-		}
-		val res = downloadAnyway(watch.key, watch.quality, source = null, edition = edition)
+		val res = postAnyway(failureCardAnywayRequest(watch))
 		if (res is LbResult.Ok && res.value.ok && res.value.releaseMbid.isNotBlank()) {
 			reopen(watch.key, res.value.releaseMbid, allowMp3 = watch.allowMp3)
 		}

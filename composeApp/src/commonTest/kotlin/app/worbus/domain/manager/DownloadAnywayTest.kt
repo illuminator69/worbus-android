@@ -54,6 +54,38 @@ class DownloadAnywayTest {
 		assertNull(albumDownloadAnywayRequest("", "", picked, edition))
 	}
 
+	private fun failedRow(allowMp3: Boolean) = LbWatch(
+		kind = "album", key = "rg-1", releaseMbid = "rel-1", quality = "flac", artist = "After", album = "After EP",
+		editionTotalTracks = 5, sourcePeer = "bob", sourceFolder = "Music\\After (Live at Brixton)",
+		settled = true, outcome = "failed", refusal = REFUSAL_OTHER_VERSIONS, forceable = true, allowMp3 = allowMp3
+	)
+
+	@Test
+	fun theFailureCardKeepsTheRowsMp3OptInAndNamesNoSource() {
+		// Review N-1: as a retry resends it (`allowMp3 || watch.allowMp3`); desktop sends it too.
+		val body = sent(failureCardAnywayRequest(failedRow(allowMp3 = true)))
+		assertEquals(JsonPrimitive(true), body["allowMp3"])
+		assertEquals(JsonPrimitive(true), body["overruleNames"])
+		assertFalse("sourceUsername" in body, "the card names no source, though the row knows its peer")
+		assertFalse("sourceFolder" in body)
+		assertEquals(JsonPrimitive("rel-1"), body["release_mbid"])
+		assertEquals(JsonPrimitive("rg-1"), body["rgid"])
+		assertEquals(JsonPrimitive("flac"), body["quality"])
+	}
+
+	@Test
+	fun theFailureCardOfARowWithoutTheOptInSendsNone() {
+		// The retry's own shape: the opt-in is omitted rather than sent false.
+		val body = sent(failureCardAnywayRequest(failedRow(allowMp3 = false)))
+		assertFalse("allowMp3" in body, body.toString())
+		assertEquals(JsonPrimitive(true), body["overruleNames"])
+	}
+
+	@Test
+	fun aGapRowHasNoFailureCardRequest() {
+		assertNull(failureCardAnywayRequest(failedRow(allowMp3 = false).copy(kind = "gap")))
+	}
+
 	@Test
 	fun theKeyIsNeverSentFalse() {
 		// An ordinary download carries no key at all; there is no request with `overruleNames: false`.

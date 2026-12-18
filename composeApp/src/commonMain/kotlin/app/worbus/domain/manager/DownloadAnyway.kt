@@ -88,3 +88,16 @@ fun acquireRefusal(top: LbGapSource, quality: String): AcquireReason? {
 	return null
 }
 
+
+/**
+ * The failure card's "Download it anyway" (C-1's second shape) for the ledger row [watch]: no source at
+ * all, even though the row knows its peer (lb-bot reads the folder off its own record), and the row's
+ * release and its MP3 opt-in as [LbBotManager.retry] resends them (review N-1). Null for a gap row, which has no card.
+ */
+internal fun failureCardAnywayRequest(watch: LbWatch): LbDownloadRequest? {
+	if (watch.kind == "gap") return null
+	val edition = watch.releaseMbid.takeIf { it.isNotBlank() }?.let {
+		LbResolvedEdition(releaseMbid = it, artist = watch.artist, title = watch.album, totalTracks = watch.editionTotalTracks)
+	}
+	return albumDownloadAnywayRequest(watch.key, watch.quality, source = null, edition = edition, allowMp3 = watch.allowMp3)
+}
