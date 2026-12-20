@@ -84,8 +84,9 @@ private val GENERIC_SUBFOLDER = Regex(
  *
  * Tapping a card selects it and opens its file listing; the highlight eases from the old card to the
  * new one (the owner's note on the first build: it switched instantly). The selected card carries the second
- * action when its folder holds more than the album (B-084, [sourceExtras]); the first, "Request
- * this album", is the box's own button under the cards.
+ * action when its folder holds more than the album (B-084, [sourceExtras]); the first ("Request this
+ * album" in the request box, "Request N tracks" in the gaps box) is the caller's, drawn right under the
+ * chosen card through [belowSelected].
  */
 @Composable
 fun SourceCards(
@@ -97,7 +98,7 @@ fun SourceCards(
 	onRequestAll: (LbGapSource) -> Unit,
 	/** The folder listing fetched for a card, where the route does not carry it (a gap's). */
 	listingFor: (LbGapSource) -> LbSourceFiles? = { null },
-	/** Drawn right under the chosen card: the gaps box puts its Request button there. */
+	/** Drawn right under the chosen card: both boxes put their Request button there. */
 	belowSelected: (@Composable () -> Unit)? = null
 ) {
 	val motion = rememberFoldMotion()

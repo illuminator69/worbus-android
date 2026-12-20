@@ -51,7 +51,6 @@ class QueueGeneratorLineTest {
 		assertFalse(MixKind.playsAsStation(MixKind.GENRE, engine = true))
 		val line = lineFor(GeneratedQueue.ofMix(genre))
 		assertEquals(QueueGenerator.Generated("Rock", audioMuse = false), line)
-		assertFalse(wearsAudioMuseColour(line))
 	}
 
 	@Test
@@ -59,7 +58,6 @@ class QueueGeneratorLineTest {
 		assertFalse(MixKind.playsAsStation(MixKind.ARTIST, engine = false))
 		val line = lineFor(GeneratedQueue.ofMix(artist))
 		assertEquals(QueueGenerator.Generated("More Neil Young", audioMuse = false), line)
-		assertFalse(wearsAudioMuseColour(line))
 	}
 
 	@Test
@@ -74,14 +72,12 @@ class QueueGeneratorLineTest {
 		assertEquals(expected, queueGenerator(artistStation, "q_1", null, generated = null))
 		// A station bound to the queue is what built it, whatever was generated before it.
 		assertEquals(expected, queueGenerator(artistStation, "q_1", null, generated = GeneratedQueue.ofMix(genre)))
-		assertTrue(wearsAudioMuseColour(expected))
 	}
 
 	@Test
 	fun aMoodSearchIsSaidAsItIsSavedAndCreditedToAudioMuse() {
 		val line = lineFor(GeneratedQueue.ofMoodSearch("Search: rainy night"))
 		assertEquals(QueueGenerator.Generated("Search: rainy night", audioMuse = true), line)
-		assertTrue(wearsAudioMuseColour(line))
 	}
 
 	@Test

@@ -131,6 +131,17 @@
 		     library module and has no manifest of its own — same reason
 		     PlaybackService above is declared here while its class lives there.
 		     Not exported: it is started only by DownloadForegroundController. -->
+		<!-- I-014: the hub's devices as system media routes (the shade's output switcher). The class needs
+		     API 30; `hub_routes_enabled` is true from values-v30 on. Only the system can call it. -->
+		<service
+			android:name="app.worbus.shared.HubRouteProviderService"
+			android:enabled="@bool/hub_routes_enabled"
+			android:exported="true">
+			<intent-filter>
+				<action android:name="android.media.MediaRoute2ProviderService" />
+			</intent-filter>
+		</service>
+
 		<service
 			android:name="app.worbus.shared.DownloadService"
 			android:enabled="true"

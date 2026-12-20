@@ -56,9 +56,6 @@ import kotlin.time.TimeSource
  * **Without it** (no hub, an older hub, the engine down) radio is Navidrome's similar songs as it
  * always was, and autoplay is [AutoDj], a port of upstream Feishin's. No path here tops a queue
  * up with whole-library random songs except Auto DJ's own last step, which is upstream's.
- *
- * [isAudioMuseMix] is true while the queue is a station's, or exactly the last queue generated
- * here when AudioMuse chose its songs ([wearsAudioMuseColour]): the mini player's AudioMuse colour.
  */
 /** How long [RadioManager.markHubSwapIn] waits for the hub's edited queue. */
 private const val HUB_SWAP_WAIT_MS = 3_000L
@@ -162,10 +159,6 @@ class RadioManager(
 
 	/** A station request (or an Auto DJ top-up) is out. */
 	val busy: StateFlow<Boolean> get() = stationManager.busy
-
-	val isAudioMuseMix: StateFlow<Boolean> = queueGenerator
-		.map { wearsAudioMuseColour(it) }
-		.stateIn(scope, SharingStarted.WhileSubscribed(5_000), false)
 
 	/**
 	 * The station bound to the queue on screen (this device's record, or the session's while another

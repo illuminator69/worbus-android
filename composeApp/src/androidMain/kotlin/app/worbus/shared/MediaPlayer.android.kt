@@ -177,6 +177,8 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 	private val preferenceManager: PreferenceManager by inject()
 	private val hubManager: HubManager by inject()
 	private val appPresence: AppPresence by inject()
+	private val hubRouteSession: HubRouteSession by inject()
+	private var routeDiscovery: HubRouteDiscovery? = null
 	private val equaliserManager: EqualiserManager by inject()
 	private val audioGainProcessor: AudioGainProcessor by inject()
 	private val imageLoader: ImageLoader by inject()
@@ -374,8 +376,10 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 		remotePlayer =
 			RemoteSessionPlayer(
 				Looper.getMainLooper(), hubManager, sessionManager, serviceScope,
-				appPresence.volumeKeysGoRemote
+				appPresence.volumeKeysGoRemote, hubRouteSession.id
 			)
+		// I-014: ask the system for the hub's routes while there are media controls to tap.
+		routeDiscovery = HubRouteDiscovery.start(this)
 		serviceScope.launch {
 			hubManager.isRemoteActive.collect { remote ->
 				val session = mediaLibrarySession ?: return@collect
@@ -459,6 +463,8 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 		}
 		exoPlayer?.release()
 		remotePlayer?.release()
+		routeDiscovery?.close()
+		routeDiscovery = null
 		streamingClient?.close()
 		streamingClient = null
 		super.onDestroy()
