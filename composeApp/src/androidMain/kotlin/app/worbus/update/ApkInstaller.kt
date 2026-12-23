@@ -25,6 +25,27 @@ object ApkInstaller {
 	internal val mutableEvents = MutableSharedFlow<InstallEvent>(extraBufferCapacity = 8)
 	val events: SharedFlow<InstallEvent> = mutableEvents
 
+	/** The open session, and Android's confirm screen for it once the status receiver has it. */
+	@Volatile internal var sessionId: Int = -1
+	@Volatile internal var pendingConfirm: Intent? = null
+
+	/**
+	 * Back in Worbus while installing. Android may not have shown its confirm screen (an app in the
+	 * background may not start activities), or it was left by Home: show it again from the
+	 * foreground. False when the session is gone with no answer.
+	 */
+	fun resumePending(context: Context): Boolean {
+		val id = sessionId
+		if (id < 0 || context.packageManager.packageInstaller.getSessionInfo(id) == null) {
+			pendingConfirm = null
+			return false
+		}
+		pendingConfirm?.let { confirm ->
+			runCatching { context.startActivity(Intent(confirm).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+		}
+		return true
+	}
+
 	fun canInstall(context: Context): Boolean =
 		Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
 
@@ -49,9 +70,14 @@ object ApkInstaller {
 				setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
 			}
 		}
-		val sessionId = installer.createSession(params)
+		var id = -1
 		try {
-			installer.openSession(sessionId).use { session ->
+			// Inside the try: a refused session (too many open, a SecurityException) is a failure
+			// the sheet shows, never an exception out of a coroutine with no handler.
+			id = installer.createSession(params)
+			pendingConfirm = null
+			sessionId = id
+			installer.openSession(id).use { session ->
 				apk.inputStream().use { input ->
 					session.openWrite("base.apk", 0, apk.length()).use { output ->
 						input.copyTo(output)
@@ -64,15 +90,17 @@ object ApkInstaller {
 					(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
 				val status = PendingIntent.getBroadcast(
 					context,
-					sessionId,
+					id,
 					Intent(context, InstallStatusReceiver::class.java).putExtra(EXTRA_APK, apk.path),
 					flags
 				)
+				// No Started event after this: the controller is already Installing, and a late one could
+				// overwrite a failure the receiver reported first.
 				session.commit(status.intentSender)
 			}
-			mutableEvents.tryEmit(InstallEvent.Started)
 		} catch (e: Exception) {
-			runCatching { installer.abandonSession(sessionId) }
+			if (id >= 0) runCatching { installer.abandonSession(id) }
+			sessionId = -1
 			apk.delete()
 			mutableEvents.tryEmit(InstallEvent.Failed(e.message ?: "install failed"))
 		}
@@ -92,10 +120,15 @@ class InstallStatusReceiver : BroadcastReceiver() {
 				intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
 			else intent.getParcelableExtra(Intent.EXTRA_INTENT)
 			if (confirm != null) {
-				context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+				// Kept: if Worbus is in the background this start is blocked, and the sheet shows it
+				// again when the user comes back (ApkInstaller.resumePending).
+				ApkInstaller.pendingConfirm = confirm
+				runCatching { context.startActivity(Intent(confirm).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 				return
 			}
 		}
+		ApkInstaller.sessionId = -1
+		ApkInstaller.pendingConfirm = null
 		intent.getStringExtra(ApkInstaller.EXTRA_APK)?.let { File(it).delete() }
 		ApkInstaller.mutableEvents.tryEmit(
 			when (status) {

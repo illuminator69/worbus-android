@@ -25,7 +25,9 @@ import java.net.URL
 class AndroidUpdateActions(private val context: Context) : UpdateActions {
 	private val downloader = ApkDownloader(context.cacheDir)
 
-	override fun clear() = downloader.clear()
+	override suspend fun clear() = withContext(Dispatchers.IO) { downloader.clear() }
+
+	override fun resumePendingInstall(): Boolean = ApkInstaller.resumePending(context)
 
 	override suspend fun fetchVerified(
 		release: GitHubRelease,
@@ -122,6 +124,9 @@ class PreferenceUpdatePrefs(private val preferences: PreferenceManager) : Update
 	override var lastCheckMs: Long
 		get() = preferences.updateLastCheckMs
 		set(value) { preferences.updateLastCheckMs = value }
+	override var pending: String
+		get() = preferences.updatePendingVersion
+		set(value) { preferences.updatePendingVersion = value }
 }
 
 fun isDebuggable(context: Context): Boolean =

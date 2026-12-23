@@ -27,6 +27,7 @@ class UpdateControllerTest {
 	private class FakePrefs(override var popups: Boolean = true) : UpdatePrefs {
 		override var skipped: String = ""
 		override var lastCheckMs: Long = 0L
+		override var pending: String = ""
 	}
 
 	private class FakeActions : UpdateActions {
@@ -35,9 +36,14 @@ class UpdateControllerTest {
 		var permissionPages = 0
 		val installed = mutableListOf<String>()
 		var fail: UpdateProblem? = null
-		override fun clear() { cleared++ }
+		var installPending = false
+		var hold: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+		var percentLater: ((Int) -> Unit)? = null
+		override suspend fun clear() { cleared++ }
+		override fun resumePendingInstall() = installPending
 		override suspend fun fetchVerified(release: GitHubRelease, onPercent: (Int) -> Unit, onVerifying: () -> Unit): String {
 			onPercent(50)
+			hold?.let { percentLater = onPercent; it.await() }
 			fail?.let { throw it }
 			onVerifying()
 			return "/cache/updates/Worbus-v0.9.1.apk"
@@ -52,11 +58,17 @@ class UpdateControllerTest {
 	private var now = 10 * day
 	private val prefs = FakePrefs()
 	private val actions = FakeActions()
-	private fun controller(status: Int = 200, body: String = releaseBody) = UpdateController(
-		prefs = prefs, actions = actions,
-		checker = UpdateChecker(offered = true) { calls++; status to body },
-		current = "0.9.0", scope = scope, now = { now }
-	)
+	private var status = 200
+	private var body = releaseBody
+	private fun controller(status: Int = 200, body: String = releaseBody): UpdateController {
+		this.status = status
+		this.body = body
+		return UpdateController(
+			prefs = prefs, actions = actions,
+			checker = UpdateChecker(offered = true) { calls++; this.status to this.body },
+			current = "0.9.0", scope = scope, now = { now }, resumeGraceMs = 0
+		)
+	}
 
 	@AfterTest
 	fun tearDown() = scope.cancel()
@@ -176,5 +188,62 @@ class UpdateControllerTest {
 		c.download()
 		assertTrue(c.visible.value)
 		assertIs<SheetPhase.Problem>(c.sheet.value?.phase)
+	}
+	@Test
+	fun aFailedAutomaticCheckIsNotStampedSoTheNextHourRetries() {
+		controller(status = 429).apply { start(); waitIdle() }
+		assertEquals(0L, prefs.lastCheckMs)
+	}
+
+	@Test
+	fun installingWithNoAnswerFromAndroidGoesBackToOfferOnReturn() {
+		val c = controller().apply { start(); waitIdle() }
+		c.download()
+		assertEquals(SheetPhase.Installing, c.sheet.value?.phase)
+		actions.installPending = true // the confirm screen is still there: it is shown again, phase kept
+		c.onResume()
+		assertEquals(SheetPhase.Installing, c.sheet.value?.phase)
+		actions.installPending = false // the session is gone and no status came
+		c.onResume()
+		assertEquals(SheetPhase.Offer(Copy(Res.string.update_install_aborted)), c.sheet.value?.phase)
+		assertTrue(c.visible.value)
+	}
+
+	@Test
+	fun aDownloadTheUserAskedForIsOfferedAgainAfterTheProcessDies() {
+		controller().apply { start(); waitIdle() }.download()
+		assertEquals("0.9.1", prefs.pending)
+		assertEquals(now, prefs.lastCheckMs) // the relaunch below is not due for its daily check
+		val relaunched = controller().apply { start(); waitIdle() }
+		assertEquals(2, calls)
+		assertEquals(SheetPhase.Offer(), relaunched.sheet.value?.phase)
+		assertTrue(relaunched.visible.value)
+	}
+
+	@Test
+	fun aPendingVersionNoLongerNewerIsForgotten() {
+		prefs.lastCheckMs = now
+		prefs.pending = "0.9.0" // the update went through: this copy is 0.9.0
+		controller().apply { start(); waitIdle() }
+		assertEquals("", prefs.pending)
+		assertEquals(0, calls)
+	}
+
+	@Test
+	fun aNewerReleaseReplacesADownloadInProgress() = runBlocking {
+		actions.hold = kotlinx.coroutines.CompletableDeferred()
+		val c = controller().apply { start(); waitIdle() }
+		c.download()
+		assertEquals(SheetPhase.Downloading(50), c.sheet.value?.phase)
+		body = body.replace("v0.9.1", "v0.9.2").replace("Worbus-v0.9.1.apk", "Worbus-v0.9.2.apk")
+		c.checkNow()
+		c.waitIdle()
+		assertEquals("v0.9.2", c.sheet.value?.release?.tag)
+		assertEquals(SheetPhase.Offer(), c.sheet.value?.phase)
+		actions.percentLater?.invoke(80) // a late write from the old download
+		assertEquals(SheetPhase.Offer(), c.sheet.value?.phase)
+		actions.hold = null
+		c.download() // not ignored: the old job was cancelled
+		assertEquals(SheetPhase.Installing, c.sheet.value?.phase)
 	}
 }
