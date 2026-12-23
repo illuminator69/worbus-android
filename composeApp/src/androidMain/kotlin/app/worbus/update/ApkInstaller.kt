@@ -14,13 +14,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.withContext
 import java.io.File
 
-sealed interface InstallEvent {
-	data object NeedsPermission : InstallEvent
-	data object Started : InstallEvent
-	data object Aborted : InstallEvent
-	data class Failed(val reason: String) : InstallEvent
-}
-
 /**
  * Hands a verified APK to Android's installer (I-086). Android shows its own confirm screen unless
  * Worbus is the installer of record (API 31+, USER_ACTION_NOT_REQUIRED); either way the app is

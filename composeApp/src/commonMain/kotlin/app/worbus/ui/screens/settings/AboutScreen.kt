@@ -35,7 +35,13 @@ import app.worbus.di.PlatformType
 import app.worbus.domain.manager.PreferenceManager
 import app.worbus.generated.BuildInfo
 import androidx.lifecycle.compose.dropUnlessResumed
+import app.worbus.update.UpdateController
+import app.worbus.update.aboutLineOf
+import app.worbus.update.text
 import app.worbus.update.updateChecksOffered
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import worbus.composeapp.generated.resources.update_action_check_now
+import worbus.composeapp.generated.resources.update_checking
 import app.worbus.icons.Icons
 import app.worbus.icons.outlined.ChevronForward
 import app.worbus.ui.components.common.SegmentedListItem
@@ -143,20 +149,37 @@ fun SettingsAboutScreen() {
 				}
 			}
 
-			// Only a debug build checks for updates (updateChecksOffered); a release has no such row.
+			// Update popups (I-086): release builds ask the fork; debug builds only with a stand-in feed.
 			if (updateChecksOffered(
 					fdroid = BuildInfo.FDROID,
 					debugBuild = platformContext.isDebugBuild,
 					feedOverride = BuildInfo.UPDATE_FEED
 				)
 			) {
+				val updates = koinInject<UpdateController>()
+				val answer by updates.answer.collectAsStateWithLifecycle()
+				val shown by updates.sheet.collectAsStateWithLifecycle()
+				val checking by updates.checking.collectAsStateWithLifecycle()
+				val line = aboutLineOf(answer, shown?.let { it.release to it.phase })
 				SettingsGroup {
 					SettingsToggleItem(
 						content = { Text(stringResource(Res.string.option_check_for_updates)) },
 						supportingContent = { Text(stringResource(Res.string.subtitle_check_for_updates)) },
 						checked = preferenceManager.checkForUpdates,
 						onCheckedChange = { preferenceManager.checkForUpdates = it },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 1)
+						shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 2)
+					)
+					// Check now ignores the switch and a skipped version, and always answers in words.
+					SegmentedListItem(
+						onClick = { updates.checkNow() },
+						enabled = !checking,
+						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 2),
+						supportingContent = when {
+							checking -> { { Text(stringResource(Res.string.update_checking)) } }
+							line != null -> { { Text(line.text()) } }
+							else -> null
+						},
+						content = { Text(stringResource(Res.string.update_action_check_now)) }
 					)
 				}
 			}
