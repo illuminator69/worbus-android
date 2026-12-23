@@ -35,7 +35,7 @@ import app.worbus.di.PlatformType
 import app.worbus.domain.manager.PreferenceManager
 import app.worbus.generated.BuildInfo
 import androidx.lifecycle.compose.dropUnlessResumed
-import app.worbus.ui.components.sheets.updateChecksOffered
+import app.worbus.update.updateChecksOffered
 import app.worbus.icons.Icons
 import app.worbus.icons.outlined.ChevronForward
 import app.worbus.ui.components.common.SegmentedListItem
@@ -145,9 +145,9 @@ fun SettingsAboutScreen() {
 
 			// Only a debug build checks for updates (updateChecksOffered); a release has no such row.
 			if (updateChecksOffered(
-					platformContext.platformType,
 					fdroid = BuildInfo.FDROID,
-					debugBuild = platformContext.isDebugBuild
+					debugBuild = platformContext.isDebugBuild,
+					feedOverride = BuildInfo.UPDATE_FEED
 				)
 			) {
 				SettingsGroup {

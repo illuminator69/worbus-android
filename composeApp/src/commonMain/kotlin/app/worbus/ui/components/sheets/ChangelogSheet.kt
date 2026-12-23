@@ -30,15 +30,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.kyant.capsule.ContinuousCapsule
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
+import io.ktor.client.statement.bodyAsText
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import worbus.composeapp.generated.resources.Res
 import worbus.composeapp.generated.resources.action_dont_show_again
@@ -53,20 +51,18 @@ import app.worbus.di.LocalPlatformContext
 import app.worbus.domain.manager.PreferenceManager
 import app.worbus.di.PlatformContext
 import app.worbus.generated.BuildInfo
-import app.worbus.util.Logger
+import app.worbus.update.GitHubRelease
+import app.worbus.update.UpdateAnswer
+import app.worbus.update.UpdateChecker
+import app.worbus.update.latestReleaseUrl
+import app.worbus.update.updateChecksOffered
+import app.worbus.update.updateFeedBase
 import app.worbus.ui.components.common.Markdown
 import app.worbus.ui.components.dialogs.LinkConfirmationDialog
 import app.worbus.ui.theme.defaultFont
 import app.worbus.ui.util.rememberNowPlayingCoverAmbient
 import app.worbus.util.userAgent
 import io.ktor.client.plugins.UserAgent
-
-@Serializable
-data class GitHubRelease(
-	@SerialName("tag_name") val tag: String,
-	@SerialName("html_url") val url: String,
-	@SerialName("body") val body: String
-)
 
 class ChangelogViewModel(
 	platformContext: PlatformContext
@@ -84,11 +80,16 @@ class ChangelogViewModel(
 	// Release builds never ask: the only release GitHub could answer with is upstream's (N1).
 	private val checker = UpdateChecker(
 		offered = updateChecksOffered(
-			platformContext.platformType,
 			fdroid = BuildInfo.FDROID,
-			debugBuild = platformContext.isDebugBuild
+			debugBuild = platformContext.isDebugBuild,
+			feedOverride = BuildInfo.UPDATE_FEED
 		),
-		fetchLatest = { updateClient.get(UPDATE_CHECK_URL).body() }
+		fetch = {
+			val response = updateClient.get(
+				latestReleaseUrl(updateFeedBase(platformContext.isDebugBuild, BuildInfo.UPDATE_FEED))
+			)
+			response.status.value to response.bodyAsText()
+		}
 	)
 
 	init {
@@ -97,12 +98,7 @@ class ChangelogViewModel(
 
 	fun checkForUpdates(currentVersion: String) {
 		viewModelScope.launch {
-			release.value = try {
-				checker.check(currentVersion)
-			} catch (e: Exception) {
-				Logger.e("ChangelogViewModel", "couldn't check for updates", e)
-				null
-			}
+			release.value = (checker.check(currentVersion, skipped = "", manual = false) as? UpdateAnswer.Available)?.release
 		}
 	}
 

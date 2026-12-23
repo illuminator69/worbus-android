@@ -141,6 +141,9 @@ class PreferenceManager(
 	var nowPlayingCoverArtAction by preference(CoverArtTapAction.ShowLyrics)
 	var customHeaders by preference("")
 	var checkForUpdates by preference(true)
+	// Update popups (I-086): the version "Skip this version" set, and when the automatic check last ran (0 = never).
+	var updateSkippedVersion by preference("")
+	var updateLastCheckMs by preference(0L)
 	var explicitContentPlayback by preference(ExplicitContentPlayback.Allowed)
 	// No longer read (Worbus settings N4): Autoplay does this better. The stored value stays, unread.
 	var autoFillQueue by preference(false)

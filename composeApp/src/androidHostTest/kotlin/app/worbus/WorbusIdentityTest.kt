@@ -1,7 +1,7 @@
 package app.worbus
 
 import app.worbus.domain.models.settings.Theme
-import app.worbus.ui.components.sheets.UPDATE_CHECK_URL
+import app.worbus.update.UPDATE_CHECK_URL
 import app.worbus.ui.screens.settings.UPSTREAM_CREDIT_URL
 import app.worbus.util.CLIENT_NAME
 import app.worbus.util.defaultDeviceName
@@ -186,5 +186,15 @@ class WorbusIdentityTest {
 	@Test
 	fun updateCheckPointsAtWorbusAndroid() {
 		assertEquals("https://api.github.com/repos/illuminator69/worbus-android/releases/latest", UPDATE_CHECK_URL)
+	}
+
+	@Test
+	fun noWorkflowSetsTheUpdateFeed() {
+		// The feed override is for a debug build walked against a stand-in (I-086); CI never sets it.
+		val workflows = sourceFile("../.github/workflows").walkTopDown().filter { it.isFile }.toList()
+		assertTrue(workflows.isNotEmpty(), "no workflow files found")
+		for (file in workflows) {
+			assertTrue("updateFeed" !in file.readText(), "${file.name} sets the update feed")
+		}
 	}
 }

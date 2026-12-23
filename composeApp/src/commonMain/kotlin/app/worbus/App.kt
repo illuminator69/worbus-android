@@ -101,7 +101,7 @@ import app.worbus.ui.components.sheets.AvatarMenuDrawer
 import app.worbus.ui.components.sheets.NewSheetHost
 import app.worbus.ui.components.sheets.FoundServerSheetHost
 import app.worbus.ui.components.sheets.ChangelogSheet
-import app.worbus.ui.components.sheets.updateChecksOffered
+import app.worbus.update.updateChecksOffered
 import app.worbus.ui.navigation.ListPageSceneStrategy
 import app.worbus.ui.navigation.AppDeepLink
 import app.worbus.ui.navigation.BottomSheetSceneStrategy
@@ -546,9 +546,9 @@ fun App() {
 				// release builds never ask (updateChecksOffered)
 				if (preferenceManager.checkForUpdates
 					&& updateChecksOffered(
-						platformContext.platformType,
 						fdroid = BuildInfo.FDROID,
-						debugBuild = platformContext.isDebugBuild
+						debugBuild = platformContext.isDebugBuild,
+						feedOverride = BuildInfo.UPDATE_FEED
 					)
 				) {
 					ChangelogSheet()
