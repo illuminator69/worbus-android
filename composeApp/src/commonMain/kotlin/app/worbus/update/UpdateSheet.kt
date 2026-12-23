@@ -1,5 +1,6 @@
 package app.worbus.update
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -77,6 +78,8 @@ fun UpdateSheet() {
 			Column(
 				modifier = Modifier
 					.fillMaxWidth()
+					// The phases swap buttons and lines: the sheet's height follows in motion, not a jump.
+					.animateContentSize()
 					.verticalScroll(rememberScrollState())
 					.padding(horizontal = 16.dp)
 			) {
