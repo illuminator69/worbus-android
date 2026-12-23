@@ -130,4 +130,28 @@ class UpdateRulesTest {
 			latestReleaseUrl(updateFeedBase(debugBuild = false, feedOverride = ""))
 		)
 	}
+	private val sha = "ab".repeat(32)
+
+	@Test
+	fun sizeMismatchIsIncomplete() {
+		assertEquals(Verdict.Bad("incomplete download"), verifyDownload(38_000_000, 37_999_999, sha, sha))
+		// The size is checked before the sum: a short file with no sum published is still "incomplete".
+		assertEquals(Verdict.Bad("incomplete download"), verifyDownload(38_000_000, 10, null, sha))
+	}
+
+	@Test
+	fun missingSumIsRefused() {
+		assertEquals(Verdict.Bad("no checksum published"), verifyDownload(38_000_000, 38_000_000, null, sha))
+	}
+
+	@Test
+	fun wrongSumIsRefused() {
+		assertEquals(Verdict.Bad("checksum does not match"), verifyDownload(38_000_000, 38_000_000, "cd".repeat(32), sha))
+	}
+
+	@Test
+	fun allGoodIsOk() {
+		assertEquals(Verdict.Ok, verifyDownload(38_000_000, 38_000_000, sha, sha))
+		assertEquals(Verdict.Ok, verifyDownload(38_000_000, 38_000_000, sha.uppercase(), sha))
+	}
 }

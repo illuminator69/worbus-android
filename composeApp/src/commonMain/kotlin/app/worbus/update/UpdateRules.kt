@@ -97,3 +97,19 @@ fun updateAnswerOf(status: Int, body: String, current: String, skipped: String, 
 /** 0 = never checked. */
 fun dueForCheck(lastCheckMs: Long, nowMs: Long): Boolean =
 	lastCheckMs == 0L || nowMs - lastCheckMs >= CHECK_INTERVAL_MS
+
+sealed interface Verdict {
+	data object Ok : Verdict
+	data class Bad(val reason: String) : Verdict
+}
+
+/**
+ * Whether a downloaded APK may go on to the signing-key check: the release's size, then a published
+ * SHA256SUMS line that matches. A release without one is refused, never installed unverified.
+ */
+fun verifyDownload(expectedSize: Long, gotSize: Long, expectedSha: String?, gotSha: String): Verdict = when {
+	gotSize != expectedSize -> Verdict.Bad("incomplete download")
+	expectedSha == null -> Verdict.Bad("no checksum published")
+	!expectedSha.equals(gotSha, ignoreCase = true) -> Verdict.Bad("checksum does not match")
+	else -> Verdict.Ok
+}
