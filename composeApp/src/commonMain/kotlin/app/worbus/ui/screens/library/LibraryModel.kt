@@ -59,6 +59,8 @@ fun recentsEntries(
 	albums: List<DomainAlbum>,
 	/** Each artist's own cover id from Room, where it holds the artist. */
 	artistCovers: Map<String, String?> = emptyMap(),
+	/** Each artist's own name from Room: a joint album's words name more than the artist it opens (B-687). */
+	artistNames: Map<String, String> = emptyMap(),
 	limit: Int = RECENTS_LIMIT
 ): List<LibraryEntry> {
 	val dated = ArrayList<LibraryEntry>()
@@ -94,7 +96,7 @@ fun recentsEntries(
 	for ((artistId, album) in newestByArtist) {
 		if (artistId.isBlank()) continue
 		dated += LibraryEntry(
-			"ar:$artistId", EntryKind.Artist, album.artistName.orEmpty(), artistCovers[artistId],
+			"ar:$artistId", EntryKind.Artist, artistNames[artistId] ?: album.artistName.orEmpty(), artistCovers[artistId],
 			album.lastPlayedAt!!.toEpochMilliseconds(), album
 		)
 	}

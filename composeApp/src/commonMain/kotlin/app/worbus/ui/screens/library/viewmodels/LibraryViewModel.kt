@@ -52,15 +52,15 @@ class LibraryViewModel(
 	) { liked, mixes, queues, playlists, albums ->
 		val domainAlbums = albums.map { AlbumWithSongs(it, emptyList()).toDomainModel() }
 		val artistIds = domainAlbums.map { it.artistId }.filter { it.isNotBlank() }.distinct()
-		val covers = if (artistIds.isEmpty()) emptyMap()
-		else artistDao.getArtistsByIds(artistIds).associate { it.artistId to it.coverArtId }
+		val artists = if (artistIds.isEmpty()) emptyList() else artistDao.getArtistsByIds(artistIds)
 		recentsEntries(
 			liked = liked,
 			mixes = mixes,
 			savedQueues = queues,
 			playlists = playlists.map { PlaylistWithSongs(it, emptyList()).toDomainModel() },
 			albums = domainAlbums,
-			artistCovers = covers
+			artistCovers = artists.associate { it.artistId to it.coverArtId },
+			artistNames = artists.associate { it.artistId to it.name }
 		)
 	}
 		.flowOn(Dispatchers.Default)

@@ -94,6 +94,18 @@ class LibraryModelTest {
 		assertEquals(400L, clock["ar:ar"])
 	}
 
+	/** B-687: a joint album's `artistId` is its first artist, its `artistName` the joint text. */
+	@Test
+	fun anArtistEntryIsNamedForTheArtistItOpensNotForItsAlbumsCredit() {
+		val joint = album("j", "ar1", 500L).copy(artistName = "Artist ar1 & Artist ar2")
+		fun title(names: Map<String, String>) =
+			recentsEntries(null, emptyList(), emptyList(), emptyList(), listOf(joint), artistNames = names)
+				.single { it.kind == EntryKind.Artist }.title
+		assertEquals("Artist ar1", title(mapOf("ar1" to "Artist ar1")))
+		// An artist Room does not hold keeps the album's words.
+		assertEquals("Artist ar1 & Artist ar2", title(emptyMap()))
+	}
+
 	@Test
 	fun anArtistAppearsOnlyWithAPlayedAlbumAndTakesTheNewest() {
 		val albums = listOf(album("1", "ar", 100), album("2", "ar", 800), album("3", "quiet", null))
