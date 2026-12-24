@@ -1,6 +1,7 @@
 package app.worbus.ui.screens.album.components
 
 import androidx.compose.runtime.remember
+import app.worbus.ui.util.rememberAlbumArtistOpener
 import app.worbus.ui.util.COVER_FADE_MS
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -53,6 +54,7 @@ fun AlbumListScreenGridItem(
 	val snackBarManager = koinInject<SnackBarManager>()
 	val radioManager = koinInject<RadioManager>()
 	val scope = rememberCoroutineScope()
+	val albumArtist = rememberAlbumArtistOpener()
 
 	// The songs "Add to playlist" acts on, captured at the tap (null = no dialog). The sheet closes
 	// right after the tap and that clears the selection, so `album` is then the list's row again,
@@ -113,13 +115,14 @@ fun AlbumListScreenGridItem(
 				starred = starred,
 				onSetStarred = onSetStarred,
 				onAddAllToPlaylist = { playlistSongs = album.songs.toPersistentList() },
-				onViewArtist = dropUnlessResumed {
-					backStack.add(Screen.ArtistDetail(album.artistId))
-				},
+				onViewArtist = dropUnlessResumed { albumArtist.open(album) },
 				rating = rating,
 				onSetRating = onSetRating
 			)
 		}
+
+		// Outside the sheet's block: it closes as "View artist" is tapped.
+		albumArtist.Chooser()
 
 		playlistSongs?.let { songs ->
 			PlaylistUpdateDialog(

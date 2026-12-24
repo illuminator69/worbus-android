@@ -19,6 +19,7 @@ import worbus.composeapp.generated.resources.Res
 import worbus.composeapp.generated.resources.notice_deleted_download
 import worbus.composeapp.generated.resources.notice_download_started
 import org.koin.compose.koinInject
+import app.worbus.ui.util.rememberAlbumArtistOpener
 import app.worbus.domain.manager.RadioManager
 import app.worbus.data.database.entities.DownloadStatus
 import app.worbus.di.LocalNavStack
@@ -57,6 +58,7 @@ fun AlbumListScreenListItem(
 	val snackBarManager = koinInject<SnackBarManager>()
 	val radioManager = koinInject<RadioManager>()
 	val scope = rememberCoroutineScope()
+	val albumArtist = rememberAlbumArtistOpener()
 
 	// The songs "Add to playlist" acts on, captured at the tap (null = no dialog). The sheet closes
 	// right after the tap and that clears the selection, so `album` is then the list's row again,
@@ -115,13 +117,14 @@ fun AlbumListScreenListItem(
 				starred = starred,
 				onSetStarred = onSetStarred,
 				onAddAllToPlaylist = { playlistSongs = album.songs.toPersistentList() },
-				onViewArtist = dropUnlessResumed {
-					backStack.add(Screen.ArtistDetail(album.artistId))
-				},
+				onViewArtist = dropUnlessResumed { albumArtist.open(album) },
 				rating = rating,
 				onSetRating = onSetRating
 			)
 		}
+
+		// Outside the sheet's block: it closes as "View artist" is tapped.
+		albumArtist.Chooser()
 
 		playlistSongs?.let { songs ->
 			PlaylistUpdateDialog(

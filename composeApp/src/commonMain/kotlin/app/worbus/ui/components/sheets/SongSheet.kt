@@ -585,50 +585,17 @@ fun SongSheet(
 	}
 
 	if (artistChooserShown) {
-		// A second SHEET, not a dialog: this is a pick-one-of-a-list action reached from a sheet,
-		// exactly like the sleep timer, and a centred alert box in the middle of that flow read as
-		// borrowed from another app. Carries the same cover ambient as its parent so the two
-		// surfaces match.
-		//
-		// Main artist first, then the guests — the order they are credited in, which is the order
-		// song.artists returns them in credited order.
-		ModalBottomSheet(
-			onDismissRequest = { artistChooserShown = false },
-			sheetState = rememberModalBottomSheetState(true),
+		// Carries the same cover ambient as its parent so the two surfaces match.
+		ArtistChooserSheet(
+			artists = credits,
 			ambient = ambient,
-			contentWindowInsets = {
-				BottomSheetDefaults.modalWindowInsets.add(
-					WindowInsets(left = 8.dp, right = 8.dp)
-				)
+			onDismissRequest = { artistChooserShown = false },
+			onPick = { id ->
+				artistChooserShown = false
+				onDismissRequest()
+				onViewArtistId?.invoke(id) ?: backStack.add(Screen.ArtistDetail(id))
 			}
-		) {
-			Column(
-				modifier = Modifier.verticalScroll(rememberScrollState())
-			) {
-				Text(
-					text = stringResource(Res.string.action_view_artist),
-					style = MaterialTheme.typography.titleLarge,
-					color = ambient.scheme.onSurface,
-					modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-				)
-				credits.forEach { credit ->
-					val id = credit.id ?: return@forEach
-					ListItem(
-						content = { Text(credit.name) },
-						leadingContent = { Icon(Icons.Outlined.Artist, null) },
-						onClick = {
-							platformContext.clickSound()
-							artistChooserShown = false
-							onDismissRequest()
-							onViewArtistId?.invoke(id) ?: backStack.add(Screen.ArtistDetail(id))
-						},
-						colors = colors,
-						contentPadding = contentPadding
-					)
-				}
-				Spacer(Modifier.height(8.dp))
-			}
-		}
+		)
 	}
 }
 

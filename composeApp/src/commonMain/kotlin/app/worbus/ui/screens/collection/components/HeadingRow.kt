@@ -28,9 +28,8 @@ import worbus.composeapp.generated.resources.info_unknown_genre
 import worbus.composeapp.generated.resources.info_unknown_year
 import worbus.composeapp.generated.resources.subtitle_playlist
 import org.jetbrains.compose.resources.stringResource
-import app.worbus.di.LocalNavStack
+import app.worbus.ui.util.rememberAlbumArtistOpener
 import app.worbus.di.LocalSharedTransitionScope
-import app.worbus.ui.navigation.Screen
 import app.worbus.domain.models.DomainAlbum
 import app.worbus.domain.models.DomainPlaylist
 import app.worbus.domain.models.DomainSongCollection
@@ -49,8 +48,9 @@ fun CollectionDetailScreenHeadingRow(
 	titleAlpha: Float
 ) {
 	val platformContext = LocalPlatformContext.current
-	val backStack = LocalNavStack.current
 	val coverCardShape = ContinuousRoundedRectangle(18.dp)
+	val albumArtist = rememberAlbumArtistOpener()
+	albumArtist.Chooser()
 	with(LocalSharedTransitionScope.current) {
 		// A small cover CARD floating over the blurred ambient wash (Apple-Music/Spotify
 		// style), replacing the old full-bleed cover that alpha-faded into the gradient.
@@ -124,9 +124,7 @@ fun CollectionDetailScreenHeadingRow(
 					color = MaterialTheme.colorScheme.primary,
 					modifier = Modifier.clickable(collection is DomainAlbum, onClick = dropUnlessResumed {
 						platformContext.clickSound()
-						(collection as? DomainAlbum)?.artistId?.let { id ->
-							backStack.add(Screen.ArtistDetail(id))
-						}
+						(collection as? DomainAlbum)?.let { albumArtist.open(it) }
 					}),
 					style = MaterialTheme.typography.bodyMedium,
 					fontFamily = defaultFont(grade = 100, round = 100f)

@@ -995,6 +995,18 @@ Rules, each with a reason:
   `ArtistDao.getArtistsByIds` first; unlinked names render as plain text. The old heuristic had
   this property *by accident* (a name resolving to nothing was never linked), it was load-bearing,
   and it was written down nowhere — hence this paragraph.
+- **A joint album belongs to each artist its songs credit (B-687).** Its `artistId` is only the FIRST
+  one; all of them are in the songs' `albumArtists` (`id^name;id^name`). So:
+  - `AlbumDao`'s artist queries match `artistId` **or** a song credit (`;id^`, blank ids match
+    nothing). The name fallback (an album filed under another spelling) goes by
+    `hasOwnAlbum`, not by an empty result: read it through `artistPageAlbums` / `artistPageAlbumIds`
+    (`util/AlbumArtists.kt`), never `getAlbumsByArtistName` directly.
+  - "View artist" on an ALBUM goes through `rememberAlbumArtistOpener()` (`ui/util/`), which asks on a
+    joint album; its `Chooser()` sits outside the menu's block, which closes on the tap.
+    `AlbumArtistSitesTest` lists every `Screen.ArtistDetail(…)` push, so a new one must be added there.
+  - A targeted sync looks at the songs' album artists too (`syncedArtistIds`), or the second artist has
+    no row and no page.
+  Song menus, the queue, now playing and offline search still go by the song's or the first artist.
 - **A marquee and per-word tap targets don't mix.** An auto-scrolling line slides the name out from
   under the finger, so `MarqueeText` takes `manualScroll`, used by the now-playing credits line
   only.

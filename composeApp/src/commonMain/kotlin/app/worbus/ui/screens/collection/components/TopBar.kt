@@ -20,12 +20,11 @@ import worbus.composeapp.generated.resources.Res
 import worbus.composeapp.generated.resources.action_more
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import app.worbus.ui.util.rememberAlbumArtistOpener
 import app.worbus.domain.manager.RadioManager
 import app.worbus.data.database.entities.DownloadStatus
-import app.worbus.di.LocalNavStack
 import app.worbus.ui.components.common.blur.LocalExpressiveBlur
 import app.worbus.ui.components.common.blur.expressiveBlurEffect
-import app.worbus.ui.navigation.Screen
 import app.worbus.domain.models.DomainAlbum
 import app.worbus.domain.models.DomainAlbumInfo
 import app.worbus.domain.models.DomainSongCollection
@@ -71,7 +70,6 @@ fun CollectionDetailScreenTopBar(
 	onFixAlbumMatch: (() -> Unit)? = null
 ) {
 	var playlistDialogShown by rememberSaveable { mutableStateOf(false) }
-	val backStack = LocalNavStack.current
 
 	NestedTopBar(
 		// Frost the wash under the bar (same Haze layer as the rest of the chrome) instead
@@ -94,6 +92,9 @@ fun CollectionDetailScreenTopBar(
 		actions = {
 			Box {
 				var expanded by rememberSaveable { mutableStateOf(false) }
+				// Outside the sheet's block: it closes as "View artist" is tapped.
+				val albumArtist = rememberAlbumArtistOpener()
+				albumArtist.Chooser()
 				TopBarButton(onClick = {
 					expanded = true
 					refreshCollection()
@@ -118,7 +119,7 @@ fun CollectionDetailScreenTopBar(
 						onAddAllToPlaylist = { playlistDialogShown = true },
 						onViewArtist =
 							if (collection is DomainAlbum)
-								dropUnlessResumed { backStack.add(Screen.ArtistDetail(collection.artistId)) }
+								dropUnlessResumed { albumArtist.open(collection) }
 							else null,
 						rating = rating,
 						onSetRating = onSetRating,

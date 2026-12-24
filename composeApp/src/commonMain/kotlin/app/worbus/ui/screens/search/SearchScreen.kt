@@ -1,5 +1,6 @@
 package app.worbus.ui.screens.search
 
+import app.worbus.ui.util.rememberAlbumArtistOpener
 import app.worbus.ui.util.SwapRows
 import app.worbus.ui.util.rememberRowSwap
 import app.worbus.ui.util.chipTapped
@@ -518,11 +519,14 @@ fun SearchScreen(
 	// which clears the selection and leaves the composition the sheet's own dialog was in.
 	var playlistSongs by remember { mutableStateOf<ImmutableList<DomainSong>?>(null) }
 
+	// Held here, not in the sheet: the sheet closes as "View artist" is tapped.
+	val albumArtist = rememberAlbumArtistOpener()
 	albumListSelection?.let { album ->
-		SearchAlbumSheet(album, albumListStarred, selectedAlbumRating, albumListViewModel, player) {
+		SearchAlbumSheet(album, albumListStarred, selectedAlbumRating, albumListViewModel, player, { albumArtist.open(it) }) {
 			playlistSongs = it
 		}
 	}
+	albumArtist.Chooser()
 
 	artistListSelection?.let { artist ->
 		ArtistSheet(
@@ -877,9 +881,9 @@ private fun SearchAlbumSheet(
 	rating: Int,
 	albumListViewModel: AlbumListViewModel,
 	player: MediaPlayerViewModel,
+	onViewArtist: (DomainAlbum) -> Unit,
 	onAddToPlaylist: (ImmutableList<DomainSong>) -> Unit
 ) {
-	val backStack = LocalNavStack.current
 	val radioManager = koinInject<RadioManager>()
 	val downloadManager = koinInject<DownloadManager>()
 	val snackBarManager = koinInject<SnackBarManager>()
@@ -914,7 +918,7 @@ private fun SearchAlbumSheet(
 		starred = starred,
 		onSetStarred = { albumListViewModel.starAlbum(it) },
 		onAddAllToPlaylist = { onAddToPlaylist(album.songs.toPersistentList()) },
-		onViewArtist = dropUnlessResumed { backStack.add(Screen.ArtistDetail(album.artistId)) },
+		onViewArtist = dropUnlessResumed { onViewArtist(album) },
 		rating = rating,
 		onSetRating = { albumListViewModel.setRating(it) }
 	)

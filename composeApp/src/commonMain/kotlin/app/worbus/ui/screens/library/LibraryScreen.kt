@@ -1,5 +1,6 @@
 package app.worbus.ui.screens.library
 
+import app.worbus.ui.util.rememberAlbumArtistOpener
 import app.worbus.ui.util.ContentSwap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -395,6 +396,9 @@ private fun RecentsBody(
 		)
 	}
 
+	val albumArtist = rememberAlbumArtistOpener()
+	albumArtist.Chooser()
+
 	when (val target = sheet) {
 		is Mix -> MixSheet(
 			mix = target,
@@ -417,7 +421,7 @@ private fun RecentsBody(
 			onPlayNext = { player.playNext(target) },
 			onAddToQueue = { player.addToQueue(target) },
 			onViewArtist = (target as? DomainAlbum)?.let { album ->
-				{ backStack.add(Screen.ArtistDetail(album.artistId)) }
+				{ albumArtist.open(album) }
 			}
 		)
 		is DomainArtist -> ArtistSheet(

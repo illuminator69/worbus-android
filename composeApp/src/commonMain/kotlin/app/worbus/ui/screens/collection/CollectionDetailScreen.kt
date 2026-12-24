@@ -1,5 +1,6 @@
 package app.worbus.ui.screens.collection
 
+import app.worbus.util.moreByArtistName
 import app.worbus.ui.util.motionMs
 import app.worbus.data.database.entities.bySongId
 import app.worbus.ui.util.WASH_MS
@@ -815,7 +816,7 @@ fun CollectionDetailScreen(
 					onDeselect = { viewModel.clearSelection() }
 				)
 
-				(collection as? DomainAlbum)?.artistName?.let { artistName ->
+				(collection as? DomainAlbum)?.let { moreByArtistName(it, it.songs) }?.let { artistName ->
 					collectionDetailScreenMoreByArtistRow(
 						artistName = artistName,
 						artistAlbums = otherAlbums,

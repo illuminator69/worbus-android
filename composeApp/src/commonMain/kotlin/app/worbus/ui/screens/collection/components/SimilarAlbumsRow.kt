@@ -18,6 +18,7 @@ import worbus.composeapp.generated.resources.info_similar_albums_because
 import worbus.composeapp.generated.resources.title_similar_albums
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import app.worbus.ui.util.rememberAlbumArtistOpener
 import app.worbus.data.database.entities.DownloadStatus
 import app.worbus.di.LocalNavStack
 import app.worbus.domain.manager.DownloadManager
@@ -63,6 +64,8 @@ fun LazyListScope.collectionDetailScreenSimilarAlbumsRow(
 		val scope = rememberCoroutineScope()
 		val downloadManager = koinInject<DownloadManager>()
 		var albumToAddToPlaylist by remember { mutableStateOf<DomainAlbum?>(null) }
+		val albumArtist = rememberAlbumArtistOpener()
+		albumArtist.Chooser()
 
 		ArtCarousel(
 			title = stringResource(Res.string.title_similar_albums),
@@ -124,7 +127,7 @@ fun LazyListScope.collectionDetailScreenSimilarAlbumsRow(
 					onPlayNext = onPlayNext,
 					onAddToQueue = onAddToQueue,
 					onAddAllToPlaylist = { albumToAddToPlaylist = album },
-					onViewArtist = dropUnlessResumed { backStack.add(Screen.ArtistDetail(album.artistId)) },
+					onViewArtist = dropUnlessResumed { albumArtist.open(album) },
 					rating = selectedAlbumRating,
 					onSetRating = onSetAlbumRating,
 					starred = selectedAlbumStarred,
