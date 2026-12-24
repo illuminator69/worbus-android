@@ -54,6 +54,11 @@ suspend fun artistToOpen(
 	}
 }
 
+/** A second tap can land before the first push is on screen: the page on top is not added again. */
+internal fun <T> MutableList<T>.addUnlessOnTop(page: T) {
+	if (lastOrNull() != page) add(page)
+}
+
 /** "More by …" lists the albums of the album's own artist, so on a joint album it names that one. */
 fun moreByArtistName(album: DomainAlbum, songs: List<DomainSong>): String? {
 	val credited = album.creditedArtists(songs)

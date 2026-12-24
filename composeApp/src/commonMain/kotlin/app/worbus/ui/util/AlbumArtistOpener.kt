@@ -23,6 +23,7 @@ import app.worbus.domain.repositories.DbRepository
 import app.worbus.ui.components.sheets.ArtistChooserSheet
 import app.worbus.ui.navigation.Screen
 import app.worbus.util.ArtistOpen
+import app.worbus.util.addUnlessOnTop
 import app.worbus.util.artistToOpen
 
 /**
@@ -96,7 +97,7 @@ fun rememberAlbumArtistOpener(): AlbumArtistOpener {
 				)
 			},
 			resumed = { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) },
-			push = { id -> backStack.add(Screen.ArtistDetail(id)) }
+			push = { id -> backStack.addUnlessOnTop(Screen.ArtistDetail(id)) }
 		)
 	}
 }

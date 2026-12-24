@@ -90,6 +90,18 @@ class AlbumArtistsTest {
 		assertEquals(ArtistOpen.Page("ar1"), artistToOpen(album(), { listOf(song("1", peggy, danny)) }, { error("no") }, onError = {}))
 	}
 
+	@Test
+	fun aSecondTapDoesNotStackTheSamePageTwice() {
+		val stack = mutableListOf("album")
+		stack.addUnlessOnTop("artist:1")
+		stack.addUnlessOnTop("artist:1")
+		assertEquals(listOf("album", "artist:1"), stack)
+		// The same page further down is another visit.
+		stack.addUnlessOnTop("album")
+		stack.addUnlessOnTop("artist:1")
+		assertEquals(listOf("album", "artist:1", "album", "artist:1"), stack)
+	}
+
 	// ---- "More by …" ----
 
 	@Test
