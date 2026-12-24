@@ -121,6 +121,7 @@ import app.worbus.ui.util.pageCoverArtId
 import app.worbus.ui.util.withoutTop
 import kotlin.time.Duration
 import app.worbus.ui.components.snackbars.ErrorSnackBar
+import app.worbus.ui.util.rememberAlbumArtistOpener
 
 @Composable
 fun CollectionDetailScreen(
@@ -475,6 +476,9 @@ fun CollectionDetailScreen(
 		}
 	} else null
 
+	// One for the page (B-687): its rows are lazy items, which a rotation can drop.
+	val albumArtist = rememberAlbumArtistOpener()
+
 	NavicTheme(coverColors.scheme, contentColor = onAmbient) {
 	Scaffold(
 		containerColor = stableTop,
@@ -506,7 +510,8 @@ fun CollectionDetailScreen(
 				} else {
 					null
 				},
-				onFixAlbumMatch = fixAlbumMatch
+				onFixAlbumMatch = fixAlbumMatch,
+				onViewArtist = { albumArtist.open(it) }
 			)
 		},
 		bottomBar = {
@@ -552,7 +557,8 @@ fun CollectionDetailScreen(
 					CollectionDetailScreenHeadingRow(
 						collection = collection,
 						tab = tab,
-						titleAlpha = 1f - titleAlpha
+						titleAlpha = 1f - titleAlpha,
+						onViewArtist = { albumArtist.open(it) }
 					)
 				}
 
@@ -813,7 +819,8 @@ fun CollectionDetailScreen(
 					onSetAlbumRating = { viewModel.rateSelectedAlbum(it) },
 					onSetAlbumStarred = { viewModel.starSelectedAlbum(it) },
 					onSelect = { viewModel.selectAlbum(it) },
-					onDeselect = { viewModel.clearSelection() }
+					onDeselect = { viewModel.clearSelection() },
+					onViewArtist = { albumArtist.open(it) }
 				)
 
 				(collection as? DomainAlbum)?.let { moreByArtistName(it, it.songs) }?.let { artistName ->
@@ -834,7 +841,8 @@ fun CollectionDetailScreen(
 						onSetAlbumStarred = { viewModel.starSelectedAlbum(it) },
 						onSelect = { viewModel.selectAlbum(it) },
 						onDeselect = { viewModel.clearSelection() },
-						tab = tab
+						tab = tab,
+						onViewArtist = { albumArtist.open(it) }
 					)
 				}
 			}
@@ -842,6 +850,8 @@ fun CollectionDetailScreen(
 		}
 	}
 
+	// Outside the Scaffold, so nothing that closes or scrolls away takes the question with it.
+	albumArtist.Chooser()
 	}
 
 	if (aboutOpen) {

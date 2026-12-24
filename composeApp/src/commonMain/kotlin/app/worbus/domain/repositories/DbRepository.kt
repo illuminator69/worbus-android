@@ -550,6 +550,8 @@ class DbRepository(
 	 */
 	suspend fun resyncArtist(artistId: String): Result<Boolean> = runDbOp {
 		// Blank: the caller cannot name the artist by id. The artist list is read all the same.
+		// By id on purpose, unlike an artist's page (B-687): a retag of this artist changes the albums
+		// filed under or crediting this id, which this query is; another spelling's are its own.
 		val ids = if (artistId.isBlank()) emptyList()
 		else albumDao.getAlbumsByArtist(artistId).first().map { it.album.albumId }
 		// A failure here is albums that could not be read; they stay as they are.

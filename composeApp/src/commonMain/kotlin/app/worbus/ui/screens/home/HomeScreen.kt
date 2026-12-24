@@ -105,6 +105,7 @@ import app.worbus.domain.manager.queuesFromMood
 import app.worbus.ui.util.Fold
 import app.worbus.ui.viewmodel.RootViewModel
 import app.worbus.ui.util.animatedItem
+import app.worbus.ui.util.rememberAlbumArtistOpener
 
 /** How many tinted boxes a shelf shows while its first read is out. */
 private const val RECENT_PLACEHOLDERS = 5
@@ -245,6 +246,9 @@ fun HomeScreen() {
 	val freshShelfIndex = if (showRecent) 1 else 0
 	val laterShelfIndex = if (showRecent || showFresh) 1 else 0
 
+	val albumArtist = rememberAlbumArtistOpener()
+	albumArtist.Chooser()
+
 	// One album shelf: the library's own tile and long-press sheet, as Recently added has (P6).
 	val albumShelf: @Composable (Modifier, String, List<DomainAlbum>, String, Int, NavKey) -> Unit =
 		{ modifier, title, albums, tab, shelfIndex, more ->
@@ -277,7 +281,8 @@ fun HomeScreen() {
 					onAddToQueue = { selectedAlbum?.let { player.addToQueue(it as DomainSongCollection) } },
 					onSetRating = { viewModel.setRating(it) },
 					placeholderName = album.name ?: album.id,
-					crossfadeMs = COVER_FADE_MS
+					crossfadeMs = COVER_FADE_MS,
+					onViewArtist = { albumArtist.open(it) }
 				)
 			}
 		}

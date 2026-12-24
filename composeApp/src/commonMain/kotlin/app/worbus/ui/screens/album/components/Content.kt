@@ -40,7 +40,8 @@ fun LazyGridScope.albumListScreenContent(
 	onSetStarred: (Boolean) -> Unit,
 	onPlayNext: () -> Unit,
 	onAddToQueue: () -> Unit,
-	onRateSelectedAlbum: (Int) -> Unit
+	onRateSelectedAlbum: (Int) -> Unit,
+	onViewArtist: (DomainAlbum) -> Unit
 ) {
 	val data = state.data.orEmpty()
 	if (data.isNotEmpty()) {
@@ -68,7 +69,8 @@ fun LazyGridScope.albumListScreenContent(
 							onPlayNext = onPlayNext,
 							onAddToQueue = onAddToQueue,
 							rating = selectedAlbumRating,
-							onSetRating = onRateSelectedAlbum
+							onSetRating = onRateSelectedAlbum,
+							onViewArtist = onViewArtist
 						)
 					} else {
 						AlbumListScreenListItem(
@@ -85,7 +87,8 @@ fun LazyGridScope.albumListScreenContent(
 							onPlayNext = onPlayNext,
 							onAddToQueue = onAddToQueue,
 							rating = selectedAlbumRating,
-							onSetRating = onRateSelectedAlbum
+							onSetRating = onRateSelectedAlbum,
+							onViewArtist = onViewArtist
 						)
 					}
 				}
@@ -106,7 +109,8 @@ fun LazyGridScope.albumListScreenContent(
 						onPlayNext = onPlayNext,
 						onAddToQueue = onAddToQueue,
 						rating = selectedAlbumRating,
-						onSetRating = onRateSelectedAlbum
+						onSetRating = onRateSelectedAlbum,
+						onViewArtist = onViewArtist
 					)
 				} else {
 					AlbumListScreenListItem(
@@ -123,7 +127,8 @@ fun LazyGridScope.albumListScreenContent(
 						onPlayNext = onPlayNext,
 						onAddToQueue = onAddToQueue,
 						rating = selectedAlbumRating,
-						onSetRating = onRateSelectedAlbum
+						onSetRating = onRateSelectedAlbum,
+						onViewArtist = onViewArtist
 					)
 				}
 			}

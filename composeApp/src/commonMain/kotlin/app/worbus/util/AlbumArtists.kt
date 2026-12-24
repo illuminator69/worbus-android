@@ -71,6 +71,12 @@ internal fun AlbumWithSongs.isCreditedTo(artistId: String): Boolean =
 	artistId.isNotBlank() &&
 		(album.artistId == artistId || songs.any { song -> song.albumArtists.any { it.id == artistId } })
 
+/** A joint album that just landed leaves "Appears on": it is one of the artist's [own] now. */
+internal fun appearsOnWithout(appearsOn: List<DomainAlbum>, own: List<DomainAlbum>): List<DomainAlbum> {
+	val ids = own.mapTo(HashSet()) { it.id }
+	return appearsOn.filter { it.id !in ids }
+}
+
 /** The artists a targeted sync's albums name: a second artist of a joint album is only in its songs. */
 internal fun syncedArtistIds(albumArtistIds: List<String>, songs: List<SongEntity>): List<String> =
 	(albumArtistIds + songs.flatMap { song -> song.albumArtists.map { it.id } }).distinct()

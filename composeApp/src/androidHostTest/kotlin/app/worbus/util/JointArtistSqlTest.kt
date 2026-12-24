@@ -1,18 +1,25 @@
 package app.worbus.util
 
+import app.worbus.data.database.dao.AlbumDao
+import app.worbus.data.database.entities.AlbumEntity
+import app.worbus.data.database.relations.AlbumWithSongs
 import app.worbus.sourceFile
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.lang.reflect.Proxy
 import java.sql.Connection
 import java.sql.DriverManager
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 import kotlin.time.measureTime
 
 /**
@@ -89,6 +96,16 @@ class JointArtistSqlTest {
 		}
 	}
 
+	private fun plan(function: String, args: Map<String, String>): List<String> {
+		val sql = requireNotNull(Regex("@Query\\(\"([^\"]*)\"\\)\\s*(?:suspend )?fun $function\\(").find(dao)).groupValues[1]
+		val bound = mutableListOf<String>()
+		val jdbc = Regex(":(\\w+)").replace(sql) { bound.add(args.getValue(it.groupValues[1])); "?" }
+		return db.prepareStatement("EXPLAIN QUERY PLAN $jdbc").use { ps ->
+			bound.forEachIndexed { i, v -> ps.setString(i + 1, v) }
+			ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getString("detail")) } }
+		}
+	}
+
 	private fun ofArtist(id: String): List<String> {
 		val ids = query("getAlbumIdsByArtist", mapOf("artistId" to id))
 		assertEquals(ids, query("getAlbumsByArtist", mapOf("artistId" to id)), "the two queries for $id")
@@ -155,17 +172,93 @@ class JointArtistSqlTest {
 		album("a", "ar1", 2001, "Name")
 		album("b", "other", 2003, "Name")
 		album("c", "other", 2002, albumArtists = arrayOf("ar5^C"))
-		fun own(id: String) = db.prepareStatement(
-			Regex("@Query\\(\"([^\"]*)\"\\)\\s*suspend fun hasOwnAlbum\\(").find(dao)!!.groupValues[1].replace(":artistId", "?")
-		).use { ps -> ps.setString(1, id); ps.executeQuery().use { it.next(); it.getBoolean(1) } }
-		assertTrue(own("ar1"))
-		assertTrue(!own("ar5"))
+		assertTrue(exists("ar1"))
+		assertTrue(!exists("ar5"))
 		assertEquals(listOf("b", "a"), query("getAlbumIdsByArtistName", mapOf("artistName" to "Name")))
 	}
 
-	/** 60,000 songs on 4,500 albums: each artist query within 50 ms here (printed for the report). */
+	private fun row(id: String) = AlbumWithSongs(
+		AlbumEntity(
+			albumId = id, name = null, artistName = null, artistId = "", year = null, coverArtId = null,
+			genre = null, genres = emptyList(), songCount = 0, duration = null,
+			createdAt = Instant.fromEpochMilliseconds(0), starredAt = null, lastPlayedAt = null,
+			userRating = null, version = null, musicBrainzId = null, isExternal = false
+		),
+		emptyList()
+	)
+
+	/** `AlbumDao`'s artist reads, each answered by its own `@Query` on this database. */
+	private fun artistDao(): AlbumDao = Proxy.newProxyInstance(
+		AlbumDao::class.java.classLoader, arrayOf(AlbumDao::class.java)
+	) { _, method, args ->
+		val first = args?.firstOrNull()
+		when (method.name) {
+			"getAlbumIdsByArtist" -> query(method.name, mapOf("artistId" to first as String))
+			"getAlbumsByArtist" -> flowOf(query(method.name, mapOf("artistId" to first as String)).map(::row))
+			"getAlbumIdsByArtistName" -> query(method.name, mapOf("artistName" to first as String))
+			"hasOwnAlbum" -> exists(first as String)
+			"getAlbumIdsNewestFirst" -> newestFirst((first as List<*>).map { it as String })
+			// `IN (:ids)` promises no order: table order backwards, so the caller has to arrange.
+			"getAlbumsByIds" -> (first as List<*>).map { row(it as String) }.sortedByDescending { it.album.albumId }
+			else -> error("not an artist read: ${method.name}")
+		}
+	} as AlbumDao
+
+	private fun exists(artistId: String): Boolean = db.prepareStatement(
+		Regex("@Query\\(\"([^\"]*)\"\\)\\s*suspend fun hasOwnAlbum\\(").find(dao)!!.groupValues[1].replace(":artistId", "?")
+	).use { ps -> ps.setString(1, artistId); ps.executeQuery().use { it.next(); it.getBoolean(1) } }
+
+	private fun newestFirst(ids: List<String>): List<String> {
+		val sql = Regex("@Query\\(\"([^\"]*)\"\\)\\s*suspend fun getAlbumIdsNewestFirst\\(").find(dao)!!.groupValues[1]
+		return db.prepareStatement(sql.replace(":ids", ids.joinToString { "?" })).use { ps ->
+			ids.forEachIndexed { i, v -> ps.setString(i + 1, v) }
+			ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getString("albumId")) } }
+		}
+	}
+
+	/** Both forms the pages read: the ids, and the albums in the same order. */
+	private fun page(artistId: String, name: String): List<String> = runBlocking {
+		val ids = artistDao().artistPageAlbumIds(artistId, name)
+		assertEquals(ids, artistDao().artistPageAlbums(artistId, name).map { it.album.albumId }, "ids and albums of $artistId")
+		ids
+	}
+
 	@Test
-	fun aLargeLibraryIsReadInTime() {
+	fun anArtistWithAlbumsOfItsOwnIsReadById() {
+		album("own", "ar1", 2001, "Name")
+		album("joint", "other", 2003, "Other", "other^O;ar1^Name")
+		album("homonym", "ar9", 2005, "Name")
+		assertEquals(listOf("joint", "own"), page("ar1", "Name"))
+	}
+
+	@Test
+	fun anArtistOnlyOnAJointAlbumHasIt() {
+		album("joint", "other", 2003, "Other", "other^O;ar1^Name")
+		album("unrelated", "ar9", 2005, "Someone")
+		assertEquals(listOf("joint"), page("ar1", "Name"))
+	}
+
+	@Test
+	fun aJointAlbumDoesNotHideTheOtherSpellingsAlbums() {
+		album("joint", "other", 2003, "Other", "other^O;ar1^Name")
+		album("older", "spelling", 2001, "Name")
+		album("newer", "spelling", 2007, "Name")
+		assertEquals(listOf("newer", "joint", "older"), page("ar1", "Name"))
+	}
+
+	@Test
+	fun aBlankNameMatchesNoAlbumByName() {
+		album("joint", "other", 2003, "Other", "other^O;ar1^Name")
+		album("nameless", "spelling", 2001, "")
+		assertEquals(listOf("joint"), page("ar1", ""))
+	}
+
+	/**
+	 * 60,000 songs on 4,500 albums: each artist query reads the song table once, whatever the number
+	 * of albums. The times are printed for the report; a wall clock is not asserted.
+	 */
+	@Test
+	fun aLargeLibraryIsReadInOnePassOfTheSongs() {
 		db.autoCommit = false
 		repeat(4500) { a ->
 			val artist = "artist${a % 900}aaaaaaaaaaaaa"
@@ -182,7 +275,9 @@ class JointArtistSqlTest {
 			val args = mapOf("artistId" to "artist7aaaaaaaaaaaaa", "albumId" to "album7")
 			val times = List(9) { measureTime { assertTrue(query(function, args).size > 100) } }.sorted()
 			println("$function at 60,000 songs: median ${times[4]}, worst ${times.last()}")
-			assertTrue(times[4].inWholeMilliseconds < 50, "$function took ${times[4]}")
+			val plan = plan(function, args)
+			assertEquals(1, plan.count { "SongEntity" in it }, "$function reads the songs once: $plan")
+			assertTrue(plan.none { "CORRELATED" in it }, "$function reads the songs per album: $plan")
 		}
 	}
 }

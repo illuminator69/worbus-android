@@ -28,7 +28,6 @@ import worbus.composeapp.generated.resources.info_unknown_genre
 import worbus.composeapp.generated.resources.info_unknown_year
 import worbus.composeapp.generated.resources.subtitle_playlist
 import org.jetbrains.compose.resources.stringResource
-import app.worbus.ui.util.rememberAlbumArtistOpener
 import app.worbus.di.LocalSharedTransitionScope
 import app.worbus.domain.models.DomainAlbum
 import app.worbus.domain.models.DomainPlaylist
@@ -45,12 +44,11 @@ import org.koin.compose.koinInject
 fun CollectionDetailScreenHeadingRow(
 	collection: DomainSongCollection,
 	tab: String,
-	titleAlpha: Float
+	titleAlpha: Float,
+	onViewArtist: (DomainAlbum) -> Unit
 ) {
 	val platformContext = LocalPlatformContext.current
 	val coverCardShape = ContinuousRoundedRectangle(18.dp)
-	val albumArtist = rememberAlbumArtistOpener()
-	albumArtist.Chooser()
 	with(LocalSharedTransitionScope.current) {
 		// A small cover CARD floating over the blurred ambient wash (Apple-Music/Spotify
 		// style), replacing the old full-bleed cover that alpha-faded into the gradient.
@@ -124,7 +122,7 @@ fun CollectionDetailScreenHeadingRow(
 					color = MaterialTheme.colorScheme.primary,
 					modifier = Modifier.clickable(collection is DomainAlbum, onClick = dropUnlessResumed {
 						platformContext.clickSound()
-						(collection as? DomainAlbum)?.let { albumArtist.open(it) }
+						(collection as? DomainAlbum)?.let(onViewArtist)
 					}),
 					style = MaterialTheme.typography.bodyMedium,
 					fontFamily = defaultFont(grade = 100, round = 100f)

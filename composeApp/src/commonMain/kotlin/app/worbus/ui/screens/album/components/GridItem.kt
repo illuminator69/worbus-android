@@ -1,7 +1,6 @@
 package app.worbus.ui.screens.album.components
 
 import androidx.compose.runtime.remember
-import app.worbus.ui.util.rememberAlbumArtistOpener
 import app.worbus.ui.util.COVER_FADE_MS
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -48,13 +47,14 @@ fun AlbumListScreenGridItem(
 	onSetRating: (Int) -> Unit,
 	// Home's shelf (P1): a tinted box the cover fades in over, in the time the shelf says.
 	placeholderName: String? = null,
-	crossfadeMs: Int = COVER_FADE_MS
+	crossfadeMs: Int = COVER_FADE_MS,
+	// The screen's opener (B-687): its question has to outlive this tile, which a lazy list drops.
+	onViewArtist: (DomainAlbum) -> Unit
 ) {
 	val backStack = LocalNavStack.current
 	val snackBarManager = koinInject<SnackBarManager>()
 	val radioManager = koinInject<RadioManager>()
 	val scope = rememberCoroutineScope()
-	val albumArtist = rememberAlbumArtistOpener()
 
 	// The songs "Add to playlist" acts on, captured at the tap (null = no dialog). The sheet closes
 	// right after the tap and that clears the selection, so `album` is then the list's row again,
@@ -115,14 +115,11 @@ fun AlbumListScreenGridItem(
 				starred = starred,
 				onSetStarred = onSetStarred,
 				onAddAllToPlaylist = { playlistSongs = album.songs.toPersistentList() },
-				onViewArtist = dropUnlessResumed { albumArtist.open(album) },
+				onViewArtist = dropUnlessResumed { onViewArtist(album) },
 				rating = rating,
 				onSetRating = onSetRating
 			)
 		}
-
-		// Outside the sheet's block: it closes as "View artist" is tapped.
-		albumArtist.Chooser()
 
 		playlistSongs?.let { songs ->
 			PlaylistUpdateDialog(

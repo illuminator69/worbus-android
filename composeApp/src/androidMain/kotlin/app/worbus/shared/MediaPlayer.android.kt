@@ -1,5 +1,6 @@
 package app.worbus.shared
 
+import app.worbus.util.artistPageAlbums
 import app.worbus.util.userAgent
 import android.app.Application
 import android.app.PendingIntent
@@ -634,7 +635,9 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 
 					parentId.startsWith(MEDIA_ARTIST_PREFIX) -> {
 						val artistId = parentId.removePrefix(MEDIA_ARTIST_PREFIX)
-						albumDao.getAlbumsByArtist(artistId).first()
+						// The albums the artist's page lists (B-687); an artist Room lacks has no name to add by.
+						val name = artistDao.getArtistById(artistId)?.name.orEmpty()
+						albumDao.artistPageAlbums(artistId, name)
 							.map { it.toDomainModel() }
 							.map { it.toBrowsableAlbumItem() }
 					}

@@ -20,7 +20,6 @@ import worbus.composeapp.generated.resources.Res
 import worbus.composeapp.generated.resources.action_more
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
-import app.worbus.ui.util.rememberAlbumArtistOpener
 import app.worbus.domain.manager.RadioManager
 import app.worbus.data.database.entities.DownloadStatus
 import app.worbus.ui.components.common.blur.LocalExpressiveBlur
@@ -67,7 +66,8 @@ fun CollectionDetailScreenTopBar(
 	/** Asks lb-bot for the album's About again. Null until the album's release-group is known. */
 	onRefreshAbout: (() -> Unit)? = null,
 	/** Opens "Fix album match". Null for a playlist; the sheet's row gates itself on the hub. */
-	onFixAlbumMatch: (() -> Unit)? = null
+	onFixAlbumMatch: (() -> Unit)? = null,
+	onViewArtist: (DomainAlbum) -> Unit
 ) {
 	var playlistDialogShown by rememberSaveable { mutableStateOf(false) }
 
@@ -92,9 +92,6 @@ fun CollectionDetailScreenTopBar(
 		actions = {
 			Box {
 				var expanded by rememberSaveable { mutableStateOf(false) }
-				// Outside the sheet's block: it closes as "View artist" is tapped.
-				val albumArtist = rememberAlbumArtistOpener()
-				albumArtist.Chooser()
 				TopBarButton(onClick = {
 					expanded = true
 					refreshCollection()
@@ -119,7 +116,7 @@ fun CollectionDetailScreenTopBar(
 						onAddAllToPlaylist = { playlistDialogShown = true },
 						onViewArtist =
 							if (collection is DomainAlbum)
-								dropUnlessResumed { albumArtist.open(collection) }
+								dropUnlessResumed { onViewArtist(collection) }
 							else null,
 						rating = rating,
 						onSetRating = onSetRating,

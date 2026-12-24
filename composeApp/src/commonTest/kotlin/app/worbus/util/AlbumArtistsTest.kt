@@ -166,4 +166,12 @@ class AlbumArtistsTest {
 		assertTrue(app.worbus.domain.manager.artistListStale(0, ids, setOf("ar1")))
 		assertFalse(app.worbus.domain.manager.artistListStale(0, ids, setOf("ar1", "ar2")))
 	}
+
+	@Test
+	fun aLandedAlbumLeavesAppearsOn() {
+		val landed = album().copy(id = "joint")
+		val guest = album().copy(id = "guest")
+		assertEquals(listOf(guest), appearsOnWithout(listOf(landed, guest), own = listOf(landed)))
+		assertEquals(listOf(landed, guest), appearsOnWithout(listOf(landed, guest), own = emptyList()))
+	}
 }

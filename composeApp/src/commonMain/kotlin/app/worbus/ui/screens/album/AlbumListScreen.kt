@@ -55,6 +55,7 @@ import app.worbus.ui.screens.share.dialogs.ShareDialog
 import app.worbus.ui.util.withoutTop
 import app.worbus.ui.viewmodel.RootViewModel
 import kotlin.time.Duration
+import app.worbus.ui.util.rememberAlbumArtistOpener
 
 /**
  * The album list's view model, by the store-owner rule (CLAUDE.md §2 rule 14): pushed (`nested`) it
@@ -159,6 +160,7 @@ fun AlbumListBody(
 	val rating by viewModel.rating.collectAsStateWithLifecycle()
 	var shareId by remember { mutableStateOf<String?>(null) }
 	var shareExpiry by remember { mutableStateOf<Duration?>(null) }
+	val albumArtist = rememberAlbumArtistOpener()
 
 	val rootViewModel = koinViewModel<RootViewModel>()
 	LaunchedEffect(Unit) {
@@ -223,7 +225,8 @@ fun AlbumListBody(
 						shareId = newShareId
 					},
 					onSetStarred = { viewModel.starAlbum(it) },
-					onRateSelectedAlbum = { viewModel.setRating(it) }
+					onRateSelectedAlbum = { viewModel.setRating(it) },
+					onViewArtist = { albumArtist.open(it) }
 				)
 			}
 			if (selectedSorting == DomainAlbumListType.AlphabeticalByName) {
@@ -236,6 +239,8 @@ fun AlbumListBody(
 			}
 		}
 	}
+
+	albumArtist.Chooser()
 
 	ErrorSnackBar(
 		error = (albumsState as? UiState.Error)?.error,

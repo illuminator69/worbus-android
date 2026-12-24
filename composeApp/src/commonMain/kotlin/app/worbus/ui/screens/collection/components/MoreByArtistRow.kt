@@ -15,7 +15,6 @@ import worbus.composeapp.generated.resources.Res
 import worbus.composeapp.generated.resources.title_more_by_artist
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
-import app.worbus.ui.util.rememberAlbumArtistOpener
 import app.worbus.data.database.entities.DownloadStatus
 import app.worbus.di.LocalNavStack
 import app.worbus.domain.manager.DownloadManager
@@ -40,14 +39,13 @@ fun LazyListScope.collectionDetailScreenMoreByArtistRow(
 	onSelect: (DomainAlbum) -> Unit,
 	onDeselect: () -> Unit,
 	tab: String,
+	onViewArtist: (DomainAlbum) -> Unit
 ) {
 	item {
 		val backStack = LocalNavStack.current
 		val scope = rememberCoroutineScope()
 
 		var albumToAddToPlaylist by remember { mutableStateOf<DomainAlbum?>(null) }
-		val albumArtist = rememberAlbumArtistOpener()
-		albumArtist.Chooser()
 
 		val downloadManager = koinInject<DownloadManager>()
 
@@ -93,7 +91,7 @@ fun LazyListScope.collectionDetailScreenMoreByArtistRow(
 					onPlayNext = onPlayNext,
 					onAddToQueue = onAddToQueue,
 					onAddAllToPlaylist = { albumToAddToPlaylist = album },
-					onViewArtist = dropUnlessResumed { albumArtist.open(album) },
+					onViewArtist = dropUnlessResumed { onViewArtist(album) },
 					rating = selectedAlbumRating,
 					onSetRating = onSetAlbumRating,
 					starred = selectedAlbumStarred,

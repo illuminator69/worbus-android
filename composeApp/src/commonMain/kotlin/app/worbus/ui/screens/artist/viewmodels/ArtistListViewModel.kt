@@ -24,6 +24,7 @@ import app.worbus.domain.models.toDomainFilters
 import app.worbus.domain.repositories.ArtistRepository
 import app.worbus.shared.MediaPlayerViewModel
 import app.worbus.ui.core.UiState
+import app.worbus.util.artistPageAlbums
 
 class ArtistListViewModel(
 	initialListType: DomainArtistListType = DomainArtistListType.AlphabeticalByName,
@@ -77,8 +78,7 @@ class ArtistListViewModel(
 	fun selectArtist(artist: DomainArtist) {
 		viewModelScope.launch {
 			selectedArtist.value = artist
-			val artistAlbums =
-				albumDao.getAlbumsByArtist(artist.id).firstOrNull() ?: emptyList()
+			val artistAlbums = albumDao.artistPageAlbums(artist.id, artist.name)
 			selectedArtistAlbums.value = artistAlbums.map { it.toDomainModel() }.toImmutableList()
 			starred.value = repository.isArtistStarred(artist)
 		}
@@ -105,8 +105,7 @@ class ArtistListViewModel(
 	fun addArtistAlbumsToQueue(player: MediaPlayerViewModel) {
 		val artist = selectedArtist.value ?: return
 		viewModelScope.launch {
-			val artistAlbums =
-				albumDao.getAlbumsByArtist(artist.id).firstOrNull() ?: emptyList()
+			val artistAlbums = albumDao.artistPageAlbums(artist.id, artist.name)
 			artistAlbums.map { it.toDomainModel() }.forEach { album ->
 				player.addToQueue(album)
 			}
@@ -116,8 +115,7 @@ class ArtistListViewModel(
 	fun playArtistAlbumsNext(player: MediaPlayerViewModel) {
 		val artist = selectedArtist.value ?: return
 		viewModelScope.launch {
-			val artistAlbums =
-				albumDao.getAlbumsByArtist(artist.id).firstOrNull() ?: emptyList()
+			val artistAlbums = albumDao.artistPageAlbums(artist.id, artist.name)
 			artistAlbums.map { it.toDomainModel() }.forEach { album ->
 				player.playNext(album)
 			}

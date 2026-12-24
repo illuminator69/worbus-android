@@ -36,6 +36,7 @@ import app.worbus.ui.screens.album.components.AlbumListScreenGridItem
 import app.worbus.ui.screens.album.components.selectedOr
 import app.worbus.ui.util.withoutTop
 import app.worbus.ui.util.animatedItem
+import app.worbus.ui.util.rememberAlbumArtistOpener
 
 @Composable
 fun GenreDetailScreenContent(
@@ -73,6 +74,7 @@ fun GenreDetailScreenContent(
 	onPlayAlbumNext: () -> Unit,
 	onAddAlbumToQueue: () -> Unit,
 ) {
+	val albumArtist = rememberAlbumArtistOpener()
 	val downloadsBySong = remember(allDownloads) { allDownloads.bySongId() }
 	val songs = songsState.data.orEmpty().take(12)
 
@@ -151,8 +153,10 @@ fun GenreDetailScreenContent(
 				onPlayNext = onPlayAlbumNext,
 				onAddToQueue = onAddAlbumToQueue,
 				rating = selectedAlbumRating,
-				onSetRating = onRateSelectedAlbum
+				onSetRating = onRateSelectedAlbum,
+				onViewArtist = { albumArtist.open(it) }
 			)
 		}
 	}
+	albumArtist.Chooser()
 }

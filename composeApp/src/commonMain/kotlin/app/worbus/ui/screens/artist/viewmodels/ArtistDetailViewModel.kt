@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import app.worbus.util.appearsOnWithout
 import app.worbus.util.artistPageAlbums
 import app.worbus.util.isCreditedTo
 import app.worbus.domain.manager.LbPopularity
@@ -685,10 +686,8 @@ class ArtistDetailViewModel(
 			current.albums.map { Triple(it.id, it.songCount, it.coverArtId) }) return false
 		// Re-read the state: the metadata fetch may have replaced it while Room answered.
 		val latest = (artistState.value as? UiState.Success)?.data ?: return false
-		// A joint album that just landed leaves "Appears on": it is one of the artist's own now.
-		val own = albums.mapTo(HashSet()) { it.id }
 		artistState.value = UiState.Success(
-			latest.copy(albums = albums, appearsOn = latest.appearsOn.filter { it.id !in own })
+			latest.copy(albums = albums, appearsOn = appearsOnWithout(latest.appearsOn, albums))
 		)
 		return true
 	}

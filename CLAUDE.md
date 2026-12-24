@@ -1000,9 +1000,12 @@ Rules, each with a reason:
   - `AlbumDao`'s artist queries match `artistId` **or** a song credit (`;id^`, blank ids match
     nothing). The name fallback (an album filed under another spelling) goes by
     `hasOwnAlbum`, not by an empty result: read it through `artistPageAlbums` / `artistPageAlbumIds`
-    (`util/AlbumArtists.kt`), never `getAlbumsByArtistName` directly.
+    (`util/AlbumArtists.kt`), never `getAlbumsByArtistName` directly. The artist list's play actions
+    and Android Auto's artist node read the same; `resyncArtist` alone reads by id, on purpose.
   - "View artist" on an ALBUM goes through `rememberAlbumArtistOpener()` (`ui/util/`), which asks on a
-    joint album; its `Chooser()` sits outside the menu's block, which closes on the tap.
+    joint album. One opener per screen or list, never one per row: a row hands the tap up
+    (`onViewArtist`), and `Chooser()` sits outside every menu block and lazy item, or the question
+    goes when the menu closes or a rotation drops the row.
     `AlbumArtistSitesTest` lists every `Screen.ArtistDetail(…)` push, so a new one must be added there.
   - A targeted sync looks at the songs' album artists too (`syncedArtistIds`), or the second artist has
     no row and no page.
