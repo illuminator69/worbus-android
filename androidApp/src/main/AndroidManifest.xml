@@ -30,6 +30,8 @@
 	     session's foreground service and needs nothing here. Requested through
 	     PermissionManager.requestNotificationsPermission() — one launcher, not two. -->
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+	<!-- Update popups (I-086): Download hands the verified APK to Android's installer. -->
+	<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
 	<permission
 		android:name="${applicationId}.permission.PLAYBACK_SERVICE"
@@ -197,6 +199,19 @@
 		<receiver
 			android:name=".widgets.nowplaying.WidgetControlReceiver"
 			android:exported="false" />
+
+		<!-- Update popups (I-086). The install session's status arrives through Worbus's own
+		     PendingIntent, and MY_PACKAGE_REPLACED is delivered only to this app: neither is exported. -->
+		<receiver
+			android:name="app.worbus.update.InstallStatusReceiver"
+			android:exported="false" />
+		<receiver
+			android:name=".UpdateInstalledReceiver"
+			android:exported="false">
+			<intent-filter>
+				<action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+			</intent-filter>
+		</receiver>
 
 		<!-- needed for widgets to control playback -->
 		<receiver

@@ -65,7 +65,7 @@
 	<string name="subtitle_playlist">Playlist</string>
 	<string name="subtitle_audio_offload">Experimental. Can save battery on some phones. Used only where songs still play without gaps. Applies after the app is closed and reopened.</string>
 	<string name="subtitle_now_playing_background_style">Choose static if you have performance issues</string>
-	<string name="subtitle_check_for_updates">Check GitHub for updates when the app opens</string>
+	<string name="subtitle_check_for_updates">Worbus looks for a newer published release when it opens and once a day, and asks before downloading it.</string>
 	<string name="subtitle_offline_mode">Dictates when the app should go into an offline mode. Requires application restart</string>
 	<string name="subtitle_dynamic_theming">Colour the whole app from the artwork on screen, and from the playing song</string>
 	<string name="subtitle_equaliser">Tune &amp; enhance audio</string>
@@ -137,7 +137,7 @@
 	<string name="option_pending_actions">Pending sync actions</string>
 	<string name="option_downloaded_songs">Downloaded songs</string>
 	<string name="option_custom_headers">Custom server headers</string>
-	<string name="option_check_for_updates">Check for updates</string>
+	<string name="option_check_for_updates">Show a popup when a new version is out</string>
 	<string name="option_radio_name">Name</string>
 	<string name="option_radio_stream_url">Stream URL</string>
 	<string name="option_radio_homepage_url">Homepage URL</string>
@@ -1791,4 +1791,27 @@
 	<string name="about_navidrome">Worbus is not affiliated with Navidrome.</string>
 	<!-- B-446 follow-up: the artist page's placeholder, read by a screen reader -->
 	<string name="info_loading_page">Loading</string>
+	<!-- Update popups (I-086): the update sheet and About's Check now. -->
+	<string name="update_available_title">Worbus %1$s is available</string>
+	<string name="update_you_have">You have %1$s.</string>
+	<string name="update_action_later">Later</string>
+	<string name="update_action_download">Download</string>
+	<string name="update_action_download_size">Download (%1$s)</string>
+	<string name="update_action_skip">Skip this version</string>
+	<string name="update_action_open_release_page">Open release page</string>
+	<string name="update_action_hide">Hide</string>
+	<string name="update_action_allow">Allow</string>
+	<string name="update_action_try_again">Try again</string>
+	<string name="update_action_check_now">Check now</string>
+	<string name="update_closes_to_update">Worbus will close to update.</string>
+	<string name="update_permission_explain">To update, allow Worbus to install apps. Android asks this once.</string>
+	<string name="update_install_aborted">The update was not installed.</string>
+	<string name="update_failed">Couldn't download this update (%1$s)</string>
+	<string name="update_install_failed">Couldn't install this update (%1$s)</string>
+	<string name="update_verifying">Checking the download…</string>
+	<string name="update_installing">Installing…</string>
+	<string name="update_checking">Checking…</string>
+	<string name="update_latest">You have the latest version (%1$s).</string>
+	<string name="update_couldnt_check">Couldn't check: %1$s</string>
+	<string name="update_downloading_line">Downloading %1$s… %2$s</string>
 </resources>

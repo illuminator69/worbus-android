@@ -3,6 +3,8 @@
 	<!-- lb-bot fill outcomes, posted while Worbus is in the background. The in-app
 	     equivalents live in composeApp's strings.xml; these exist separately because the
 	     notifier is Android-only and cannot reach Compose resources. -->
+	<string name="notif_updated_title">Worbus updated to %1$s</string>
+	<string name="notif_updated_text">Tap to open</string>
 	<string name="notif_fill_landed">%1$s is in your library</string>
 	<string name="notif_fill_lost">Couldn\'t get %1$s</string>
 	<string name="notif_fill_lost_reason">Couldn\'t get %1$s: %2$s</string>

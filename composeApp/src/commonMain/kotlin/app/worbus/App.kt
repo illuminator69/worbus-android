@@ -100,8 +100,8 @@ import app.worbus.ui.components.sheets.AlbumMatchHost
 import app.worbus.ui.components.sheets.AvatarMenuDrawer
 import app.worbus.ui.components.sheets.NewSheetHost
 import app.worbus.ui.components.sheets.FoundServerSheetHost
-import app.worbus.ui.components.sheets.ChangelogSheet
-import app.worbus.ui.components.sheets.updateChecksOffered
+import app.worbus.update.UpdateSheet
+import app.worbus.update.updateChecksOffered
 import app.worbus.ui.navigation.ListPageSceneStrategy
 import app.worbus.ui.navigation.AppDeepLink
 import app.worbus.ui.navigation.BottomSheetSceneStrategy
@@ -543,15 +543,17 @@ fun App() {
 						}
 					}
 				}
-				// release builds never ask (updateChecksOffered)
-				if (preferenceManager.checkForUpdates
+				// Update popups (I-086): release builds ask the fork, debug builds only a stand-in feed
+				// (updateChecksOffered). Not over the login screen. The switch is read by the
+				// automatic check, not here: About's Check now shows this sheet with the switch off.
+				if (isLoggedIn
 					&& updateChecksOffered(
-						platformContext.platformType,
 						fdroid = BuildInfo.FDROID,
-						debugBuild = platformContext.isDebugBuild
+						debugBuild = platformContext.isDebugBuild,
+						feedOverride = BuildInfo.UPDATE_FEED
 					)
 				) {
-					ChangelogSheet()
+					UpdateSheet()
 				}
 				// navi-connect I-022: "Fix album match", composed ONCE above the pages. A retag
 				// changes the album's Navidrome id, so the album's page is left when lb-bot

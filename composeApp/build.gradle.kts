@@ -74,6 +74,9 @@ val buildInfoDir = layout.buildDirectory.dir("generated/buildInfo/commonMain/kot
 val buildInfoFdroid: Boolean = System.getenv("FDROID") == "true" || providers.gradleProperty("fdroid")
 	.map { it.toBoolean() }
 	.getOrElse(false)
+// Update popups (I-086): a stand-in feed for a DEBUG build's walk (`-Pworbus.updateFeed=http://127.0.0.1:4891`).
+// A release build ignores it (updateFeedBase), and no workflow sets it (WorbusIdentityTest).
+val buildInfoUpdateFeed: String = providers.gradleProperty("worbus.updateFeed").getOrElse("")
 
 val generateBuildInfo = tasks.register("generateBuildInfo") {
 	description = "generate BuildInfo.kt"
@@ -81,11 +84,14 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
 	val fdroid = buildInfoFdroid
 	val commit = gitCommit
 	val versionName = appVersionName
+	val updateFeed = buildInfoUpdateFeed
 	val outDir = buildInfoDir
 
 	inputs.property("fdroid", fdroid)
 	inputs.property("commit", commit)
 	inputs.property("versionName", versionName)
+	// Declared, or an up-to-date check serves a stale BuildInfo.kt and the stand-in build has no feed.
+	inputs.property("updateFeed", updateFeed)
 	outputs.dir(outDir)
 
 	doLast {
@@ -99,6 +105,7 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
 			|	const val FDROID = $fdroid
 			|	const val GIT_COMMIT = "$commit"
 			|	const val VERSION_NAME = "$versionName"
+			|	const val UPDATE_FEED = "$updateFeed"
 			|}
 			|
 			""".trimMargin()

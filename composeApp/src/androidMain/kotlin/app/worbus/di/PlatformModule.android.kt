@@ -53,6 +53,8 @@ import app.worbus.shared.AndroidClipPlayer
 import app.worbus.shared.ClipPlayer
 import app.worbus.shared.AndroidMediaPlayerViewModel
 import app.worbus.shared.MediaPlayerViewModel
+import app.worbus.update.UpdateController
+import app.worbus.update.androidUpdateController
 import java.io.File
 
 @UnstableApi
@@ -189,6 +191,9 @@ actual val platformModule = module {
 	// Eager: it counts started activities, so it has to exist before the first one starts.
 	// Read by the playback service to decide who the volume buttons belong to.
 	single(createdAtStart = true) { AppPresence(androidApplication()) }
+
+	// Update popups (I-086): one per process, so the sheet at the app's root and About's Check now share it.
+	single<UpdateController> { androidUpdateController(androidApplication(), get()) }
 
 	// I-014: the routing session the route provider holds, read by the playback service's remote player.
 	single { HubRouteSession() }

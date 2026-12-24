@@ -1,6 +1,6 @@
 package app.worbus.util
 
-import app.worbus.ui.components.sheets.UPDATE_CHECK_URL
+import app.worbus.update.UPDATE_CHECK_URL
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

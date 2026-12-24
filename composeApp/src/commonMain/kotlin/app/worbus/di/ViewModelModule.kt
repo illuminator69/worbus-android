@@ -9,7 +9,6 @@ import app.worbus.domain.models.DomainFilter
 import app.worbus.domain.models.DomainSong
 import app.worbus.domain.models.DomainSongListType
 import app.worbus.ui.components.dialogs.DeletionViewModel
-import app.worbus.ui.components.sheets.ChangelogViewModel
 import app.worbus.ui.screens.album.viewmodels.AlbumListViewModel
 import app.worbus.ui.screens.artist.viewmodels.ArtistDetailViewModel
 import app.worbus.ui.screens.artist.viewmodels.ArtistListViewModel
@@ -217,7 +216,6 @@ val viewModelModule = module {
 	viewModelOf(::DownloadCenterViewModel)
 	viewModelOf(::AttentionViewModel)
 	viewModelOf(::SourceHistoryViewModel)
-	viewModelOf(::ChangelogViewModel)
 	viewModel { params ->
 		NowPlayingViewModel(
 			player = params.get(),
