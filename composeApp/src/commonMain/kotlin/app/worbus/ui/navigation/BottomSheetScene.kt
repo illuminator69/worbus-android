@@ -143,3 +143,8 @@ class BottomSheetSceneStrategy<T : Any> : SceneStrategy<T> {
 	}
 
 }
+
+/** Whether [entry] is shown as a sheet over the page under it (the player, the queue) and not as a page. */
+fun isSheetPage(entry: NavEntry<*>): Boolean =
+	entry.metadata[BottomSheetSceneStrategy.Companion.BottomSheetKey] != null ||
+		NowPlayingSceneStrategy.PROPERTIES_KEY in entry.metadata

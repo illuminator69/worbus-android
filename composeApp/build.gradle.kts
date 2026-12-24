@@ -158,7 +158,8 @@ kotlin {
 		// `./gradlew :composeApp:testAndroidHostTest`. Fork-only; upstream has no tests.
 		// src/androidHostTest holds the JVM-only ones, which read the source tree with java.io
 		// (B-008's WashedBrowsingDriftTest); the same task runs both.
-		withHostTest {}
+		// The resources are for the tests that open a real Compose window (B-689, AbovePagesTest).
+		withHostTest { isIncludeAndroidResources = true }
 	}
 
 	sourceSets {

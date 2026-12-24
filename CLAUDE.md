@@ -2822,6 +2822,11 @@ what the sheet shows, `UpdateSheet.kt`), `androidMain/.../update/` (`ApkDownload
   `start()` (from the sheet, after login) clears `cacheDir/updates`, then checks when the switch
   (`checkForUpdates`) is on and 24 h have passed since `updateLastCheckMs`; Check now ignores the switch and
   `updateSkippedVersion`. A failed automatic check is silent and logged.
+- **Above the pages (B-689).** The sheet is composed in `AbovePages` (`ui/util/AbovePages.kt`), after the pages: on a
+  rotation every sheet's window is opened again and the last one is in front. The root's open first, a page's own in the
+  first layout, a page that is a sheet (the player, the queue) a frame after it, so the popup opens in the first layout and
+  waits two frames only when a sheet page is on top (`isSheetPage`). Waiting always makes it flicker in every rotation.
+  `AbovePagesTest` opens real windows, which is why the host tests include Android resources.
 - **Nothing unverified reaches the installer.** `ApkDownloader` uses `HttpURLConnection`, never the app's Ktor client
   (its 120 s `requestTimeout` ends a slow body as a clean end of file): 15 s connect, 30 s with no byte = a stall,
   no total limit, `Accept-Encoding: identity`, `.part` renamed only after the whole body. Then the release's size,

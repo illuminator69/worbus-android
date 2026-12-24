@@ -60,6 +60,7 @@ import androidx.navigation3.ui.NavDisplay.predictivePopTransitionSpec
 import androidx.navigation3.ui.NavDisplay.transitionSpec
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.snapshotFlow
+import app.worbus.ui.util.AbovePages
 import app.worbus.ui.util.coverSlideTiming
 import app.worbus.ui.util.curve
 import worbus.composeapp.generated.resources.Res
@@ -141,6 +142,7 @@ import app.worbus.ui.screens.settings.SettingsAppearanceScreen
 import app.worbus.ui.screens.settings.SettingsCustomHeadersScreen
 import app.worbus.ui.screens.downloads.DownloadsScreen
 import app.worbus.ui.navigation.isRootPage
+import app.worbus.ui.navigation.isSheetPage
 import app.worbus.ui.navigation.navSavedStateConfiguration
 import app.worbus.ui.navigation.normalizedStack
 import app.worbus.ui.screens.downloads.DownloadsSection
@@ -553,7 +555,10 @@ fun App() {
 						feedOverride = BuildInfo.UPDATE_FEED
 					)
 				) {
-					UpdateSheet()
+					// B-689: or the player is in front of it after a rotation.
+					AbovePages(sheetPageOnTop = { backStack.lastOrNull()?.let { isSheetPage(entries(it)) } == true }) {
+						UpdateSheet()
+					}
 				}
 				// navi-connect I-022: "Fix album match", composed ONCE above the pages. A retag
 				// changes the album's Navidrome id, so the album's page is left when lb-bot
