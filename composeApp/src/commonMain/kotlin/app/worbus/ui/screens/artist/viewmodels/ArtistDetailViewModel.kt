@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import app.worbus.util.artistPageAlbums
+import app.worbus.util.isCreditedTo
 import app.worbus.domain.manager.LbPopularity
 import app.worbus.domain.manager.lbPopularityOf
 import app.worbus.domain.manager.popularityPending
@@ -545,7 +547,7 @@ class ArtistDetailViewModel(
 		if (unknown.isEmpty()) return false
 		return runCatching { albumDao.getAlbumsByIds(unknown) }
 			.getOrDefault(emptyList())
-			.any { it.album.artistId == artistId }
+			.any { it.isCreditedTo(artistId) }
 	}
 
 	private fun loadArtistData() {
@@ -676,17 +678,18 @@ class ArtistDetailViewModel(
 	/** Re-read this artist's albums from Room; true when the list actually changed. */
 	private suspend fun reloadAlbumsFromRoom(): Boolean {
 		val current = (artistState.value as? UiState.Success)?.data ?: return false
-		var rows = albumDao.getAlbumsByArtist(artistId).firstOrNull() ?: emptyList()
-		if (rows.isEmpty()) {
-			rows = albumDao.getAlbumsByArtistName(current.artist.name).firstOrNull() ?: emptyList()
-		}
+		val rows = albumDao.artistPageAlbums(artistId, current.artist.name)
 		val albums = rows.map { it.toDomainModel() }
 		// Cover id included: an artwork re-sync changes nothing else about the album.
 		if (albums.map { Triple(it.id, it.songCount, it.coverArtId) } ==
 			current.albums.map { Triple(it.id, it.songCount, it.coverArtId) }) return false
 		// Re-read the state: the metadata fetch may have replaced it while Room answered.
 		val latest = (artistState.value as? UiState.Success)?.data ?: return false
-		artistState.value = UiState.Success(latest.copy(albums = albums))
+		// A joint album that just landed leaves "Appears on": it is one of the artist's own now.
+		val own = albums.mapTo(HashSet()) { it.id }
+		artistState.value = UiState.Success(
+			latest.copy(albums = albums, appearsOn = latest.appearsOn.filter { it.id !in own })
+		)
 		return true
 	}
 

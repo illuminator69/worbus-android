@@ -1,5 +1,6 @@
 package app.worbus.ui.screens.artist.viewmodels
 
+import app.worbus.util.artistPageAlbums
 import app.worbus.data.database.dao.AlbumDao
 import app.worbus.data.database.dao.ArtistDao
 import app.worbus.data.database.mappers.toDomainModel
@@ -16,7 +17,6 @@ import app.worbus.ui.screens.artist.discographyUnresolved
 import app.worbus.util.Logger
 import app.worbus.util.albumTitleKey
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 
 /*
@@ -59,14 +59,7 @@ class ArtistPageReader(
 			?: throw Exception("Artist not found in database")
 		val domainArtist = artistEntity.toDomainModel()
 
-		var albumsWithSongs =
-			albumDao.getAlbumsByArtist(artistId).firstOrNull() ?: emptyList()
-
-		if (albumsWithSongs.isEmpty()) {
-			albumsWithSongs =
-				albumDao.getAlbumsByArtistName(domainArtist.name).firstOrNull()
-					?: emptyList()
-		}
+		val albumsWithSongs = albumDao.artistPageAlbums(artistId, domainArtist.name)
 
 		val domainAlbums = albumsWithSongs.map { it.toDomainModel() }
 

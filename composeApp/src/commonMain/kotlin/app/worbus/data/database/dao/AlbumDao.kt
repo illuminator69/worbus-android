@@ -65,13 +65,25 @@ interface AlbumDao {
 	/**
 	 * An artist's album ids, for the artist's song list ("See more"), with no songs read: in
 	 * `getAlbumsByArtist`'s order (newest year first), which the list's tie order follows.
+	 *
+	 * B-687: "an artist's" is its own `artistId` or a song crediting it as album artist, so a joint
+	 * album is under each of its artists. `albumArtists` is stored as `id^name;id^name` (`Converters`),
+	 * hence the `;id^` match, and a blank id matches no credit.
 	 */
-	@Query("SELECT albumId FROM AlbumEntity WHERE artistId = :artistId ORDER BY year DESC")
+	@Query("SELECT albumId FROM AlbumEntity WHERE (artistId = :artistId OR (:artistId != '' AND albumId IN (SELECT belongsToAlbumId FROM SongEntity WHERE instr(';' || albumArtists, ';' || :artistId || '^') > 0))) ORDER BY year DESC, rowid")
 	suspend fun getAlbumIdsByArtist(artistId: String): List<String>
 
 	/** The same by name, for an album filed under another spelling of the artist. */
-	@Query("SELECT albumId FROM AlbumEntity WHERE artistName = :artistName ORDER BY year DESC")
+	@Query("SELECT albumId FROM AlbumEntity WHERE artistName = :artistName ORDER BY year DESC, rowid")
 	suspend fun getAlbumIdsByArtistName(artistName: String): List<String>
+
+	/** Whether any album is filed under [artistId] itself, not just crediting it. */
+	@Query("SELECT EXISTS(SELECT 1 FROM AlbumEntity WHERE artistId = :artistId)")
+	suspend fun hasOwnAlbum(artistId: String): Boolean
+
+	/** [ids], each once, in the artist queries' order. */
+	@Query("SELECT albumId FROM AlbumEntity WHERE albumId IN (:ids) ORDER BY year DESC, rowid")
+	suspend fun getAlbumIdsNewestFirst(ids: List<String>): List<String>
 
 	/**
 	 * Random album ids, with **no** relation attached.
@@ -121,7 +133,7 @@ interface AlbumDao {
 	suspend fun setAlbumRating(albumId: String, rating: Int): Int
 
 	@Transaction
-	@Query("SELECT * FROM AlbumEntity WHERE artistId = :artistId ORDER BY year DESC")
+	@Query("SELECT * FROM AlbumEntity WHERE (artistId = :artistId OR (:artistId != '' AND albumId IN (SELECT belongsToAlbumId FROM SongEntity WHERE instr(';' || albumArtists, ';' || :artistId || '^') > 0))) ORDER BY year DESC, rowid")
 	fun getAlbumsByArtist(artistId: String): Flow<List<AlbumWithSongs>>
 
 	@Transaction
@@ -129,7 +141,7 @@ interface AlbumDao {
 	fun getAlbumsByArtistName(artistName: String): Flow<List<AlbumWithSongs>>
 
 	@Transaction
-	@Query("SELECT * FROM AlbumEntity WHERE artistId = :artistId AND albumId != :albumId ORDER BY year DESC")
+	@Query("SELECT * FROM AlbumEntity WHERE (artistId = :artistId OR (:artistId != '' AND albumId IN (SELECT belongsToAlbumId FROM SongEntity WHERE instr(';' || albumArtists, ';' || :artistId || '^') > 0))) AND albumId != :albumId ORDER BY year DESC, rowid")
 	fun getAlbumsByArtistExcluding(artistId: String, albumId: String): Flow<List<AlbumWithSongs>>
 
 	@Transaction

@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import app.worbus.util.artistPageAlbumIds
 import app.worbus.data.database.dao.SongCoverId
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -119,12 +120,10 @@ class SongRepository(
 
 	/**
 	 * The albums whose songs make [artist]'s list, as the artist page's Frequently played picks
-	 * them (by the album's artist id, else by name for an album filed under another spelling).
+	 * them ([artistPageAlbumIds]: credited albums, and by name for one filed under another spelling).
 	 */
 	private suspend fun artistAlbumIds(artist: SongListArtist): List<String> =
-		albumDao.getAlbumIdsByArtist(artist.id).ifEmpty {
-			artist.name.takeIf { it.isNotBlank() }?.let { albumDao.getAlbumIdsByArtistName(it) }.orEmpty()
-		}
+		albumDao.artistPageAlbumIds(artist.id, artist.name)
 
 	private suspend fun refreshLocalData(
 		listType: DomainSongListType,

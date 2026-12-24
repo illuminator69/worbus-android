@@ -29,6 +29,7 @@ import worbus.composeapp.generated.resources.info_syncing_saved
 import worbus.composeapp.generated.resources.title_sync_control
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
+import app.worbus.util.syncedArtistIds
 import app.worbus.data.database.dao.AlbumDao
 import app.worbus.data.database.dao.AlbumFingerprint
 import app.worbus.data.database.dao.ArtistDao
@@ -446,7 +447,7 @@ class DbRepository(
 		// B-429: the artist list was read by the full pull only, so a new artist (its first album landed) stayed
 		// out of Library > Artists until a manual full sync. One `getArtists` brings it, and album counts, in.
 		// Stage 2 review M7: a read that fails is owed, and paid by the next pass (or scan tick, [settleArtistList]).
-		val artistIds = entities.map { it.first.artistId }
+		val artistIds = syncedArtistIds(entities.map { it.first.artistId }, entities.flatMap { it.second })
 		readArtistsIf(artistListStale(newAlbums, artistIds, heldArtistIds(artistIds)), "targeted sync")
 		albums.size
 	}

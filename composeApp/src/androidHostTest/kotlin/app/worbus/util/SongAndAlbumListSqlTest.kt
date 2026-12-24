@@ -317,13 +317,14 @@ class SongAndAlbumListSqlTest {
 	}
 
 	/** `AlbumDao.getAlbumIdsByArtist`'s SQL, which the new path reads the scope with. */
-	private val artistAlbumIdsSql = "SELECT albumId FROM AlbumEntity WHERE artistId = :artistId ORDER BY year DESC"
+	private val artistAlbumIdsSql = "SELECT albumId FROM AlbumEntity WHERE (artistId = :artistId OR (:artistId != '' AND albumId IN (SELECT belongsToAlbumId FROM SongEntity WHERE instr(';' || albumArtists, ';' || :artistId || '^') > 0))) ORDER BY year DESC, rowid"
 
 	@Test
 	fun anArtistsSongsAreInTheOldArtistOrder() {
 		val dao = sourceFile("src/commonMain/kotlin/app/worbus/data/database/dao/AlbumDao.kt").readText()
 		assertTrue("@Query(\"$artistAlbumIdsSql\")\n\tsuspend fun getAlbumIdsByArtist(" in dao)
-		val scope = ids(artistAlbumIdsSql.replace(":artistId", "?"), listOf("ar1"), "albumId")
+		// No song here credits an album artist, so the scope is the albums filed under the artist.
+		val scope = ids(artistAlbumIdsSql.replace(":artistId", "?"), List(3) { "ar1" }, "albumId")
 		for (type in songTypes) for (reversed in listOf(false, true)) for (filters in filterSets) {
 			assertEquals(oldArtistSongs(type, reversed, filters, "ar1"), newSongs(type, reversed, filters, scope), "$type reversed=$reversed $filters")
 		}
