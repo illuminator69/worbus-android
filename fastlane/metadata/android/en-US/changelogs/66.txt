@@ -1,0 +1,3 @@
+Worbus tells you when a new version is out, and installs it when you say so.
+Android's own output switcher lists your Worbus devices, and an album by two artists shows on both of their pages.
+More artist photos, signing out stops the player, and many fixes.
